@@ -783,10 +783,6 @@ public class FingerprintFxEntry extends XposedModule {
             boolean text = prefs.getBoolean("text", false);
             int style = prefs == null ? (success ? 0 : 1)
                     : prefs.getInt(success ? "success_style" : "failure_style", success ? 0 : 1);
-            if (!prefs.getBoolean("enabled", false)
-                    || prefs.getBoolean("auto_disabled", false)
-                    || (success && !prefs.getBoolean("success", false))
-                    || (!success && !prefs.getBoolean("failure", false))) return;
             try {
                 prepare();
                 if (view == null || !attached) return;
