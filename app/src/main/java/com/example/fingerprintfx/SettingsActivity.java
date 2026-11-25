@@ -63,7 +63,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.0.2Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.0.3Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -159,9 +159,9 @@ public class SettingsActivity extends Activity {
             content.addView(hint);
 
             GridLayout grid = new GridLayout(this);
-            grid.setColumnCount(1);
+            grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
-            int tileSize = dp(104);
+            int tileSize = dp(158);
             categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "fingerprint", 0);
             categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "fingerprint", 1);
             categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "spark", 2);
@@ -172,7 +172,7 @@ public class SettingsActivity extends Activity {
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.0.2Release");
+            card("版本", "Water 1.0.3Release");
             return;
         }
 
@@ -221,43 +221,42 @@ public class SettingsActivity extends Activity {
     private void categoryCard(GridLayout grid, int tileSize, String name,
                               String description, String symbol, int section) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.HORIZONTAL);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(10), dp(12), dp(10), dp(10));
         box.setBackground(round(SURFACE_LOW, 24));
         box.setElevation(dp(1));
 
         IconView icon = new IconView(this, symbol, PRIMARY);
-        icon.setBackground(round(PRIMARY_CONTAINER, 22));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(72), dp(72));
-        iconLp.rightMargin = dp(16);
+        icon.setBackground(round(PRIMARY_CONTAINER, 24));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
+        iconLp.gravity = Gravity.CENTER_HORIZONTAL;
+        iconLp.bottomMargin = dp(10);
         box.addView(icon, iconLp);
 
-        LinearLayout textColumn = new LinearLayout(this);
-        textColumn.setOrientation(LinearLayout.VERTICAL);
-        textColumn.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
         heading.setText(name);
-        heading.setTextSize(17);
+        heading.setTextSize(16);
         heading.setTypeface(null, Typeface.BOLD);
         heading.setTextColor(ON_SURFACE);
-        heading.setGravity(Gravity.START);
+        heading.setGravity(Gravity.CENTER);
+        box.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
         TextView summary = new TextView(this);
         summary.setText(description);
-        summary.setTextSize(13);
+        summary.setTextSize(12);
         summary.setTextColor(MUTED);
-        summary.setGravity(Gravity.START);
-        summary.setPadding(0, dp(5), 0, 0);
-        textColumn.addView(heading);
-        textColumn.addView(summary);
-        box.addView(textColumn, new LinearLayout.LayoutParams(0, -2, 1));
+        summary.setGravity(Gravity.CENTER);
+        summary.setMaxLines(2);
+        summary.setPadding(0, dp(4), 0, 0);
+        box.addView(summary, new LinearLayout.LayoutParams(-1, -2));
 
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
-                GridLayout.spec(GridLayout.UNDEFINED));
-        lp.width = -1;
+                GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
         lp.height = tileSize;
-        lp.setMargins(0, dp(5), 0, dp(7));
+        lp.setMargins(dp(5), dp(5), dp(5), dp(7));
         grid.addView(box, lp);
         box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
     }
@@ -319,7 +318,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.0.2Release");
+        card("版本", "1.0.3Release");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
