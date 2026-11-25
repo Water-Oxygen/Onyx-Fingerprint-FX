@@ -50,6 +50,14 @@ public class SettingsActivity extends Activity {
         showPage(0);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        // The manifest receiver may persist the signal after the Activity's
+        // dynamic receiver has already refreshed the screen. Always re-read
+        // persisted state when the app returns to the foreground.
+        refreshActivationStatus();
+    }
+
     private View buildShell() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
