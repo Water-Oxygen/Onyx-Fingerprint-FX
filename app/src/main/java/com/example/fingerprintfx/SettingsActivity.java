@@ -164,8 +164,9 @@ public class SettingsActivity extends Activity {
             int tileSize = dp(158);
             categoryCard(grid, tileSize, "锁屏与指纹", "密码、图案、指纹反馈与呼吸动画", "fingerprint", 0);
             categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 1);
-            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 2);
+            categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
+            categoryCard(grid, tileSize, "反馈动画", "成功、失败动画样式与速度", "spark", 4);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -202,6 +203,10 @@ public class SettingsActivity extends Activity {
             case 3:
                 title("安全保护");
                 protectionSettings();
+                break;
+            case 4:
+                title("反馈动画");
+                animationSettings();
                 break;
             default:
                 settingsSection = -1;
@@ -294,12 +299,9 @@ public class SettingsActivity extends Activity {
         toggle("指纹验证成功", "显示蓝色成功动画", "success", false);
         toggle("指纹验证失败", "显示红色失败动画", "failure", false);
         toggle("显示提示文字", "显示指纹验证结果文字", "text", false);
-        seek("动画时长", "duration", 300, 1600, 720, " ms");
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
-        choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
-        choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
         title("底部指纹与呼吸效果");
         toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", false);
         choice("呼吸动画样式", "breath_style",
