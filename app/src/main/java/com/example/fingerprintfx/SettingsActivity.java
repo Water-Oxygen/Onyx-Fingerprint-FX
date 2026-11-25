@@ -2,6 +2,7 @@ package com.example.fingerprintfx;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -130,16 +131,29 @@ public class SettingsActivity extends Activity {
         int currentBoot;
         try { currentBoot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT); }
         catch (Throwable e) { currentBoot = -1; }
-        boolean loaded = state.getBoolean("loaded", false) && currentBoot != -1
-                && state.getInt("boot_count", -2) == currentBoot;
-        boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE).getBoolean("auto_disabled", false);
-        if (autoDisabled) {
-            activationStatus.setText("⚠ 已自动禁用\n检测到 SystemUI 短时间内反复启动，特效 Hook 已关闭。");
-            activationStatus.setTextColor(0xffb3261e);
+
+        boolean sameBoot = false;
+        int savedBoot = state.getInt("boot_count", -1);
+        if (currentBoot >= 0 && savedBoot >= 0) {
+            sameBoot = currentBoot == savedBoot;
         } else {
-            activationStatus.setText(loaded ? "● 已激活\nSystem UI 已加载 Fingerprint FX hook"
-                    : "○ 未激活\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");
-            activationStatus.setTextColor(loaded ? 0xff18794e : 0xffb3261e);
+            long savedMarker = state.getLong("boot_marker_ms", 0L);
+            long currentMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime();
+            sameBoot = savedMarker > 0L && Math.abs(currentMarker - savedMarker) <= 120000L;
+        }
+        boolean loaded = state.getBoolean("loaded", false) && sameBoot;
+        boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE)
+                .getBoolean("auto_disabled", false);
+
+        if (autoDisabled) {
+            activationStatus.setText("⚠ 已自动禁用\n检测到 SystemUI 短时间内多次启动，特效 Hook 已关闭。");
+            activationStatus.setTextColor(0xffb3261e);
+        } else if (loaded) {
+            activationStatus.setText("● 已加载\nSystem UI 已执行 Fingerprint FX 入口；请查看 LSPosed 日志确认具体 Hook。");
+            activationStatus.setTextColor(0xff18794e);
+        } else {
+            activationStatus.setText("○ 未检测到加载\n尚未收到 System UI 入口加载信号。请检查 LSPosed 日志中的 FingerprintFX 错误。");
+            activationStatus.setTextColor(0xffb3261e);
         }
     }
 
