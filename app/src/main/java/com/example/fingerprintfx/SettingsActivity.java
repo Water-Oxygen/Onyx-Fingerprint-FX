@@ -52,8 +52,29 @@ public class SettingsActivity extends Activity {
         boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
+        applySafeDefaults();
         setContentView(buildShell());
         showPage(0);
+    }
+
+
+    private void applySafeDefaults() {
+        if (prefs.getBoolean("safe_defaults_v19", false)) return;
+        prefs.edit()
+                .putBoolean("enabled", false)
+                .putBoolean("success", false)
+                .putBoolean("failure", false)
+                .putBoolean("text", false)
+                .putBoolean("bottom_enabled", false)
+                .putBoolean("credential_enabled", false)
+                .putBoolean("credential_success", false)
+                .putBoolean("credential_failure", false)
+                .putBoolean("desktop_enabled", false)
+                .putBoolean("desktop_stagger", false)
+                .putBoolean("auto_disable", false)
+                .putBoolean("safe_defaults_v19", true)
+                .commit();
+        OxygenApplication.syncPreferences(this);
     }
 
     private View buildShell() {
