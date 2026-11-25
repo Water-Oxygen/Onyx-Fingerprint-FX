@@ -10,9 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://api.xposed.info/' }
-        jcenter()
     }
 }
-rootProject.name = "FingerprintFX"
+rootProject.name = "Oxygen"
 include ':app'
