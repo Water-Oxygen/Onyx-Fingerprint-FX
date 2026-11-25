@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: oxygen-api102-build-${{ github.ref }}
+  group: oxygen-api102-build-${{ github.run_id }}
   cancel-in-progress: true
 
 permissions:
