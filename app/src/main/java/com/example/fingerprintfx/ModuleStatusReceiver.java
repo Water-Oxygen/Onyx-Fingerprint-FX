@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
-import android.os.Binder;
 import android.util.Log;
 
 import java.io.File;
@@ -19,15 +18,16 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null || !"com.example.fingerprintfx.MODULE_LOADED".equals(intent.getAction())) return;
-        try {
-            int systemUiUid = context.getPackageManager()
-                    .getApplicationInfo("com.android.systemui", 0).uid;
-            if (Binder.getCallingUid() != systemUiUid) {
-                Log.w("FingerprintFX", "Ignoring activation broadcast from unexpected UID");
-                return;
-            }
-        } catch (Throwable error) {
-            Log.w("FingerprintFX", "Unable to verify SystemUI sender; activation signal ignored", error);
+        // Binder caller identity is not a reliable original-sender identity
+        // for an app broadcast delivered through system_server. This is only
+        // an informational status signal, not an authorization boundary.
+        if (!"com.android.systemui".equals(intent.getStringExtra("source_package"))) {
+            Log.w("FingerprintFX", "Ignoring activation signal with unexpected source package");
+            return;
+        }
+        String sourceProcess = intent.getStringExtra("source_process");
+        if (sourceProcess == null || !sourceProcess.startsWith("com.android.systemui")) {
+            Log.w("FingerprintFX", "Ignoring activation signal with unexpected source process");
             return;
         }
 
@@ -42,6 +42,8 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
                 .putInt("boot_count", bootCount)
                 .putLong("loaded_elapsed_ms", elapsed)
                 .putLong("boot_marker_ms", bootMarker)
+                .putString("source_process", sourceProcess)
+                .putInt("signal_version", 2)
                 .commit();
 
         SharedPreferences prefs = context.getSharedPreferences("fingerprint_fx", Context.MODE_PRIVATE);
@@ -71,6 +73,8 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
                             "SystemUI started three times within two minutes (restart-loop heuristic)");
         }
         edit.commit();
+        Log.i("FingerprintFX", "Activation state recorded from " + sourceProcess
+                + ", bootCount=" + bootCount + ", rapidStarts=" + rapid);
         makeReadable(context);
     }
 
