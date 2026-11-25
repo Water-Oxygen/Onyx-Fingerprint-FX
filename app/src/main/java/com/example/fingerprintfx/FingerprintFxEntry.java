@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 public class FingerprintFxEntry extends XposedModule {
-    private static final String TAG = "Oxygen";
+    private static final String TAG = "Water";
     private static final String MODULE = "com.example.fingerprintfx";
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
