@@ -506,4 +506,3 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 }
-}
