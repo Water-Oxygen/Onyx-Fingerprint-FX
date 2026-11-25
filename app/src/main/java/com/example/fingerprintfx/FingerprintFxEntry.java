@@ -121,9 +121,9 @@ public class FingerprintFxEntry extends XposedModule {
             if (context == null) context = appContext;
             if (context == null) return;
             android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs != null && (!prefs.getBoolean("enabled", true)
-                    || !prefs.getBoolean("bottom_enabled", true)
-                    || prefs.getBoolean("auto_disabled", false))) visible = false;
+            if (prefs == null || !prefs.getBoolean("enabled", false)
+                    || !prefs.getBoolean("bottom_enabled", false)
+                    || prefs.getBoolean("auto_disabled", false)) visible = false;
             if (bottomOverlay == null) bottomOverlay = new BottomOverlay(context);
             bottomOverlay.setVisible(visible, prefs);
         } catch (Throwable error) {
@@ -193,7 +193,7 @@ public class FingerprintFxEntry extends XposedModule {
         try {
             android.content.SharedPreferences prefs = launcherPrefs;
             if (activity == null || prefs == null
-                    || !prefs.getBoolean("desktop_enabled", true)
+                    || !prefs.getBoolean("desktop_enabled", false)
                     || prefs.getBoolean("auto_disabled", false)) return;
             long now = System.currentTimeMillis();
             if (stamp <= lastDesktopAnimation || now < stamp || now - stamp > 15000L
@@ -212,7 +212,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static void recordUnlockForDesktop() {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs == null || !prefs.getBoolean("desktop_enabled", true)
+            if (prefs == null || !prefs.getBoolean("desktop_enabled", false)
                     || prefs.getBoolean("auto_disabled", false)) return;
             long stamp = System.currentTimeMillis();
             prefs.edit().putLong("last_screen_unlock", stamp).commit();
@@ -278,9 +278,9 @@ public class FingerprintFxEntry extends XposedModule {
     private static void showCredentialFeedback(Object owner, boolean success, String failureLabel) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs != null && (!prefs.getBoolean("credential_enabled", true)
-                    || (success && !prefs.getBoolean("credential_success", true))
-                    || (!success && !prefs.getBoolean("credential_failure", true)))) return;
+            if (prefs == null || !prefs.getBoolean("credential_enabled", false)
+                    || (success && !prefs.getBoolean("credential_success", false))
+                    || (!success && !prefs.getBoolean("credential_failure", false))) return;
             Context context = findContext(owner);
             if (context == null) context = appContext;
             if (context == null) return;
@@ -478,11 +478,24 @@ public class FingerprintFxEntry extends XposedModule {
         void setVisible(boolean visible, android.content.SharedPreferences prefs) {
             if (manager == null) return;
             if (view == null) view = new BottomFingerprintView(context);
-            int size = prefs == null ? 48 : prefs.getInt("bottom_size", 48);
-            int alpha = prefs == null ? 72 : prefs.getInt("bottom_alpha", 72);
-            view.setIndicatorAlpha(Math.max(20, Math.min(100, alpha)));
-            view.setIndicatorStyle(prefs == null ? 0 : prefs.getInt("breath_style", 0));
+            if (prefs == null || !visible) {
+                if (view != null) {
+                    view.animate().cancel();
+                    view.setVisibility(View.GONE);
+                    view.stopBreathing();
+                }
+                return;
+            }
+            int size = Math.max(32, Math.min(76, prefs.getInt("bottom_size", 48)));
+            int alpha = Math.max(20, Math.min(100, prefs.getInt("bottom_alpha", 72)));
+            view.setIndicatorAlpha(alpha);
+            view.setIndicatorStyle(prefs.getInt("breath_style", 0));
+            int breathSpeed = Math.max(700, Math.min(3000, prefs.getInt("breath_speed", 1350)));
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
+            int position = Math.max(0, Math.min(2, prefs.getInt("position", 2)));
+            int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+            float centerRatio = position == 0 ? 0.66f : position == 1 ? 0.75f : 0.82f;
+            int topY = Math.max(0, Math.round(screenHeight * centerRatio - px * 0.5f));
             if (!attached) {
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                         px, px, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
@@ -491,8 +504,8 @@ public class FingerprintFxEntry extends XposedModule {
                                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                         PixelFormat.TRANSLUCENT);
-                lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                lp.y = Math.round(28 * context.getResources().getDisplayMetrics().density);
+                lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                lp.y = topY;
                 manager.addView(view, lp);
                 attached = true;
             } else {
@@ -500,6 +513,8 @@ public class FingerprintFxEntry extends XposedModule {
                     WindowManager.LayoutParams lp = (WindowManager.LayoutParams) view.getLayoutParams();
                     lp.width = px;
                     lp.height = px;
+                    lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                    lp.y = topY;
                     manager.updateViewLayout(view, lp);
                 } catch (Throwable ignored) { }
             }
@@ -507,7 +522,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (visible) {
                 view.setAlpha(0f);
                 view.animate().alpha(1f).setDuration(220L).start();
-                view.startBreathing();
+                view.startBreathing(breathSpeed);
             } else {
                 view.animate().cancel();
                 view.animate().alpha(0f).setDuration(160L)
@@ -532,10 +547,13 @@ public class FingerprintFxEntry extends XposedModule {
         void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
         void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(3, value)); invalidate(); }
 
-        void startBreathing() {
-            if (breathing != null && breathing.isRunning()) return;
+        void startBreathing(int durationMs) {
+            if (breathing != null) {
+                breathing.cancel();
+                breathing = null;
+            }
             breathing = ValueAnimator.ofFloat(0.72f, 1f);
-            breathing.setDuration(1350L);
+            breathing.setDuration(Math.max(700, Math.min(3000, durationMs)));
             breathing.setRepeatMode(ValueAnimator.REVERSE);
             breathing.setRepeatCount(ValueAnimator.INFINITE);
             breathing.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -560,13 +578,13 @@ public class FingerprintFxEntry extends XposedModule {
             paint.setColor((a << 24) | 0x00ffffff);
             if (indicatorStyle == 1) {
                 for (int i = 0; i < 4; i++) {
-                    float radius = (7f + i * 5f) * scale * pulse;
+                    float radius = (7f + i * 5f) * scale;
                     canvas.drawCircle(cx, cy, radius, paint);
                 }
             } else if (indicatorStyle == 2) {
                 for (int i = 0; i < 4; i++) {
                     float y = cy - 12f * scale + i * 8f * scale;
-                    float width = (10f + i * 5f) * scale * pulse;
+                    float width = (10f + i * 5f) * scale;
                     canvas.drawLine(cx - width, y, cx + width, y, paint);
                 }
             } else if (indicatorStyle == 3) {
@@ -758,13 +776,17 @@ public class FingerprintFxEntry extends XposedModule {
             int alpha = prefs == null ? 90 : prefs.getInt("alpha", 90);
             int size = prefs == null ? 100 : prefs.getInt("size", 100);
             int position = prefs == null ? 2 : prefs.getInt("position", 2);
-            boolean text = prefs == null || prefs.getBoolean("text", true);
+            if (prefs == null || !prefs.getBoolean("enabled", false)
+                    || prefs.getBoolean("auto_disabled", false)
+                    || (success && !prefs.getBoolean("success", false))
+                    || (!success && !prefs.getBoolean("failure", false))) return;
+            boolean text = prefs.getBoolean("text", false);
             int style = prefs == null ? (success ? 0 : 1)
                     : prefs.getInt(success ? "success_style" : "failure_style", success ? 0 : 1);
-            if (prefs != null && (!prefs.getBoolean("enabled", true)
+            if (!prefs.getBoolean("enabled", false)
                     || prefs.getBoolean("auto_disabled", false)
-                    || (success && !prefs.getBoolean("success", true))
-                    || (!success && !prefs.getBoolean("failure", true)))) return;
+                    || (success && !prefs.getBoolean("success", false))
+                    || (!success && !prefs.getBoolean("failure", false))) return;
             try {
                 prepare();
                 if (view == null || !attached) return;
