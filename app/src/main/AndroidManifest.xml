@@ -8,7 +8,7 @@
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="Fingerprint FX 1.1-dev - lockscreen visual effects" />
         <meta-data android:name="xposedminversion" android:value="82" />
-        <activity
+        <receiver android:name=".ModuleStatusReceiver" android:exported="true">\n            <intent-filter><action android:name="com.example.fingerprintfx.MODULE_LOADED" /></intent-filter>\n        </receiver>\n        <activity
             android:name=".SettingsActivity"
             android:exported="true"
             android:label="Fingerprint FX">
