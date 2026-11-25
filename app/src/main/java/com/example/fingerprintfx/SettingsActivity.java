@@ -39,6 +39,7 @@ public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout root;
     private LinearLayout content;
+    private LinearLayout navigationBar;
     private int page = 0;
     private int settingsSection = -1;
     private TextView activationStatus;
@@ -75,7 +76,7 @@ public class SettingsActivity extends Activity {
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         TextView version = new TextView(this); version.setText("1.2Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav = new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
+        LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
         for(int i=0;i<3;i++){ final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setPadding(dp(8),dp(5),dp(8),dp(5));
             IconView icon=new IconView(this,symbols[i],PRIMARY); item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
@@ -86,6 +87,7 @@ public class SettingsActivity extends Activity {
     private void showPage(int selected) {
         page=selected;
         content.removeAllViews();
+        if(navigationBar!=null){for(int i=0;i<navigationBar.getChildCount();i++){View item=navigationBar.getChildAt(i);item.setBackground(i==selected?round(PRIMARY_CONTAINER,50):round(Color.TRANSPARENT,50));}}
         if (page==0) activationPage();
         else if (page==1) settingsPage();
         else aboutPage();
@@ -96,8 +98,8 @@ public class SettingsActivity extends Activity {
         activationStatus = new TextView(this);
         activationStatus.setTextSize(18);
         activationStatus.setTypeface(null, Typeface.BOLD);
-        activationStatus.setPadding(dp(18), dp(16), dp(18), dp(16));
-        activationStatus.setBackground(round(SURFACE, 22));
+        activationStatus.setPadding(dp(20), dp(22), dp(20), dp(22));
+        activationStatus.setBackground(round(PRIMARY_CONTAINER, 28));
         content.addView(activationStatus, new LinearLayout.LayoutParams(-1, -2));
         refreshActivationStatus();
         TextView restart = new TextView(this);
@@ -107,7 +109,8 @@ public class SettingsActivity extends Activity {
         restart.setGravity(Gravity.CENTER);
         restart.setTypeface(null, Typeface.BOLD);
         restart.setPadding(dp(18), dp(15), dp(18), dp(15));
-        restart.setBackground(round(PRIMARY, 28));
+        restart.setBackground(round(PRIMARY, 50));
+        restart.setElevation(dp(2));
         restart.setOnClickListener(v -> restartSystemUI());
         LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
         restartLp.setMargins(0, dp(12), 0, dp(12));
@@ -147,7 +150,7 @@ public class SettingsActivity extends Activity {
                 ? "SystemUI：已加载 · Hook 计数 " + systemHooks
                 : "SystemUI：未检测到本次开机的加载报告";
         String launcherLine = launcherLoaded
-                ? "Launcher3：入口已运行（桌面图标动画尚未接入）"
+                ? "Launcher3：入口已运行"
                 : "Launcher3：未检测到本次开机的加载报告";
 
         if (autoDisabled) {
@@ -362,10 +365,10 @@ public class SettingsActivity extends Activity {
     private void title(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(20);
+        t.setTextSize(24);
         t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         t.setTextColor(ON_SURFACE);
-        t.setPadding(dp(8),dp(8),dp(8),dp(14));
+        t.setPadding(dp(8),dp(12),dp(8),dp(18));
         content.addView(t);
     }
 
@@ -439,7 +442,7 @@ public class SettingsActivity extends Activity {
     }
 
     private LinearLayout settingBox(){
-        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(18),dp(14),dp(18),dp(14));box.setBackground(round(SURFACE,22));return box;
+        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(20),dp(18),dp(20),dp(18));box.setBackground(round(SURFACE,24));box.setElevation(dp(1));return box;
     }
     private void addBox(LinearLayout box){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);content.addView(box,lp);}
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
