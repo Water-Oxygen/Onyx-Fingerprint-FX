@@ -70,7 +70,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.1 Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.2-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -173,11 +173,12 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 1);
             categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
+            categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.1 Release");
+            card("版本", "Water 1.2-Dev · Build 22");
             return;
         }
 
@@ -210,6 +211,10 @@ public class SettingsActivity extends Activity {
             case 3:
                 title("安全保护");
                 protectionSettings();
+                break;
+            case 4:
+                title("控制中心与通知中心");
+                systemUiCustomizationSettings();
                 break;
             default:
                 settingsSection = -1;
@@ -317,6 +322,28 @@ public class SettingsActivity extends Activity {
         seek("底部图标透明度", "bottom_alpha", 20, 100, 72, "%");
         seek("呼吸节奏", "breath_speed", 700, 3000, 1350, " ms");
         card("位置联动", "底部指纹提示启用时，与解锁光波共用同一垂直位置；关闭底部指纹后，该位置仅控制解锁光波。图标尺寸固定，不再缩放。");
+    }
+
+    private void systemUiCustomizationSettings() {
+        title("控制中心图块");
+        toggle("启用磁贴外观调整", "调整快速设置控制中心图块；关闭时完全不修改系统界面", "qs_enabled", false);
+        seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
+        seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
+        toggle("磁贴入场动画", "控制中心图块显示时播放轻量过渡动画", "qs_animation", false);
+        choice("磁贴动画样式", "qs_animation_style",
+                new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
+        seek("磁贴动画时长", "qs_animation_duration", 120, 900, 260, " ms");
+
+        title("通知中心卡片");
+        toggle("启用通知卡片调整", "调整通知卡片透明度和视觉缩放，不修改通知内容", "notification_enabled", false);
+        seek("通知卡片透明度", "notification_alpha", 20, 100, 100, "%");
+        seek("通知卡片大小", "notification_scale", 85, 115, 100, "%");
+        toggle("通知卡片入场动画", "通知卡片显示时播放轻量过渡动画", "notification_animation", false);
+        choice("通知动画样式", "notification_animation_style",
+                new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
+        seek("通知动画时长", "notification_animation_duration", 120, 900, 240, " ms");
+        card("实现与兼容性", "通过 SystemUI 视图层调整磁贴与通知卡片的透明度和整体缩放。大小为视觉缩放比例，不会改写系统网格列数或通知布局规则。不同 ROM 的内部视图名称可能不同，未匹配到的组件会保持原样。");
+        card("默认状态", "本分类所有功能默认关闭。开启后如遇到控制中心显示异常，可关闭对应开关并重启 SystemUI。");
     }
 
     private void desktopSettings() {
