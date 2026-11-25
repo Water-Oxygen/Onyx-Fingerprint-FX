@@ -121,6 +121,7 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                             boolean failure = "handleFingerprintAuthFailed".equals(name)
                                     || "onBiometricAuthFailed".equals(name);
                             if (!success && !failure) return;
+                            XposedBridge.log(TAG + ": fingerprint callback " + name + " success=" + success);
 
                             Handler handler = mainHandler;
                             if (handler == null) {
@@ -235,6 +236,7 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                 params.gravity = Gravity.TOP | Gravity.START;
                 windowManager.addView(view, params);
                 attached = true;
+                XposedBridge.log(TAG + ": effect overlay attached");
             }
             view.animateEffect();
         }
