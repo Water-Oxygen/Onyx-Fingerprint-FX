@@ -35,7 +35,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout root;
     private LinearLayout content;
     private int page = 0;
-    private int settingsSection = 0;
+    private int settingsSection = -1;
     private TextView activationStatus;
     private BroadcastReceiver statusReceiver;
 
@@ -125,7 +125,7 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
         restartLp.setMargins(0, dp(12), 0, dp(12));
         content.addView(restart, restartLp);
-        card("模块版本", "Fingerprint FX 1.4-dev");
+        card("模块版本", "Oxygen 1.0Dev-Preview");
         card("作用进程", "System UI · com.android.systemui");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
@@ -187,29 +187,69 @@ public class SettingsActivity extends Activity {
     }
 
     private void settingsPage() {
-        title("Oxygen · 功能设置");
-        LinearLayout sections = new LinearLayout(this);
-        sections.setOrientation(LinearLayout.HORIZONTAL);
-        sectionButton(sections, "指纹", 0);
-        sectionButton(sections, "桌面", 1);
-        content.addView(sections);
-        if (settingsSection == 0) fingerprintSettings();
-        else desktopSettings();
+        if (settingsSection < 0) {
+            title("Oxygen · 功能设置");
+            categoryCard("指纹", "解锁反馈、成功与失败特效、动画样式及安全保护", "◎", 0);
+            categoryCard("桌面", "解锁回到桌面时的图标飞入动画与动效参数", "▦", 1);
+            card("版本", "1.0Dev-Preview");
+            return;
+        }
+        LinearLayout back = new LinearLayout(this);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        TextView backButton = new TextView(this);
+        backButton.setText("‹   所有功能");
+        backButton.setTextSize(15);
+        backButton.setTypeface(null, Typeface.BOLD);
+        backButton.setTextColor(PRIMARY);
+        backButton.setPadding(dp(4), dp(8), dp(8), dp(14));
+        backButton.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
+        back.addView(backButton);
+        content.addView(back);
+        if (settingsSection == 0) {
+            title("指纹功能");
+            fingerprintSettings();
+        } else {
+            title("桌面动画");
+            desktopSettings();
+        }
     }
 
-    private void sectionButton(LinearLayout row, String label, int section) {
-        TextView button = new TextView(this);
-        button.setText(label);
-        button.setGravity(Gravity.CENTER);
-        button.setTextSize(15);
-        button.setTypeface(null, Typeface.BOLD);
-        button.setTextColor(settingsSection == section ? Color.WHITE : PRIMARY);
-        button.setBackground(round(settingsSection == section ? PRIMARY : SURFACE, 24));
-        button.setPadding(dp(20), dp(12), dp(20), dp(12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
-        lp.setMargins(dp(4), dp(4), dp(4), dp(12));
-        row.addView(button, lp);
-        button.setOnClickListener(v -> { settingsSection = section; showPage(1); });
+    private void categoryCard(String name, String description, String symbol, int section) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(18), dp(20), dp(18), dp(20));
+        box.setBackground(round(SURFACE, 24));
+
+        TextView icon = new TextView(this);
+        icon.setText(symbol);
+        icon.setTextSize(38);
+        icon.setGravity(Gravity.CENTER);
+        icon.setTextColor(PRIMARY);
+        icon.setBackground(round(0xffeee8f7, 22));
+        box.addView(icon, new LinearLayout.LayoutParams(dp(76), dp(76)));
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(16), 0, 0, 0);
+        TextView heading = new TextView(this);
+        heading.setText(name);
+        heading.setTextSize(19);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setTextColor(ON_SURFACE);
+        TextView summary = new TextView(this);
+        summary.setText(description);
+        summary.setTextSize(13);
+        summary.setTextColor(MUTED);
+        summary.setPadding(0, dp(6), 0, 0);
+        labels.addView(heading);
+        labels.addView(summary);
+        box.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(14);
+        content.addView(box, lp);
+        box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
     }
 
     private void fingerprintSettings() {
@@ -243,7 +283,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于 Oxygen");
         card("Oxygen", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.5-dev");
+        card("版本", "1.0Dev-Preview");
         card("运行环境", "Android 8.0+ · LSPosed · System UI");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
