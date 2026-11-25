@@ -223,8 +223,9 @@ public class FingerprintFxEntry extends XposedModule {
                     : prefs.getInt("notification_scale", 100);
             float targetAlpha = Math.max(0.20f, Math.min(1f, alphaPercent / 100f));
             float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
-            view.setPivotX(view.getWidth() > 0 ? view.getWidth() / 2f : 0f);
-            view.setPivotY(view.getHeight() > 0 ? view.getHeight() / 2f : 0f);
+            // Keep View's automatic center pivot when attach happens before measurement.
+            if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
+            if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
 
             boolean animate = quickTile
                     ? prefs.getBoolean("qs_animation", false)
