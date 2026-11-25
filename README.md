@@ -7,7 +7,7 @@ Experimental Android visual-effects module. Build baseline: Android 11 / API 30,
 - Module metadata: `META-INF/xposed/module.prop`
 - Static scopes: `META-INF/xposed/scope.list`
 - Modern hook API: `io.github.libxposed:api:102.0.0`
-- Settings-to-hook preference bridge: `io.github.libxposed:service:102.0.1`
+- Settings-to-hook preference bridge: `io.github.libxposed:service:102.0.0`
 - Scopes: `com.android.systemui` and `com.android.launcher3`
 
 ## Current implementation status
