@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: oxygen-debug-keystore-v1
+          key: fingerprint-fx-debug-keystore-v1
 
       - name: Validate modern libxposed metadata and scope
         run: |
