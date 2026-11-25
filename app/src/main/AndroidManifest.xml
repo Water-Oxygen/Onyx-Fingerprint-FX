@@ -3,12 +3,9 @@
     <application
         android:allowBackup="false"
         android:label="Oxygen"
+        android:description="@string/xposed_description"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="Oxygen - Android Visual Experience" />
-        <meta-data android:name="xposedminversion" android:value="82" />
-
         <receiver
             android:name=".ModuleStatusReceiver"
             android:exported="true">
