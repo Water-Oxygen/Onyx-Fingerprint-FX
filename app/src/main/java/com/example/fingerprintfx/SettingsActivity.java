@@ -96,14 +96,66 @@ public class SettingsActivity extends Activity {
 
     private void activationPage() {
         title("激活状态");
-        card("模块版本", "Fingerprint FX 1.1-dev");
+        activationStatus = new TextView(this);
+        activationStatus.setTextSize(18);
+        activationStatus.setTypeface(null, Typeface.BOLD);
+        activationStatus.setPadding(dp(18), dp(16), dp(18), dp(16));
+        activationStatus.setBackground(round(SURFACE, 22));
+        content.addView(activationStatus, new LinearLayout.LayoutParams(-1, -2));
+        refreshActivationStatus();
+        TextView restart = new TextView(this);
+        restart.setText("重启作用域（重启 System UI）");
+        restart.setTextColor(Color.WHITE);
+        restart.setTextSize(15);
+        restart.setGravity(Gravity.CENTER);
+        restart.setTypeface(null, Typeface.BOLD);
+        restart.setPadding(dp(18), dp(15), dp(18), dp(15));
+        restart.setBackground(round(PRIMARY, 28));
+        restart.setOnClickListener(v -> restartSystemUI());
+        LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
+        restartLp.setMargins(0, dp(12), 0, dp(12));
+        content.addView(restart, restartLp);
+        card("模块版本", "Fingerprint FX 1.2-dev");
         card("作用进程", "System UI · com.android.systemui");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
-        card("状态说明", "本页面显示模块配置与目标范围。是否真正加载，请以 LSPosed 日志中的 FingerprintFX: loaded in SystemUI 为准。");
+        card("状态说明", "已激活表示本次开机期间 System UI 已加载模块入口；若刚修改 LSPosed 作用域，请点击重启作用域后刷新。");
     }
 
-    private void refreshActivationStatus() {\n        if (activationStatus == null) return;\n        SharedPreferences state=getSharedPreferences("fingerprint_fx_status",MODE_PRIVATE);\n        int currentBoot; try { currentBoot=Settings.Global.getInt(getContentResolver(),Settings.Global.BOOT_COUNT); } catch(Throwable e) { currentBoot=-1; }\n        boolean loaded=state.getBoolean("loaded",false) && currentBoot!=-1 && state.getInt("boot_count",-2)==currentBoot;\n        activationStatus.setText(loaded ? "● 已激活\\nSystem UI 已加载 Fingerprint FX hook" : "○ 未激活\\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");\n        activationStatus.setTextColor(loaded ? 0xff18794e : 0xffb3261e);\n    }\n\n    private void restartSystemUI() {\n        Toast.makeText(this,"正在请求 Root 重启 System UI…",Toast.LENGTH_SHORT).show();\n        new Thread(() -> {\n            try { Process p=Runtime.getRuntime().exec(new String[]{"su","-c","kill $(pidof com.android.systemui)"}); int code=p.waitFor();\n                runOnUiThread(() -> Toast.makeText(this,code==0 ? "已发送重启命令；等待 System UI 自动启动" : "重启失败，请确认 Root 授权及 su 可用",Toast.LENGTH_LONG).show());\n            } catch(Throwable e) { runOnUiThread(() -> Toast.makeText(this,"无法执行 Root 命令，请检查 Magisk 授权",Toast.LENGTH_LONG).show()); }\n        }).start();\n    }\n\n    @Override protected void onDestroy() { if(statusReceiver!=null) { try { unregisterReceiver(statusReceiver); } catch(Throwable ignored){} } super.onDestroy(); }\n\n    private void settingsPage() {
+    private void refreshActivationStatus() {
+        if (activationStatus == null) return;
+        SharedPreferences state = getSharedPreferences("fingerprint_fx_status", MODE_PRIVATE);
+        int currentBoot;
+        try { currentBoot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT); }
+        catch (Throwable e) { currentBoot = -1; }
+        boolean loaded = state.getBoolean("loaded", false) && currentBoot != -1
+                && state.getInt("boot_count", -2) == currentBoot;
+        activationStatus.setText(loaded ? "● 已激活\nSystem UI 已加载 Fingerprint FX hook"
+                : "○ 未激活\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");
+        activationStatus.setTextColor(loaded ? 0xff18794e : 0xffb3261e);
+    }
+
+    private void restartSystemUI() {
+        Toast.makeText(this, "正在请求 Root 重启 System UI…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "kill $(pidof com.android.systemui)"});
+                int code = p.waitFor();
+                runOnUiThread(() -> Toast.makeText(this,
+                        code == 0 ? "已发送重启命令；等待 System UI 自动启动" : "重启失败，请确认 Root 授权及 su 可用",
+                        Toast.LENGTH_LONG).show());
+            } catch (Throwable e) {
+                runOnUiThread(() -> Toast.makeText(this, "无法执行 Root 命令，请检查 Magisk 授权", Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+
+    @Override protected void onDestroy() {
+        if (statusReceiver != null) { try { unregisterReceiver(statusReceiver); } catch (Throwable ignored) {} }
+        super.onDestroy();
+    }
+
+    private void settingsPage() {
         title("模块设置");
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
