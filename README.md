@@ -1,6 +1,14 @@
-# Fingerprint FX — LSPosed module (experimental)
+# Fingerprint FX 1.4-dev — LSPosed module (experimental)
 
 Target baseline: Android 11 / API 30, ARM64, LSPosed.
+
+## 1.4-dev fixes
+- Defers Handler creation until SystemUI Application.attach to avoid early Looper initialization failure.
+- Adds explicit diagnostics for entry, Application.attach, and each hooked method.
+- Uses a boot marker fallback when BOOT_COUNT is unavailable.
+- Verifies the activation broadcast sender UID.
+- Avoids dropping a successful fingerprint effect solely because keyguard dismissal happened before the posted UI task.
+- Adds manifest/Xposed-entry/APK structure checks and keeps a stable cloud debug signing key across builds.
 
 ## 1.3-dev changes
 - Adds optional SystemUI rapid-restart protection. When enabled, three SystemUI starts within two minutes are treated as a suspected restart loop and the visual hooks are disabled.
