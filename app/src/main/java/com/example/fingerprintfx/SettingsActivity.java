@@ -2,7 +2,6 @@ package com.example.fingerprintfx;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -22,9 +21,6 @@ import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.content.SharedPreferences;
 import android.content.Intent;
-import android.content.BroadcastReceiver;
-import android.content.IntentFilter;
-import android.provider.Settings;
 import android.widget.Toast;
 import android.content.res.ColorStateList;
 
@@ -42,8 +38,6 @@ public class SettingsActivity extends Activity {
     private LinearLayout navigationBar;
     private int page = 0;
     private int settingsSection = -1;
-    private TextView activationStatus;
-    private BroadcastReceiver statusReceiver;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -54,17 +48,7 @@ public class SettingsActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         setContentView(buildShell());
-        statusReceiver = new BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { refreshActivationStatus(); } };
-        registerReceiver(statusReceiver, new IntentFilter("com.example.fingerprintfx.MODULE_LOADED"));
         showPage(0);
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        // The manifest receiver may persist the signal after the Activity's
-        // dynamic receiver has already refreshed the screen. Always re-read
-        // persisted state when the app returns to the foreground.
-        refreshActivationStatus();
     }
 
     private View buildShell() {
@@ -94,98 +78,27 @@ public class SettingsActivity extends Activity {
     }
 
     private void activationPage() {
-        title("激活状态");
-        activationStatus = new TextView(this);
-        activationStatus.setTextSize(18);
-        activationStatus.setTypeface(null, Typeface.BOLD);
-        activationStatus.setPadding(dp(20), dp(22), dp(20), dp(22));
-        activationStatus.setBackground(round(PRIMARY_CONTAINER, 28));
-        content.addView(activationStatus, new LinearLayout.LayoutParams(-1, -2));
-        refreshActivationStatus();
-        TextView restart = new TextView(this);
-        restart.setText("重启作用域（重启 System UI）");
-        restart.setTextColor(Color.WHITE);
-        restart.setTextSize(15);
-        restart.setGravity(Gravity.CENTER);
-        restart.setTypeface(null, Typeface.BOLD);
-        restart.setPadding(dp(18), dp(15), dp(18), dp(15));
-        restart.setBackground(round(PRIMARY, 50));
-        restart.setElevation(dp(2));
-        restart.setOnClickListener(v -> restartSystemUI());
-        LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
-        restartLp.setMargins(0, dp(12), 0, dp(12));
-        content.addView(restart, restartLp);
+        title("运行信息");
         card("模块版本", "Water 1.2Dev");
-        card("作用进程", "SystemUI · com.android.systemui\ncrDroid Launcher · com.android.launcher3");
+        card("作用进程", "SystemUI · com.android.systemui\\ncrDroid Launcher · com.android.launcher3");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
-        card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。此项由管理器控制。");
-        SharedPreferences p = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
-        card("保护状态", p.getBoolean("auto_disabled", false) ? "已触发自动保护：特效已禁用。请检查 LSPosed 日志和模块设置，确认稳定后手动解除。" : "自动保护状态正常。");
-        card("状态说明", "入口加载、Hook 安装数量和 Launcher3 作用域分别报告。状态只代表收到本次开机的诊断信号，不等于所有视觉功能都已验证。");
+        card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。作用域由管理器控制。");
+        card("提示", "此页面不检测模块是否激活，也不显示可能不准确的激活状态。");
     }
 
-    private void refreshActivationStatus() {
-        if (activationStatus == null) return;
-        SharedPreferences state = getSharedPreferences("fingerprint_fx_status", MODE_PRIVATE);
-        int currentBoot;
-        try { currentBoot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT); }
-        catch (Throwable e) { currentBoot = -1; }
-
-        long currentMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime();
-        int savedBoot = state.getInt("boot_count", -1);
-        long systemMarker = state.getLong("boot_marker_ms", 0L);
-        boolean systemSameBoot = currentBoot >= 0 && savedBoot >= 0
-                ? currentBoot == savedBoot
-                : systemMarker > 0L && Math.abs(currentMarker - systemMarker) <= 120000L;
-        boolean systemLoaded = state.getBoolean("loaded", false) && systemSameBoot;
-        int systemHooks = state.getInt("com.android.systemui_hook_count", 0);
-
-        long launcherMarker = state.getLong("com.android.launcher3_boot_marker_ms", 0L);
-        boolean launcherLoaded = state.getBoolean("com.android.launcher3_entry_loaded", false)
-                && launcherMarker > 0L && Math.abs(currentMarker - launcherMarker) <= 120000L;
-
-        boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE)
-                .getBoolean("auto_disabled", false);
-        String systemLine = systemLoaded
-                ? "SystemUI：已加载 · Hook 计数 " + systemHooks
-                : "SystemUI：未检测到本次开机的加载报告";
-        String launcherLine = launcherLoaded
-                ? "Launcher3：入口已运行"
-                : "Launcher3：未检测到本次开机的加载报告";
-
-        if (autoDisabled) {
-            activationStatus.setText("⚠ 特效已自动禁用\n" + systemLine + "\n" + launcherLine);
-            activationStatus.setTextColor(0xffb3261e);
-        } else if (systemLoaded && systemHooks > 1) {
-            activationStatus.setText("● SystemUI 入口与 Hook 已报告\n" + systemLine + "\n" + launcherLine);
-            activationStatus.setTextColor(0xff18794e);
-        } else if (systemLoaded) {
-            activationStatus.setText("△ SystemUI 入口已报告，但 Hook 数量不足\n" + systemLine + "\n" + launcherLine);
-            activationStatus.setTextColor(0xffb26a00);
-        } else {
-            activationStatus.setText("○ 尚未检测到 SystemUI 加载\n" + systemLine + "\n" + launcherLine);
-            activationStatus.setTextColor(0xffb3261e);
-        }
-    }
-
-    private void restartSystemUI() {
-        Toast.makeText(this, "正在请求 Root 重启 System UI…", Toast.LENGTH_SHORT).show();
+    private void restartProcess(String packageName, String label) {
+        Toast.makeText(this, "正在请求 Root 重启" + label + "…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "kill $(pidof com.android.systemui)"});
+                Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", "kill $(pidof " + packageName + ")"});
                 int code = p.waitFor();
                 runOnUiThread(() -> Toast.makeText(this,
-                        code == 0 ? "已发送重启命令；等待 System UI 自动启动" : "重启失败，请确认 Root 授权及 su 可用",
+                        code == 0 ? "已发送重启命令；等待" + label + "自动启动" : "重启失败，请确认 Root 授权及 su 可用",
                         Toast.LENGTH_LONG).show());
             } catch (Throwable e) {
                 runOnUiThread(() -> Toast.makeText(this, "无法执行 Root 命令，请检查 Magisk 授权", Toast.LENGTH_LONG).show());
             }
         }).start();
-    }
-
-    @Override protected void onDestroy() {
-        if (statusReceiver != null) { try { unregisterReceiver(statusReceiver); } catch (Throwable ignored) {} }
-        super.onDestroy();
     }
 
     private void settingsPage() {
@@ -209,6 +122,9 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 4);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 5);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+            title("重启操作");
+            actionCard("重启桌面", "重新启动 crDroid Launcher（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面"));
+            actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
             card("版本", "Water 1.2Dev");
             return;
         }
@@ -327,8 +243,6 @@ public class SettingsActivity extends Activity {
 
     private void fingerprintSettings() {
         toggle("启用指纹特效", "总开关", "enabled", true);
-        toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start_elapsed", 0L).putLong("restart_boot_marker_ms", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
@@ -338,7 +252,6 @@ public class SettingsActivity extends Activity {
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
         choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
         choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
-        card("自动保护说明", "保护功能默认关闭。开启后，若 2 分钟内连续出现 3 次 SystemUI 启动，将自动禁用特效；它依据快速重启判断异常循环，并非读取系统崩溃原因。");
         card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
     }
 
