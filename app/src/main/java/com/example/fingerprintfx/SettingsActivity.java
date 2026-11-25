@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -26,11 +30,12 @@ import android.content.res.ColorStateList;
 
 
 public class SettingsActivity extends Activity {
-    private static final int BG = Color.rgb(248, 246, 252);
-    private static final int SURFACE = Color.WHITE;
-    private static final int PRIMARY = Color.rgb(103, 80, 164);
-    private static final int ON_SURFACE = Color.rgb(29, 27, 32);
-    private static final int MUTED = Color.rgb(73, 69, 79);
+    private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
+    private void applyPalette() {
+        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (dark) { BG=0xff141218; SURFACE=0xff1d1b20; SURFACE_LOW=0xff211f26; SURFACE_HIGH=0xff2b2930; PRIMARY=0xffd0bcff; PRIMARY_CONTAINER=0xff4f378b; ON_PRIMARY_CONTAINER=0xffeaddff; ON_SURFACE=0xffe6e0e9; MUTED=0xffcac4d0; OUTLINE=0xff938f99; }
+        else { BG=0xfff7f2fa; SURFACE=0xfffff7ff; SURFACE_LOW=0xfff3edf7; SURFACE_HIGH=0xffece6f0; PRIMARY=0xff6750a4; PRIMARY_CONTAINER=0xffeaddff; ON_PRIMARY_CONTAINER=0xff21005d; ON_SURFACE=0xff1d1b20; MUTED=0xff49454f; OUTLINE=0xff79747e; }
+    }
     private SharedPreferences prefs;
     private LinearLayout root;
     private LinearLayout content;
@@ -41,9 +46,11 @@ public class SettingsActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        applyPalette();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         setContentView(buildShell());
         statusReceiver = new BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { refreshActivationStatus(); } };
