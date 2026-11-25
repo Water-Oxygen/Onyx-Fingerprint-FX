@@ -258,16 +258,13 @@ public class SettingsActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         box.setPadding(dp(10), dp(12), dp(10), dp(12));
-        box.setBackground(round(SURFACE, 24));
+        box.setBackground(round(SURFACE_LOW, 28));
+        box.setElevation(dp(1));
 
-        TextView icon = new TextView(this);
-        icon.setText(symbol);
-        icon.setTextSize(42);
-        icon.setGravity(Gravity.CENTER);
-        icon.setTextColor(PRIMARY);
-        icon.setBackground(round(0xffeee8f7, 24));
+        IconView icon = new IconView(this, symbol, PRIMARY);
+        icon.setBackground(round(PRIMARY_CONTAINER, 24));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
-        iconLp.bottomMargin = dp(10);
+        iconLp.bottomMargin = dp(12);
         box.addView(icon, iconLp);
 
         TextView heading = new TextView(this);
@@ -375,8 +372,9 @@ public class SettingsActivity extends Activity {
     private void card(String heading, String body) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18),dp(16),dp(18),dp(16));
-        box.setBackground(round(SURFACE,22));
+        box.setPadding(dp(20),dp(18),dp(20),dp(18));
+        box.setBackground(round(SURFACE,24));
+        box.setElevation(dp(1));
         TextView h = new TextView(this);
         h.setText(heading); h.setTextSize(15); h.setTypeface(null,Typeface.BOLD); h.setTextColor(ON_SURFACE);
         TextView b = new TextView(this);
@@ -394,6 +392,8 @@ public class SettingsActivity extends Activity {
         TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
         text.addView(h); text.addView(s);
         Switch sw = new Switch(this); sw.setButtonTintList(ColorStateList.valueOf(PRIMARY));
+        sw.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY,OUTLINE}));
+        sw.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY_CONTAINER,SURFACE_HIGH}));
         sw.setChecked(prefs.getBoolean(key,def));
         sw.setOnCheckedChangeListener((button, checked)->save(key,checked));
         box.addView(text,new LinearLayout.LayoutParams(0,-2,1)); box.addView(sw);
@@ -417,6 +417,8 @@ public class SettingsActivity extends Activity {
         value.setText(current+suffix);
         SeekBar bar=new SeekBar(this); bar.setMax(max-min); bar.setProgress(current-min);
         bar.setProgressTintList(ColorStateList.valueOf(PRIMARY));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(SURFACE_HIGH));
+        bar.setMinHeight(dp(44));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
             public void onStartTrackingTouch(SeekBar b){}
@@ -431,7 +433,7 @@ public class SettingsActivity extends Activity {
         TextView h=new TextView(this);h.setText(heading);h.setTextColor(ON_SURFACE);h.setTextSize(15);box.addView(h);
         RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
         int checked=prefs.getInt(key,def);
-        for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setText(labels[i]);r.setTextColor(MUTED);r.setId(100+i);group.addView(r);if(i==checked)r.setChecked(true);}
+        for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setText(labels[i]);r.setTextColor(ON_SURFACE);r.setButtonTintList(ColorStateList.valueOf(PRIMARY));r.setMinHeight(dp(48));r.setId(100+i);group.addView(r);if(i==checked)r.setChecked(true);}
         group.setOnCheckedChangeListener((g,id)->save(key,id-100));
         box.addView(group);addBox(box);
     }
@@ -443,6 +445,20 @@ public class SettingsActivity extends Activity {
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
+    private final class IconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final String kind; private final int tint;
+        IconView(android.content.Context context,String kind,int tint){super(context);this.kind=kind;this.tint=tint;setContentDescription(kind.equals("shield")?"安全保护":kind);}
+        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())*0.58f;canvas.save();canvas.translate((getWidth()-s)/2f,(getHeight()-s)/2f);canvas.scale(s/48f,s/48f);
+            paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);Path p=new Path();
+            if(kind.equals("shield")){p.moveTo(24,3);p.lineTo(41,9);p.lineTo(39,27);p.cubicTo(38,36,31,42,24,45);p.cubicTo(17,42,10,36,9,27);p.lineTo(7,9);p.close();canvas.drawPath(p,paint);p.reset();p.moveTo(16,24);p.lineTo(22,30);p.lineTo(33,18);canvas.drawPath(p,paint);}
+            else if(kind.equals("fingerprint")){for(int i=0;i<4;i++){RectF r=new RectF(8+i*3,7+i*3,40-i*3,41-i*3);canvas.drawArc(r,205,130,false,paint);}p.moveTo(24,13);p.cubicTo(13,13,12,25,15,32);canvas.drawPath(p,paint);p.reset();p.moveTo(33,18);p.cubicTo(36,26,34,34,30,40);canvas.drawPath(p,paint);}
+            else if(kind.equals("spark")){p.moveTo(24,3);p.lineTo(28,19);p.lineTo(45,24);p.lineTo(28,29);p.lineTo(24,45);p.lineTo(20,29);p.lineTo(3,24);p.lineTo(20,19);p.close();canvas.drawPath(p,paint);}
+            else if(kind.equals("apps")){for(int y=0;y<2;y++)for(int x=0;x<2;x++)canvas.drawRoundRect(new RectF(7+x*18,7+y*18,21+x*18,21+y*18),4,4,paint);}
+            else if(kind.equals("palette")){canvas.drawCircle(24,24,19,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(17,17,3,paint);canvas.drawCircle(29,14,3,paint);canvas.drawCircle(34,25,3,paint);}
+            else if(kind.equals("status")){canvas.drawCircle(24,24,18,paint);p.moveTo(14,24);p.lineTo(21,31);p.lineTo(34,16);canvas.drawPath(p,paint);}
+            else if(kind.equals("tune")){p.moveTo(8,14);p.lineTo(40,14);p.moveTo(8,24);p.lineTo(40,24);p.moveTo(8,34);p.lineTo(40,34);canvas.drawPath(p,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(18,14,4,paint);canvas.drawCircle(31,24,4,paint);canvas.drawCircle(22,34,4,paint);}
+            else{canvas.drawCircle(24,24,18,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(24,14,2,paint);paint.setStyle(Paint.Style.STROKE);canvas.drawArc(new RectF(13,20,35,38),200,140,false,paint);}canvas.restore();}
+    }
     private void save(String key,Object value){
         SharedPreferences.Editor editor = prefs.edit().putString("last_change", key);
         if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
