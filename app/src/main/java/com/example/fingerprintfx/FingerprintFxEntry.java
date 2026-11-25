@@ -333,21 +333,10 @@ public class FingerprintFxEntry extends XposedModule {
                                     ? context.getApplicationContext() : context;
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
-                            int bootCount = -1;
-                            try {
-                                bootCount = android.provider.Settings.Global.getInt(
-                                        context.getContentResolver(),
-                                        android.provider.Settings.Global.BOOT_COUNT);
-                            } catch (Throwable ignored) { }
-                            context.sendBroadcast(new Intent("com.example.fingerprintfx.MODULE_LOADED")
+                            context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
-                                    .putExtra("boot_count", bootCount)
-                                    .putExtra("source_package", packageName)
-                                    .putExtra("source_process", android.app.Application.getProcessName())
-                                    .putExtra("hook_count", installedHooks)
-                                    .putExtra("api_version", getApiVersion()));
-                            log(Log.INFO, TAG, "Scope report sent for " + packageName
-                                    + ", installedHooks=" + installedHooks);
+                                    .putExtra("source_package", packageName));
+                            log(Log.INFO, TAG, "Process start signal sent for " + packageName);
                         } catch (Throwable error) {
                             log(Log.ERROR, TAG, "Application.attach report failed for " + packageName, error);
                         }
