@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+concurrency:
+  group: fingerprint-fx-main-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -37,13 +41,51 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-32" "build-tools;32.0.0"
 
+      # Keep the debug signing identity stable between cloud builds so users can
+      # install later debug APKs as updates instead of uninstalling each time.
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: fingerprint-fx-debug-keystore-v1
+
+      - name: Validate manifest and Xposed entry declaration
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          manifest = pathlib.Path("app/src/main/AndroidManifest.xml")
+          root = ET.parse(manifest).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          app = root.find("application")
+          assert app is not None, "Missing application element"
+          meta = {item.get(ns + "name"): item.get(ns + "value") for item in app.findall("meta-data")}
+          assert meta.get("xposedmodule") == "true", "Missing Xposed module metadata"
+          assert meta.get("xposedminversion") == "82", "Unexpected Xposed minimum API"
+          receiver = app.find("receiver")
+          assert receiver is not None, "Missing ModuleStatusReceiver"
+          assert receiver.get(ns + "exported") == "true", "Status receiver must accept SystemUI broadcast"
+          entry = pathlib.Path("app/src/main/assets/xposed_init").read_text().strip()
+          assert entry == "com.example.fingerprintfx.FingerprintFxEntry", "Xposed entry declaration mismatch"
+          print("Manifest and Xposed entry validation passed")
+          PY
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
+
+      - name: Verify APK contains Xposed entry and dex
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/xposed_init'
+          unzip -p "$APK" assets/xposed_init | grep -qx 'com.example.fingerprintfx.FingerprintFxEntry'
+          unzip -p "$APK" classes.dex | strings | grep -q 'FingerprintFxEntry'
+          echo "APK structure and Xposed entry checks passed"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FingerprintFX-debug
+          name: FingerprintFX-1.4-dev
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
