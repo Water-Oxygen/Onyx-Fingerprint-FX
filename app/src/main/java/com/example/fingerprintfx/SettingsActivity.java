@@ -64,7 +64,7 @@ public class SettingsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         TextView top = new TextView(this);
-        top.setText("Oxygen\nAndroid Visual Experience");
+        top.setText("Water\nAndroid Visual Experience");
         top.setTextColor(ON_SURFACE);
         top.setTextSize(26);
         top.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -125,7 +125,7 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
         restartLp.setMargins(0, dp(12), 0, dp(12));
         content.addView(restart, restartLp);
-        card("模块版本", "Oxygen 1.0Dev-Preview");
+        card("模块版本", "Water 1.2Dev");
         card("作用进程", "SystemUI · com.android.systemui\ncrDroid Launcher · com.android.launcher3");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。此项由管理器控制。");
@@ -200,7 +200,7 @@ public class SettingsActivity extends Activity {
 
     private void settingsPage() {
         if (settingsSection < 0) {
-            title("Oxygen · 功能中心");
+            title("Water · 功能中心");
             TextView hint = new TextView(this);
             hint.setText("选择功能模块 · 每页 4 个大图标");
             hint.setTextSize(13);
@@ -214,12 +214,12 @@ public class SettingsActivity extends Activity {
             int tileSize = Math.max(dp(140), (getResources().getDisplayMetrics().widthPixels - dp(48)) / 2);
             categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "◎", 0);
             categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "◉", 1);
-            categoryCard(grid, tileSize, "解锁动画", "光环、涟漪与过渡", "✧", 2);
+            categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "✧", 2);
             categoryCard(grid, tileSize, "桌面动画", "图标飞入与渐显", "▦", 3);
             categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "◈", 4);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "盾", 5);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-            card("版本", "Oxygen 1.0Dev-Preview");
+            card("版本", "Water 1.2Dev");
             return;
         }
 
@@ -316,14 +316,14 @@ public class SettingsActivity extends Activity {
     }
 
     private void animationSettings() {
-        card("动画参数", "以下参数会影响当前已接入的指纹反馈动画。");
+        card("动画参数", "采用柔和光晕、分层光环与流动光弧的解锁反馈动画。");
         seek("动画时长", "duration", 300, 1600, 720, " ms");
-        choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
+        choice("成功动画样式", "success_style", new String[]{"星环流光", "双层呼吸波", "极光扫描", "轻盈脉冲"}, 2);
         choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
     }
 
     private void appearanceSettings() {
-        card("视觉外观", "调整指纹反馈的显示强度和屏幕位置。");
+        card("视觉外观", "调整指纹反馈强度与显示位置；默认位置已整体上移。");
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
@@ -332,15 +332,15 @@ public class SettingsActivity extends Activity {
 
     private void protectionSettings() {
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); WaterApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
-        card("安全边界", "Oxygen 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
+        card("安全边界", "Water 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
 
     private void fingerprintSettings() {
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); WaterApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
@@ -366,12 +366,12 @@ public class SettingsActivity extends Activity {
     }
 
     private void aboutPage() {
-        title("关于 Oxygen");
-        card("Oxygen", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.0Dev-Preview");
-        card("运行环境", "Android 8.0+ · LSPosed Modern API 101/102 · SystemUI / Launcher3");
+        title("关于 Water");
+        card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
+        card("版本", "1.2Dev");
+        card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
-        card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
+        card("项目地址", "github.com/Water-Water/Onyx-Fingerprint-FX");
     }
 
     private void title(String text) {
@@ -460,6 +460,6 @@ public class SettingsActivity extends Activity {
         if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
         else if(value instanceof Integer) editor.putInt(key, (Integer)value);
         editor.commit();
-        OxygenApplication.syncPreferences(this);
+        WaterApplication.syncPreferences(this);
     }
 }
