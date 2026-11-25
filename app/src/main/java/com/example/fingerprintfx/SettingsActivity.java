@@ -171,7 +171,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于");
         card("Fingerprint FX", "实验性 Android 指纹视觉特效模块");
-        card("版本", "1.1-dev");
+        card("版本", "1.2-dev");
         card("运行环境", "Android 8.0+ · LSPosed · System UI");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
