@@ -69,7 +69,7 @@ public class SettingsActivity extends Activity {
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
         for(int i=0;i<3;i++){ final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setPadding(dp(8),dp(5),dp(8),dp(5));
             IconView icon=new IconView(this,symbols[i],PRIMARY); item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
-            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD); label.setTextColor(ON_SURFACE); item.addView(label);
+            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD); label.setTextColor(ON_SURFACE); label.setGravity(Gravity.CENTER); label.setIncludeFontPadding(false); item.addView(label,new LinearLayout.LayoutParams(-1,-2));
             nav.addView(item,new LinearLayout.LayoutParams(0,dp(58),1)); item.setOnClickListener(v->showPage(index)); }
         root.addView(nav); return root;
     }
