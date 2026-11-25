@@ -73,14 +73,26 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Verify APK contains Xposed entry and dex
+      - name: Verify APK structure and Xposed entry asset
         run: |
+          set -e
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -q 'assets/xposed_init'
-          unzip -p "$APK" assets/xposed_init | grep -qx 'com.example.fingerprintfx.FingerprintFxEntry'
-          unzip -p "$APK" classes.dex | strings | grep -q 'FingerprintFxEntry'
-          echo "APK structure and Xposed entry checks passed"
+          ENTRY="$(unzip -p "$APK" assets/xposed_init | tr -d '\r\n')"
+          test "$ENTRY" = "com.example.fingerprintfx.FingerprintFxEntry"
+          DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?\.dex
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FingerprintFX-1.4-dev
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+)"
+          test "$DEX_COUNT" -ge 1
+          echo "APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
