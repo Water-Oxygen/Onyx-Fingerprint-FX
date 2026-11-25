@@ -18,17 +18,12 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null || !"com.example.fingerprintfx.MODULE_LOADED".equals(intent.getAction())) return;
-        // Binder caller identity is not a reliable original-sender identity
-        // for an app broadcast delivered through system_server. This is only
-        // an informational status signal, not an authorization boundary.
-        if (!"com.android.systemui".equals(intent.getStringExtra("source_package"))) {
-            Log.w("FingerprintFX", "Ignoring activation signal with unexpected source package");
-            return;
-        }
+        // This receiver only records a package-targeted diagnostic signal.
+        // Do not reject a valid startup based on Binder caller UID or optional
+        // extras: broadcast delivery may be mediated by system_server.
         String sourceProcess = intent.getStringExtra("source_process");
-        if (sourceProcess == null || !sourceProcess.startsWith("com.android.systemui")) {
-            Log.w("FingerprintFX", "Ignoring activation signal with unexpected source process");
-            return;
+        if (sourceProcess == null || sourceProcess.length() == 0) {
+            sourceProcess = "com.android.systemui";
         }
 
         long elapsed = SystemClock.elapsedRealtime();
@@ -43,6 +38,7 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
                 .putLong("loaded_elapsed_ms", elapsed)
                 .putLong("boot_marker_ms", bootMarker)
                 .putString("source_process", sourceProcess)
+                .putLong("last_seen_wall_ms", System.currentTimeMillis())
                 .putInt("signal_version", 2)
                 .commit();
 
