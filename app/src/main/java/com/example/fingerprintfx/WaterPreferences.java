@@ -18,6 +18,12 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v22", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v23", false)) {
+            prefs.edit()
+                    .putBoolean("sidebar_enabled", false)
+                    .putBoolean("safe_defaults_v23", true)
+                    .commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         prefs.edit()
                 .putBoolean("enabled", false)
