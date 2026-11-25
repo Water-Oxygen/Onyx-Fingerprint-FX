@@ -9,6 +9,7 @@ import android.animation.ValueAnimator;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Handler;
@@ -157,27 +158,43 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.ArrayList<View> icons = new java.util.ArrayList<>();
             collectLauncherIcons(decor, icons);
             int duration = Math.max(180, Math.min(900, prefs.getInt("desktop_duration", 420)));
-            float distance = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24)))
-                    * activity.getResources().getDisplayMetrics().density;
+            float density = activity.getResources().getDisplayMetrics().density;
+            float bottomX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
+            float bottomY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
+            int style = prefs.getInt("desktop_style", 0);
             boolean stagger = prefs.getBoolean("desktop_stagger", true);
             int index = 0;
             for (View icon : icons) {
                 if (icon.getVisibility() != View.VISIBLE || icon.getWidth() == 0 || icon.getHeight() == 0) continue;
+                int[] location = new int[2];
+                icon.getLocationOnScreen(location);
+                float iconX = location[0] + icon.getWidth() * 0.5f;
+                float iconY = location[1] + icon.getHeight() * 0.5f;
                 icon.animate().cancel();
                 icon.setAlpha(0f);
-                icon.setScaleX(0.86f);
-                icon.setScaleY(0.86f);
-                icon.setTranslationY(distance);
-                icon.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                        .setDuration(duration)
-                        .setStartDelay(stagger ? Math.min(260L, index * 24L) : 0L)
-                        .setInterpolator(new OvershootInterpolator(1.05f))
-                        .start();
+                icon.setScaleX(style == 2 ? 0.72f : 0.38f);
+                icon.setScaleY(style == 2 ? 0.72f : 0.38f);
+                icon.setTranslationX(bottomX - iconX);
+                icon.setTranslationY(bottomY - iconY);
+                ViewPropertyAnimatorCompat.start(icon, duration,
+                        stagger ? Math.min(260L, index * 24L) : 0L, style);
                 index++;
             }
             Log.i(TAG, "Desktop icon animation applied to " + index + " launcher icons");
         } catch (Throwable error) {
             Log.w(TAG, "Desktop icon animation failed safely", error);
+        }
+    }
+
+    private static final class ViewPropertyAnimatorCompat {
+        static void start(View view, int duration, long delay, int style) {
+            android.view.ViewPropertyAnimator animator = view.animate()
+                    .alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
+                    .setDuration(duration).setStartDelay(delay);
+            if (style == 1) animator.setInterpolator(new DecelerateInterpolator(1.8f));
+            else if (style == 2) animator.setInterpolator(new AccelerateDecelerateInterpolator());
+            else animator.setInterpolator(new OvershootInterpolator(1.08f));
+            animator.start();
         }
     }
 
