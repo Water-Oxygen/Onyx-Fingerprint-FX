@@ -73,6 +73,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
+                hookKeyguardDone(loader);
                 hookCredentialFeedback(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
@@ -118,6 +119,51 @@ public class FingerprintFxEntry extends XposedModule {
             log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
         }
     }
+    /**
+     * KeyguardViewMediator is the common completion point for fingerprint, PIN,
+     * password and pattern unlock on AOSP-derived Android 11 builds. The previous
+     * implementation relied only on a KeyguardUpdateMonitor visibility callback,
+     * which is not consistently present across ROM variants.
+     */
+    private void hookKeyguardDone(ClassLoader loader) {
+        String[] candidates = new String[]{
+                "com.android.systemui.keyguard.KeyguardViewMediator",
+                "com.android.systemui.statusbar.phone.KeyguardViewMediator"
+        };
+        int total = 0;
+        for (String className : candidates) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                int count = 0;
+                for (Method method : type.getDeclaredMethods()) {
+                    String name = method.getName();
+                    if (!"keyguardDone".equals(name) && !"handleKeyguardDone".equals(name)) continue;
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                recordUnlockForDesktop();
+                                Log.i(TAG, "Keyguard completion observed via "
+                                        + chain.getExecutable().getDeclaringClass().getName()
+                                        + "." + chain.getExecutable().getName());
+                                return result;
+                            });
+                    count++;
+                }
+                total += count;
+                if (count > 0) {
+                    Log.i(TAG, "Keyguard completion hooks installed for " + className + "=" + count);
+                    break;
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Keyguard completion class unavailable: " + className, error);
+            }
+        }
+        if (total == 0) {
+            Log.w(TAG, "No KeyguardViewMediator completion method found; visibility callback remains fallback");
+        }
+    }
+
     private static void showBottomIndicator(Object owner, boolean visible) {
         try {
             Context context = findContext(owner);
@@ -183,7 +229,7 @@ public class FingerprintFxEntry extends XposedModule {
         if (prefs == null || handler == null || activity == null) return;
         // Launcher may receive focus just before SystemUI writes the unlock timestamp.
         // Re-read it briefly after focus/resume instead of relying on one race-prone read.
-        long[] delays = new long[]{180L, 420L, 850L, 1300L};
+        long[] delays = new long[]{100L, 240L, 450L, 750L, 1100L, 1600L, 2300L};
         for (long delay : delays) {
             handler.postDelayed(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -395,10 +441,12 @@ public class FingerprintFxEntry extends XposedModule {
                 Log.i(TAG, "Desktop unlock animation completed for fingerprint event " + stamp);
                 return;
             }
-            if (attempt < 7) {
+            // Launcher workspace pages and icon views may be populated asynchronously
+            // after the first frame following unlock. Keep retrying across that layout window.
+            if (attempt < 18) {
                 Handler handler = mainHandler;
                 if (handler != null) {
-                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 120L);
+                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 150L);
                     return;
                 }
             }
@@ -442,7 +490,12 @@ public class FingerprintFxEntry extends XposedModule {
                         stagger ? Math.min(600L, (long) index * staggerDelay) : 0L, style);
                 index++;
             }
-            if (index > 0) Log.i(TAG, "Desktop icon fly-in started for " + index + " icons");
+            if (index > 0) {
+                Log.i(TAG, "Desktop icon fly-in started for " + index + " icons; style="
+                        + style + ", duration=" + duration + "ms, stagger=" + stagger);
+            } else {
+                Log.w(TAG, "Launcher hierarchy scanned but no visible, laid-out app icon views matched");
+            }
             return index > 0;
         } catch (Throwable error) {
             Log.w(TAG, "Desktop icon animation failed safely", error);
@@ -465,7 +518,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static void collectLauncherIcons(View view, java.util.List<View> output) {
         if (view == null) return;
         String name = view.getClass().getName();
-        if (name.endsWith(".BubbleTextView") || name.endsWith(".FolderIcon")
+        if (name.contains("BubbleTextView") || name.endsWith(".FolderIcon")
                 || name.endsWith(".PredictedAppIcon")) {
             output.add(view);
             return;
