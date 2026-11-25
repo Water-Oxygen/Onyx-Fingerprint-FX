@@ -161,6 +161,7 @@ public class FingerprintFxEntry extends XposedModule {
             float density = activity.getResources().getDisplayMetrics().density;
             float bottomX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
             float bottomY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
+            float amplitude = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24))) / 24f;
             int style = prefs.getInt("desktop_style", 0);
             boolean stagger = prefs.getBoolean("desktop_stagger", true);
             int index = 0;
@@ -174,8 +175,8 @@ public class FingerprintFxEntry extends XposedModule {
                 icon.setAlpha(0f);
                 icon.setScaleX(style == 2 ? 0.72f : 0.38f);
                 icon.setScaleY(style == 2 ? 0.72f : 0.38f);
-                icon.setTranslationX(bottomX - iconX);
-                icon.setTranslationY(bottomY - iconY);
+                icon.setTranslationX((bottomX - iconX) * amplitude);
+                icon.setTranslationY((bottomY - iconY) * amplitude);
                 ViewPropertyAnimatorCompat.start(icon, duration,
                         stagger ? Math.min(260L, index * 24L) : 0L, style);
                 index++;
