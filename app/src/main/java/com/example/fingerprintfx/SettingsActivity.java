@@ -15,6 +15,11 @@ import android.widget.SeekBar;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.provider.Settings;
+import android.widget.Toast;
 import android.content.res.ColorStateList;
 
 import java.io.File;
@@ -29,6 +34,8 @@ public class SettingsActivity extends Activity {
     private LinearLayout root;
     private LinearLayout content;
     private int page = 0;
+    private TextView activationStatus;
+    private BroadcastReceiver statusReceiver;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -37,6 +44,8 @@ public class SettingsActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         setContentView(buildShell());
+        statusReceiver = new BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { refreshActivationStatus(); } };
+        registerReceiver(statusReceiver, new IntentFilter("com.example.fingerprintfx.MODULE_LOADED"));
         showPage(0);
     }
 
@@ -94,7 +103,7 @@ public class SettingsActivity extends Activity {
         card("状态说明", "本页面显示模块配置与目标范围。是否真正加载，请以 LSPosed 日志中的 FingerprintFX: loaded in SystemUI 为准。");
     }
 
-    private void settingsPage() {
+    private void refreshActivationStatus() {\n        if (activationStatus == null) return;\n        SharedPreferences state=getSharedPreferences("fingerprint_fx_status",MODE_PRIVATE);\n        int currentBoot; try { currentBoot=Settings.Global.getInt(getContentResolver(),Settings.Global.BOOT_COUNT); } catch(Throwable e) { currentBoot=-1; }\n        boolean loaded=state.getBoolean("loaded",false) && currentBoot!=-1 && state.getInt("boot_count",-2)==currentBoot;\n        activationStatus.setText(loaded ? "● 已激活\\nSystem UI 已加载 Fingerprint FX hook" : "○ 未激活\\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");\n        activationStatus.setTextColor(loaded ? 0xff18794e : 0xffb3261e);\n    }\n\n    private void restartSystemUI() {\n        Toast.makeText(this,"正在请求 Root 重启 System UI…",Toast.LENGTH_SHORT).show();\n        new Thread(() -> {\n            try { Process p=Runtime.getRuntime().exec(new String[]{"su","-c","kill $(pidof com.android.systemui)"}); int code=p.waitFor();\n                runOnUiThread(() -> Toast.makeText(this,code==0 ? "已发送重启命令；等待 System UI 自动启动" : "重启失败，请确认 Root 授权及 su 可用",Toast.LENGTH_LONG).show());\n            } catch(Throwable e) { runOnUiThread(() -> Toast.makeText(this,"无法执行 Root 命令，请检查 Magisk 授权",Toast.LENGTH_LONG).show()); }\n        }).start();\n    }\n\n    @Override protected void onDestroy() { if(statusReceiver!=null) { try { unregisterReceiver(statusReceiver); } catch(Throwable ignored){} } super.onDestroy(); }\n\n    private void settingsPage() {
         title("模块设置");
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
