@@ -11,7 +11,7 @@ import io.github.libxposed.service.XposedServiceHelper;
 import java.util.Map;
 
 public class OxygenApplication extends Application implements XposedServiceHelper.OnServiceListener {
-    private static final String TAG = "Oxygen";
+    private static final String TAG = "Water";
     private static final String PREFS = "fingerprint_fx";
     private static volatile XposedService service;
 
