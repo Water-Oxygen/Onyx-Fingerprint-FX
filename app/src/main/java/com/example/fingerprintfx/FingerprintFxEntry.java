@@ -247,7 +247,7 @@ public class FingerprintFxEntry extends XposedModule {
             view.setAlpha(0f);
             view.setScaleX(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
             view.setScaleY(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
-            if (style == 1) view.setTranslationY(dp(view.getContext(), 8));
+            if (style == 1) view.setTranslationY(8f * view.getResources().getDisplayMetrics().density);
             android.view.ViewPropertyAnimator animator = view.animate()
                     .alpha(targetAlpha)
                     .scaleX(targetScale)
