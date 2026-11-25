@@ -477,15 +477,22 @@ public class FingerprintFxEntry extends XposedModule {
 
         void setVisible(boolean visible, android.content.SharedPreferences prefs) {
             if (manager == null) return;
-            if (view == null) view = new BottomFingerprintView(context);
             if (prefs == null || !visible) {
                 if (view != null) {
                     view.animate().cancel();
-                    view.setVisibility(View.GONE);
+                    if (prefs == null) {
+                        view.setVisibility(View.GONE);
+                    } else if (view.getVisibility() == View.VISIBLE) {
+                        view.animate().alpha(0f).setDuration(160L)
+                                .withEndAction(() -> view.setVisibility(View.GONE)).start();
+                    } else {
+                        view.setVisibility(View.GONE);
+                    }
                     view.stopBreathing();
                 }
                 return;
             }
+            if (view == null) view = new BottomFingerprintView(context);
             int size = Math.max(32, Math.min(76, prefs.getInt("bottom_size", 48)));
             int alpha = Math.max(20, Math.min(100, prefs.getInt("bottom_alpha", 72)));
             view.setIndicatorAlpha(alpha);
@@ -538,6 +545,7 @@ public class FingerprintFxEntry extends XposedModule {
         private int indicatorAlpha = 72;
         private int indicatorStyle = 0;
         private ValueAnimator breathing;
+        private int breathingDuration;
 
         BottomFingerprintView(Context context) {
             super(context);
@@ -548,12 +556,12 @@ public class FingerprintFxEntry extends XposedModule {
         void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(3, value)); invalidate(); }
 
         void startBreathing(int durationMs) {
-            if (breathing != null) {
-                breathing.cancel();
-                breathing = null;
-            }
+            int safeDuration = Math.max(700, Math.min(3000, durationMs));
+            if (breathing != null && breathing.isRunning() && breathingDuration == safeDuration) return;
+            if (breathing != null) breathing.cancel();
+            breathingDuration = safeDuration;
             breathing = ValueAnimator.ofFloat(0.72f, 1f);
-            breathing.setDuration(Math.max(700, Math.min(3000, durationMs)));
+            breathing.setDuration(safeDuration);
             breathing.setRepeatMode(ValueAnimator.REVERSE);
             breathing.setRepeatCount(ValueAnimator.INFINITE);
             breathing.setInterpolator(new AccelerateDecelerateInterpolator());
@@ -563,6 +571,8 @@ public class FingerprintFxEntry extends XposedModule {
 
         void stopBreathing() {
             if (breathing != null) breathing.cancel();
+            pulse = 1f;
+            invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
