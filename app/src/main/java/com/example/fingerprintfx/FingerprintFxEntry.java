@@ -412,7 +412,7 @@ public class FingerprintFxEntry extends XposedModule {
             float bottomY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
             float amplitude = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24))) / 24f;
             int style = prefs.getInt("desktop_style", 0);
-            boolean stagger = prefs.getBoolean("desktop_stagger", true);
+            boolean stagger = prefs.getBoolean("desktop_stagger", false);
             int index = 0;
             for (View icon : icons) {
                 if (icon.getVisibility() != View.VISIBLE || icon.getWidth() == 0 || icon.getHeight() == 0) continue;
