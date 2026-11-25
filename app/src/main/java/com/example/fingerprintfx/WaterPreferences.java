@@ -9,6 +9,15 @@ final class WaterPreferences {
 
     static void ensureSafeDefaults(SharedPreferences prefs) {
         if (prefs == null || prefs.getBoolean(MIGRATION_KEY, false)) return;
+        if (!prefs.getBoolean("safe_defaults_v22", false)) {
+            prefs.edit()
+                    .putBoolean("qs_enabled", false)
+                    .putBoolean("qs_animation", false)
+                    .putBoolean("notification_enabled", false)
+                    .putBoolean("notification_animation", false)
+                    .putBoolean("safe_defaults_v22", true)
+                    .commit();
+        }
         prefs.edit()
                 .putBoolean("enabled", false)
                 .putBoolean("success", false)
