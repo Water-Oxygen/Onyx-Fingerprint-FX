@@ -8,7 +8,7 @@ final class WaterPreferences {
     private WaterPreferences() { }
 
     static void ensureSafeDefaults(SharedPreferences prefs) {
-        if (prefs == null || prefs.getBoolean(MIGRATION_KEY, false)) return;
+        if (prefs == null) return;
         if (!prefs.getBoolean("safe_defaults_v22", false)) {
             prefs.edit()
                     .putBoolean("qs_enabled", false)
@@ -18,6 +18,7 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v22", true)
                     .commit();
         }
+        if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         prefs.edit()
                 .putBoolean("enabled", false)
                 .putBoolean("success", false)
