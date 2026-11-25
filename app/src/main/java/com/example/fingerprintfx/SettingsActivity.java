@@ -119,6 +119,8 @@ public class SettingsActivity extends Activity {
         card("作用进程", "System UI · com.android.systemui");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
+        SharedPreferences p = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
+        card("保护状态", p.getBoolean("auto_disabled", false) ? "已触发自动保护：特效已禁用。请检查 LSPosed 日志和模块设置，确认稳定后手动解除。" : "自动保护状态正常。");
         card("状态说明", "已激活表示本次开机期间 System UI 已加载模块入口；若刚修改 LSPosed 作用域，请点击重启作用域后刷新。");
     }
 
@@ -158,6 +160,8 @@ public class SettingsActivity extends Activity {
     private void settingsPage() {
         title("模块设置");
         toggle("启用指纹特效", "总开关", "enabled", true);
+        toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); makePrefsReadable(); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
@@ -165,6 +169,9 @@ public class SettingsActivity extends Activity {
         seek("特效透明度", "alpha", 10, 100, 90, "%");
         seek("特效大小", "size", 60, 160, 100, "%");
         choice("特效位置", "position", new String[]{"偏上", "居中", "偏下"}, 2);
+        choice("成功动画样式", "success_style", new String[]{"经典光环", "扩散脉冲", "双层光环", "星芒闪耀"}, 0);
+        choice("失败动画样式", "failure_style", new String[]{"经典光环", "扩散脉冲", "双层光环", "警示波纹"}, 1);
+        card("自动保护说明", "保护功能默认关闭。开启后，若 2 分钟内连续出现 3 次 SystemUI 启动，将自动禁用特效；它依据快速重启判断异常循环，并非读取系统崩溃原因。");
         card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
     }
 
@@ -213,6 +220,15 @@ public class SettingsActivity extends Activity {
         sw.setOnCheckedChangeListener((button, checked)->save(key,checked));
         box.addView(text,new LinearLayout.LayoutParams(0,-2,1)); box.addView(sw);
         addBox(box);
+    }
+
+    private void actionCard(String heading, String summary, Runnable action) {
+        LinearLayout box = settingBox();
+        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
+        TextView h = new TextView(this); h.setText(heading); h.setTextColor(PRIMARY); h.setTextSize(15); h.setTypeface(null, Typeface.BOLD);
+        TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
+        text.addView(h); text.addView(s); box.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        box.setOnClickListener(v -> action.run()); addBox(box);
     }
 
     private void seek(String heading, String key, int min, int max, int def, String suffix) {
