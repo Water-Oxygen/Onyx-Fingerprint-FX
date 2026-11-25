@@ -539,10 +539,12 @@ public class FingerprintFxEntry extends XposedModule {
                     manager.updateViewLayout(view, lp);
                 } catch (Throwable ignored) { }
             }
-            view.setVisibility(visible ? View.VISIBLE : View.GONE);
             if (visible) {
-                view.setAlpha(0f);
-                view.animate().alpha(1f).setDuration(220L).start();
+                boolean wasVisible = view.getVisibility() == View.VISIBLE;
+                view.animate().cancel();
+                if (!wasVisible) view.setAlpha(0f);
+                view.setVisibility(View.VISIBLE);
+                view.animate().alpha(1f).setDuration(wasVisible ? 120L : 220L).start();
                 view.startBreathing(breathSpeed);
             } else {
                 view.animate().cancel();

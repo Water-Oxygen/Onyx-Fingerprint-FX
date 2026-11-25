@@ -34,7 +34,7 @@ public class FxView extends View {
     public void configure(int durationMs, int opacity, int scale, int placement,
                           boolean text, int effectStyle, int palette, int glowStrength,
                           int labelSize, int curve) {
-        duration = Math.max(420, Math.min(1800, durationMs));
+        duration = Math.max(300, Math.min(1800, durationMs));
         alpha = Math.max(10, Math.min(100, opacity));
         size = Math.max(45, Math.min(120, scale));
         position = Math.max(0, Math.min(2, placement));

@@ -268,6 +268,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void animationSettings() {
+        title("反馈动画");
         card("动画参数", "采用柔和光晕、分层光环与流动光弧的解锁反馈动画。");
         seek("动画时长", "duration", 300, 1600, 720, " ms");
         choice("成功动画样式", "success_style", new String[]{"星环流光", "双层呼吸波", "极光扫描", "轻盈脉冲"}, 2);
@@ -277,14 +278,10 @@ public class SettingsActivity extends Activity {
 
     private void appearanceSettings() {
         card("视觉外观", "调整指纹反馈强度与显示位置。底部指纹提示开启时，位置与光波同步；关闭底部指纹提示后，此处只调整光波位置。");
-        seek("特效透明度", "alpha", 10, 100, 72, "%");
-        seek("特效大小", "size", 45, 120, 72, "%");
-        choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
         choice("成功动画配色", "color_theme",
                 new String[]{"冰川蓝紫", "极光青绿", "薰衣草紫", "落日橙粉", "纯净白蓝"}, 0);
         seek("光晕强度", "glow", 0, 100, 65, "%");
         seek("提示文字大小", "text_size", 8, 16, 10, " sp");
-        toggle("显示提示文字", "显示解锁成功或失败提示", "text", false);
     }
 
     private void protectionSettings() {
@@ -311,7 +308,7 @@ public class SettingsActivity extends Activity {
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
         title("底部指纹与呼吸效果");
-        toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", false);
+        toggle("启用底部指纹", "独立显示锁屏底部指纹提示，不受指纹反馈总开关影响", "bottom_enabled", false);
         choice("呼吸动画样式", "breath_style",
                 new String[]{"柔和声波", "同心光环", "流光扫描", "指纹脉冲"}, 0);
         choice("指纹提示颜色", "bottom_color", new String[]{"纯白", "冰蓝", "薰衣草紫", "薄荷绿"}, 0);
