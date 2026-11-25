@@ -1,6 +1,14 @@
 package com.example.fingerprintfx;
 
 import android.content.Context;
+import android.app.Activity;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.animation.ValueAnimator;
+import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Handler;
@@ -23,6 +31,9 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
+    private static volatile BottomOverlay bottomOverlay;
+    private static volatile android.content.SharedPreferences launcherPrefs;
+    private static volatile long lastDesktopAnimation;
     private static volatile android.content.SharedPreferences remotePrefs;
     private String targetPackage;
     private int installedHooks;
@@ -48,17 +59,18 @@ public class FingerprintFxEntry extends XposedModule {
                         new String[]{"handleFingerprintAuthenticated", "handleFingerprintAuthFailed"});
                 hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
+                hookKeyguardVisibility(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
             }
             hookApplicationAttach(loader, targetPackage);
             log(Log.INFO, TAG, "SystemUI hooks installed=" + installedHooks);
         } else if ("com.android.launcher3".equals(targetPackage)) {
-            // The Launcher3 scope is registered and independently reported.
-            // Icon choreography is intentionally not claimed as implemented until
-            // a ROM-specific launcher lifecycle and icon-view integration is verified.
+            try { launcherPrefs = getRemotePreferences("fingerprint_fx"); }
+            catch (Throwable error) { log(Log.WARN, TAG, "Launcher3 remote preferences unavailable", error); }
             hookApplicationAttach(loader, targetPackage);
-            log(Log.INFO, TAG, "Launcher3 scope reached; desktop animation integration is pending");
+            hookLauncherResume(loader);
+            log(Log.INFO, TAG, "Launcher3 desktop icon choreography hooks installed");
         } else {
             detach();
         }
@@ -131,6 +143,10 @@ public class FingerprintFxEntry extends XposedModule {
                             boolean failure = "handleFingerprintAuthFailed".equals(name)
                                     || "onBiometricAuthFailed".equals(name);
                             if (success || failure) {
+                                if (success && remotePrefs != null) {
+                                    try { remotePrefs.edit().putLong("last_fingerprint_success", System.currentTimeMillis()).commit(); }
+                                    catch (Throwable ignored) { }
+                                }
                                 Handler handler = mainHandler;
                                 Object owner = chain.getThisObject();
                                 if (handler != null) handler.post(() -> show(owner, success));
