@@ -233,7 +233,7 @@ public class FingerprintFxEntry extends XposedModule {
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
             if (!attached) {
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                        px, px, 2017,
+                        px, px, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                                 | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -333,6 +333,12 @@ public class FingerprintFxEntry extends XposedModule {
                                     ? context.getApplicationContext() : context;
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
+                            if ("com.android.systemui".equals(packageName)) {
+                                if (overlay == null) overlay = new Overlay(appContext);
+                                Overlay prepared = overlay;
+                                Handler handler = mainHandler;
+                                if (prepared != null && handler != null) handler.post(prepared::prepare);
+                            }
                             context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
                                     .putExtra("source_package", packageName));
@@ -447,9 +453,33 @@ public class FingerprintFxEntry extends XposedModule {
             windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         }
 
-        void show(boolean success, android.content.SharedPreferences prefs) {
+        void prepare() {
             if (windowManager == null) return;
             if (view == null) view = new FxView(context);
+            if (attached) return;
+            try {
+                WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.MATCH_PARENT,
+                        WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED,
+                        PixelFormat.TRANSLUCENT);
+                params.gravity = Gravity.TOP | Gravity.START;
+                view.setVisibility(View.GONE);
+                windowManager.addView(view, params);
+                attached = true;
+                Log.i(TAG, "Fingerprint animation overlay prepared on keyguard");
+            } catch (Throwable error) {
+                Log.e(TAG, "Unable to prepare fingerprint overlay", error);
+            }
+        }
+
+        void show(boolean success, android.content.SharedPreferences prefs) {
+            if (windowManager == null) return;
             int duration = prefs == null ? 850 : prefs.getInt("duration", 850);
             int alpha = prefs == null ? 90 : prefs.getInt("alpha", 90);
             int size = prefs == null ? 100 : prefs.getInt("size", 100);
@@ -461,23 +491,19 @@ public class FingerprintFxEntry extends XposedModule {
                     || prefs.getBoolean("auto_disabled", false)
                     || (success && !prefs.getBoolean("success", true))
                     || (!success && !prefs.getBoolean("failure", true)))) return;
-            view.configure(duration, alpha, size, position, text, style);
-            view.setResult(success);
-            if (!attached) {
-                WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        2017,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                        PixelFormat.TRANSLUCENT);
-                params.gravity = Gravity.TOP | Gravity.START;
-                windowManager.addView(view, params);
-                attached = true;
+            try {
+                prepare();
+                if (view == null || !attached) return;
+                view.configure(duration, alpha, size, position, text, style);
+                view.setResult(success);
+                view.setVisibility(View.VISIBLE);
+                view.animateEffect();
+                Log.i(TAG, "Fingerprint " + (success ? "success" : "failure")
+                        + " effect started; duration=" + duration + "ms");
+            } catch (Throwable error) {
+                Log.e(TAG, "Unable to show fingerprint animation overlay", error);
             }
-            view.animateEffect();
         }
     }
+}
 }
