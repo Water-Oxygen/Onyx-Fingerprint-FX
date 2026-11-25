@@ -109,27 +109,32 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                     if (name.equals(method.getName())) { match = true; break; }
                 }
                 if (!match) continue;
-                method.setAccessible(true);
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam param) {
-                        String name = param.method.getName();
-                        boolean biometricCallback = name.startsWith("onBiometric");
-                        if (biometricCallback && !isFingerprintSource(param.args)) return;
-                        boolean success = "handleFingerprintAuthenticated".equals(name)
-                                || "onBiometricAuthenticated".equals(name);
-                        boolean failure = "handleFingerprintAuthFailed".equals(name)
-                                || "onBiometricAuthFailed".equals(name);
-                        if (!success && !failure) return;
+                try {
+                    method.setAccessible(true);
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            String name = param.method.getName();
+                            boolean biometricCallback = name.startsWith("onBiometric");
+                            if (biometricCallback && !isFingerprintSource(param.args)) return;
+                            boolean success = "handleFingerprintAuthenticated".equals(name)
+                                    || "onBiometricAuthenticated".equals(name);
+                            boolean failure = "handleFingerprintAuthFailed".equals(name)
+                                    || "onBiometricAuthFailed".equals(name);
+                            if (!success && !failure) return;
 
-                        Handler handler = mainHandler;
-                        if (handler == null) {
-                            XposedBridge.log(TAG + ": result ignored; main Handler not ready");
-                            return;
+                            Handler handler = mainHandler;
+                            if (handler == null) {
+                                XposedBridge.log(TAG + ": result ignored; main Handler not ready");
+                                return;
+                            }
+                            handler.post(() -> show(param.thisObject, success));
                         }
-                        handler.post(() -> show(param.thisObject, success));
-                    }
-                });
-                hooked++;
+                    });
+                    hooked++;
+                } catch (Throwable methodError) {
+                    XposedBridge.log(TAG + ": cannot hook " + className + "." + method.getName()
+                            + ": " + methodError);
+                }
             }
             XposedBridge.log(TAG + ": hooks installed for " + className + "=" + hooked);
             if (hooked == 0) XposedBridge.log(TAG + ": no matching methods in " + className);
