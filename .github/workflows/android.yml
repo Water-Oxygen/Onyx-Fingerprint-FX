@@ -1,4 +1,4 @@
-name: Build Water 1.0.5Release APK
+name: Build Water 1.0.6Release APK
 
 on:
   push:
