@@ -1,103 +1,111 @@
 package com.example.fingerprintfx;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.WindowManager;
 
-import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XSharedPreferences;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import io.github.libxposed.api.XposedModule;
+import io.github.libxposed.api.XposedModuleInterface;
+import io.github.libxposed.api.XposedInterface;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 
-public class FingerprintFxEntry implements IXposedHookLoadPackage {
-    private static final String TAG = "FingerprintFX";
+public class FingerprintFxEntry extends XposedModule {
+    private static final String TAG = "Oxygen";
     private static final String MODULE = "com.example.fingerprintfx";
-    // Never construct Handler in this class initializer: LSPosed may instantiate
-    // the entry before the main thread Looper is prepared.
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
-    private static XSharedPreferences preferences;
+    private android.content.SharedPreferences remotePrefs;
+    private String targetPackage;
+    private int installedHooks;
 
-    @Override public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!"com.android.systemui".equals(lpparam.packageName)) return;
-
-        XposedBridge.log(TAG + ": entry reached SystemUI process=" + lpparam.processName);
-        try {
-            preferences = new XSharedPreferences(MODULE, "fingerprint_fx");
-            preferences.reload();
-            XposedBridge.log(TAG + ": preferences opened");
-        } catch (Throwable error) {
-            XposedBridge.log(TAG + ": preferences unavailable: " + error);
-        }
-
-        if (preferences != null && preferences.getBoolean("auto_disabled", false)) {
-            XposedBridge.log(TAG + ": auto-disabled; visual hooks skipped");
-        } else {
-            hookNamedMethods(lpparam.classLoader,
-                    "com.android.keyguard.KeyguardUpdateMonitor",
-                    new String[]{"handleFingerprintAuthenticated", "handleFingerprintAuthFailed"});
-            hookNamedMethods(lpparam.classLoader,
-                    "com.android.keyguard.KeyguardUpdateMonitorCallback",
-                    new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
-        }
-
-        hookApplicationAttach(lpparam.classLoader);
+    @Override
+    public void onModuleLoaded(XposedModuleInterface.ModuleLoadedParam param) {
+        log(Log.INFO, TAG, "Modern libxposed entry loaded; API=" + getApiVersion()
+                + ", framework=" + getFrameworkName());
     }
 
-    private void hookApplicationAttach(ClassLoader loader) {
+    @Override
+    public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
+        targetPackage = param.getPackageName();
+        ClassLoader loader = param.getClassLoader();
+        if ("com.android.systemui".equals(targetPackage)) {
+            try {
+                remotePrefs = getRemotePreferences("fingerprint_fx");
+            } catch (Throwable error) {
+                log(Log.WARN, TAG, "Remote preferences unavailable; using safe defaults: " + error);
+            }
+            if (remotePrefs == null || !remotePrefs.getBoolean("auto_disabled", false)) {
+                hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitor",
+                        new String[]{"handleFingerprintAuthenticated", "handleFingerprintAuthFailed"});
+                hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
+                        new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
+            } else {
+                log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
+            }
+            hookApplicationAttach(loader, targetPackage);
+            log(Log.INFO, TAG, "SystemUI hooks installed=" + installedHooks);
+        } else if ("com.android.launcher3".equals(targetPackage)) {
+            // The Launcher3 scope is registered and independently reported.
+            // Icon choreography is intentionally not claimed as implemented until
+            // a ROM-specific launcher lifecycle and icon-view integration is verified.
+            hookApplicationAttach(loader, targetPackage);
+            log(Log.INFO, TAG, "Launcher3 scope reached; desktop animation integration is pending");
+        } else {
+            detach();
+        }
+    }
+
+    private void hookApplicationAttach(ClassLoader loader, String packageName) {
         try {
             Class<?> appClass = loader.loadClass("android.app.Application");
-            int hooked = 0;
+            int count = 0;
             for (Method method : appClass.getDeclaredMethods()) {
                 if (!"attach".equals(method.getName()) || method.getParameterTypes().length != 1
                         || !Context.class.isAssignableFrom(method.getParameterTypes()[0])) continue;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
                         try {
-                            Context context = (Context) param.args[0];
+                            Context context = (Context) chain.getArg(0);
                             appContext = context.getApplicationContext() != null
                                     ? context.getApplicationContext() : context;
                             Looper looper = Looper.getMainLooper();
-                            if (looper != null) {
-                                mainHandler = new Handler(looper);
-                                XposedBridge.log(TAG + ": main Handler initialized after Application.attach");
-                            } else {
-                                XposedBridge.log(TAG + ": main Looper is null after Application.attach");
-                            }
-                            int bootCount;
+                            if (looper != null) mainHandler = new Handler(looper);
+                            int bootCount = -1;
                             try {
                                 bootCount = android.provider.Settings.Global.getInt(
                                         context.getContentResolver(),
                                         android.provider.Settings.Global.BOOT_COUNT);
-                            } catch (Throwable ignored) {
-                                bootCount = -1;
-                            }
-                            context.sendBroadcast(new android.content.Intent(
-                                    "com.example.fingerprintfx.MODULE_LOADED")
+                            } catch (Throwable ignored) { }
+                            context.sendBroadcast(new Intent("com.example.fingerprintfx.MODULE_LOADED")
                                     .setPackage(MODULE)
                                     .putExtra("boot_count", bootCount)
-                                    .putExtra("source_package", "com.android.systemui")
-                                    .putExtra("source_process", android.app.Application.getProcessName()));
-                            XposedBridge.log(TAG + ": activation signal sent");
+                                    .putExtra("source_package", packageName)
+                                    .putExtra("source_process", android.app.Application.getProcessName())
+                                    .putExtra("hook_count", installedHooks)
+                                    .putExtra("api_version", getApiVersion()));
+                            log(Log.INFO, TAG, "Scope report sent for " + packageName
+                                    + ", installedHooks=" + installedHooks);
                         } catch (Throwable error) {
-                            XposedBridge.log(TAG + ": Application.attach callback failed: " + error);
+                            log(Log.ERROR, TAG, "Application.attach report failed for " + packageName, error);
                         }
-                    }
-                });
-                hooked++;
+                        return result;
+                    });
+                count++;
             }
-            XposedBridge.log(TAG + ": Application.attach hooks installed=" + hooked);
-            if (hooked == 0) XposedBridge.log(TAG + ": no compatible Application.attach method found");
+            if (count == 0) log(Log.WARN, TAG, "No compatible Application.attach method in " + packageName);
+            installedHooks += count;
         } catch (Throwable error) {
-            XposedBridge.log(TAG + ": Application.attach hook failed: " + error);
+            log(Log.ERROR, TAG, "Application.attach hook failed for " + packageName, error);
         }
     }
 
@@ -107,46 +115,42 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
             int hooked = 0;
             for (Method method : type.getDeclaredMethods()) {
                 boolean match = false;
-                for (String name : names) {
-                    if (name.equals(method.getName())) { match = true; break; }
-                }
+                for (String name : names) if (name.equals(method.getName())) { match = true; break; }
                 if (!match) continue;
                 try {
                     method.setAccessible(true);
-                    XposedBridge.hookMethod(method, new XC_MethodHook() {
-                        @Override protected void afterHookedMethod(MethodHookParam param) {
-                            String name = param.method.getName();
-                            boolean biometricCallback = name.startsWith("onBiometric");
-                            if (biometricCallback && !isFingerprintSource(param.args)) return;
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain -> {
+                            Object result = chain.proceed();
+                            String name = chain.getExecutable().getName();
+                            List<Object> args = chain.getArgs();
+                            boolean biometric = name.startsWith("onBiometric");
+                            if (biometric && !isFingerprintSource(args)) return result;
                             boolean success = "handleFingerprintAuthenticated".equals(name)
                                     || "onBiometricAuthenticated".equals(name);
                             boolean failure = "handleFingerprintAuthFailed".equals(name)
                                     || "onBiometricAuthFailed".equals(name);
-                            if (!success && !failure) return;
-                            XposedBridge.log(TAG + ": fingerprint callback " + name + " success=" + success);
-
-                            Handler handler = mainHandler;
-                            if (handler == null) {
-                                XposedBridge.log(TAG + ": result ignored; main Handler not ready");
-                                return;
+                            if (success || failure) {
+                                Handler handler = mainHandler;
+                                Object owner = chain.getThisObject();
+                                if (handler != null) handler.post(() -> show(owner, success));
+                                else log(Log.WARN, TAG, "Fingerprint event received before main Handler was ready");
                             }
-                            handler.post(() -> show(param.thisObject, success));
-                        }
-                    });
+                            return result;
+                        });
                     hooked++;
                 } catch (Throwable methodError) {
-                    XposedBridge.log(TAG + ": cannot hook " + className + "." + method.getName()
-                            + ": " + methodError);
+                    log(Log.WARN, TAG, "Cannot hook " + className + "." + method.getName(), methodError);
                 }
             }
-            XposedBridge.log(TAG + ": hooks installed for " + className + "=" + hooked);
-            if (hooked == 0) XposedBridge.log(TAG + ": no matching methods in " + className);
+            installedHooks += hooked;
+            log(Log.INFO, TAG, "Hooks installed for " + className + "=" + hooked);
         } catch (Throwable error) {
-            XposedBridge.log(TAG + ": hook lookup " + className + " failed: " + error);
+            log(Log.WARN, TAG, "Hook lookup failed for " + className, error);
         }
     }
 
-    private static boolean isFingerprintSource(Object[] args) {
+    private static boolean isFingerprintSource(List<Object> args) {
         if (args == null) return false;
         for (Object arg : args) {
             if (arg != null && "FINGERPRINT".equalsIgnoreCase(String.valueOf(arg))) return true;
@@ -156,28 +160,14 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
 
     private static void show(Object owner, boolean success) {
         try {
-            XSharedPreferences prefs = preferences;
-            if (prefs != null) {
-                prefs.reload();
-                if (prefs.getBoolean("auto_disabled", false)) return;
-                if (!prefs.getBoolean("enabled", true)) return;
-                if (success && !prefs.getBoolean("success", true)) return;
-                if (!success && !prefs.getBoolean("failure", true)) return;
-            }
-
+            android.content.SharedPreferences prefs = null;
             Context context = findContext(owner);
             if (context == null) context = appContext;
-            if (context == null) {
-                XposedBridge.log(TAG + ": no SystemUI Context available for overlay");
-                return;
-            }
-
-            // Do not re-check isKeyguardLocked here. A successful fingerprint
-            // callback may dismiss the keyguard before this main-thread task runs.
+            if (context == null) return;
             if (overlay == null) overlay = new Overlay(context);
-            overlay.show(success, prefs);
+            overlay.show(success);
         } catch (Throwable error) {
-            XposedBridge.log(TAG + ": overlay unavailable: " + error);
+            Log.e(TAG, "Overlay unavailable", error);
         }
     }
 
@@ -192,7 +182,7 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                 if (value instanceof Context) return (Context) value;
             } catch (NoSuchFieldException ignored) {
             } catch (Throwable error) {
-                XposedBridge.log(TAG + ": Context lookup failed: " + error);
+                Log.w(TAG, "Context lookup failed", error);
                 return null;
             }
             type = type.getSuperclass();
@@ -211,19 +201,10 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
             windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         }
 
-        void show(boolean success, XSharedPreferences prefs) {
+        void show(boolean success) {
             if (windowManager == null) return;
             if (view == null) view = new FxView(context);
-
-            int duration = prefs == null ? 850 : prefs.getInt("duration", 850);
-            int alpha = prefs == null ? 90 : prefs.getInt("alpha", 90);
-            int size = prefs == null ? 100 : prefs.getInt("size", 100);
-            int position = prefs == null ? 2 : prefs.getInt("position", 2);
-            boolean text = prefs == null || prefs.getBoolean("text", true);
-            int style = prefs == null ? (success ? 0 : 1)
-                    : prefs.getInt(success ? "success_style" : "failure_style", success ? 0 : 1);
-
-            view.configure(duration, alpha, size, position, text, style);
+            view.configure(850, 90, 100, 2, true, success ? 0 : 1);
             view.setResult(success);
             if (!attached) {
                 WindowManager.LayoutParams params = new WindowManager.LayoutParams(
@@ -238,7 +219,6 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                 params.gravity = Gravity.TOP | Gravity.START;
                 windowManager.addView(view, params);
                 attached = true;
-                XposedBridge.log(TAG + ": effect overlay attached");
             }
             view.animateEffect();
         }
