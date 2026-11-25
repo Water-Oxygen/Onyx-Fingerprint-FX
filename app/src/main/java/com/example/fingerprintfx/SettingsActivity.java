@@ -115,7 +115,7 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams restartLp = new LinearLayout.LayoutParams(-1, -2);
         restartLp.setMargins(0, dp(12), 0, dp(12));
         content.addView(restart, restartLp);
-        card("模块版本", "Fingerprint FX 1.2-dev");
+        card("模块版本", "Fingerprint FX 1.3-dev");
         card("作用进程", "System UI · com.android.systemui");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
@@ -178,7 +178,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于");
         card("Fingerprint FX", "实验性 Android 指纹视觉特效模块");
-        card("版本", "1.2-dev");
+        card("版本", "1.3-dev");
         card("运行环境", "Android 8.0+ · LSPosed · System UI");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
