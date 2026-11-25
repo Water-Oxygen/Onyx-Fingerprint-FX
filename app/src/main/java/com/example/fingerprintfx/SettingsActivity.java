@@ -126,12 +126,12 @@ public class SettingsActivity extends Activity {
         restartLp.setMargins(0, dp(12), 0, dp(12));
         content.addView(restart, restartLp);
         card("模块版本", "Oxygen 1.0Dev-Preview");
-        card("作用进程", "System UI · com.android.systemui");
+        card("作用进程", "SystemUI · com.android.systemui\ncrDroid Launcher · com.android.launcher3");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
-        card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
+        card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。此项由管理器控制。");
         SharedPreferences p = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         card("保护状态", p.getBoolean("auto_disabled", false) ? "已触发自动保护：特效已禁用。请检查 LSPosed 日志和模块设置，确认稳定后手动解除。" : "自动保护状态正常。");
-        card("状态说明", "已激活表示本次开机期间 System UI 已加载模块入口；若刚修改 LSPosed 作用域，请点击重启作用域后刷新。");
+        card("状态说明", "入口加载、Hook 安装数量和 Launcher3 作用域分别报告。状态只代表收到本次开机的诊断信号，不等于所有视觉功能都已验证。");
     }
 
     private void refreshActivationStatus() {
@@ -141,27 +141,40 @@ public class SettingsActivity extends Activity {
         try { currentBoot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT); }
         catch (Throwable e) { currentBoot = -1; }
 
-        boolean sameBoot = false;
+        long currentMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime();
         int savedBoot = state.getInt("boot_count", -1);
-        if (currentBoot >= 0 && savedBoot >= 0) {
-            sameBoot = currentBoot == savedBoot;
-        } else {
-            long savedMarker = state.getLong("boot_marker_ms", 0L);
-            long currentMarker = System.currentTimeMillis() - SystemClock.elapsedRealtime();
-            sameBoot = savedMarker > 0L && Math.abs(currentMarker - savedMarker) <= 120000L;
-        }
-        boolean loaded = state.getBoolean("loaded", false) && sameBoot;
+        long systemMarker = state.getLong("boot_marker_ms", 0L);
+        boolean systemSameBoot = currentBoot >= 0 && savedBoot >= 0
+                ? currentBoot == savedBoot
+                : systemMarker > 0L && Math.abs(currentMarker - systemMarker) <= 120000L;
+        boolean systemLoaded = state.getBoolean("loaded", false) && systemSameBoot;
+        int systemHooks = state.getInt("com.android.systemui_hook_count", 0);
+
+        long launcherMarker = state.getLong("com.android.launcher3_boot_marker_ms", 0L);
+        boolean launcherLoaded = state.getBoolean("com.android.launcher3_entry_loaded", false)
+                && launcherMarker > 0L && Math.abs(currentMarker - launcherMarker) <= 120000L;
+        int launcherHooks = state.getInt("com.android.launcher3_hook_count", 0);
+
         boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE)
                 .getBoolean("auto_disabled", false);
+        String systemLine = systemLoaded
+                ? "SystemUI：已加载 · Hook 计数 " + systemHooks
+                : "SystemUI：未检测到本次开机的加载报告";
+        String launcherLine = launcherLoaded
+                ? "Launcher3：已加载 · Hook 计数 " + launcherHooks
+                : "Launcher3：未检测到本次开机的加载报告";
 
         if (autoDisabled) {
-            activationStatus.setText("⚠ 已自动禁用\n检测到 SystemUI 短时间内多次启动，特效 Hook 已关闭。");
+            activationStatus.setText("⚠ 特效已自动禁用\n" + systemLine + "\n" + launcherLine);
             activationStatus.setTextColor(0xffb3261e);
-        } else if (loaded) {
-            activationStatus.setText("● 已加载\nSystem UI 已执行 Fingerprint FX 入口；请查看 LSPosed 日志确认具体 Hook。");
+        } else if (systemLoaded && systemHooks > 1) {
+            activationStatus.setText("● SystemUI 入口与 Hook 已报告\n" + systemLine + "\n" + launcherLine);
             activationStatus.setTextColor(0xff18794e);
+        } else if (systemLoaded) {
+            activationStatus.setText("△ SystemUI 入口已报告，但 Hook 数量不足\n" + systemLine + "\n" + launcherLine);
+            activationStatus.setTextColor(0xffb26a00);
         } else {
-            activationStatus.setText("○ 未检测到加载\n尚未收到 System UI 入口加载信号。请检查 LSPosed 日志中的 FingerprintFX 错误。");
+            activationStatus.setText("○ 尚未检测到 SystemUI 加载\n" + systemLine + "\n" + launcherLine);
             activationStatus.setTextColor(0xffb3261e);
         }
     }
