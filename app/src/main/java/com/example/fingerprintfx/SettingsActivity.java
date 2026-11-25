@@ -24,7 +24,6 @@ import android.provider.Settings;
 import android.widget.Toast;
 import android.content.res.ColorStateList;
 
-import java.io.File;
 
 public class SettingsActivity extends Activity {
     private static final int BG = Color.rgb(248, 246, 252);
@@ -450,16 +449,5 @@ public class SettingsActivity extends Activity {
         else if(value instanceof Integer) editor.putInt(key, (Integer)value);
         editor.commit();
         makePrefsReadable();
-    }
-    private void makePrefsReadable(){
-        try{
-            File dir=new File(getApplicationInfo().dataDir);
-            while(dir!=null && dir.getAbsolutePath().startsWith(getApplicationInfo().dataDir)){
-                dir.setExecutable(true,false);dir=dir.getParentFile();
-            }
-            File file=new File(getApplicationInfo().dataDir+"/shared_prefs/fingerprint_fx.xml");
-            file.setReadable(true,false);
-            new File(getApplicationInfo().dataDir+"/shared_prefs").setExecutable(true,false);
-        }catch(Throwable ignored){}
     }
 }
