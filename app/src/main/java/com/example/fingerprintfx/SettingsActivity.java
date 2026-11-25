@@ -310,9 +310,10 @@ public class SettingsActivity extends Activity {
     }
 
     private void bottomFingerprintSettings() {
-        card("底部指纹图标", "计划在锁屏界面屏幕最下方居中显示小指纹图标，并提供呼吸提示。");
-        card("开发状态", "此功能需要接入 System UI 的锁屏显示生命周期。目前版本尚未实现常驻图标绘制，先不提供无效开关。");
-        card("设计规格", "默认小尺寸、底部居中、半透明；识别时轻微呼吸，解锁后淡出。");
+        toggle("启用底部指纹提示", "锁屏时在屏幕底部居中显示呼吸指纹", "bottom_enabled", true);
+        seek("指纹图标大小", "bottom_size", 32, 76, 48, " dp");
+        seek("指纹图标透明度", "bottom_alpha", 20, 100, 72, "%");
+        card("显示逻辑", "仅在 SystemUI 报告锁屏可见时显示；锁屏消失后自动淡出。它是视觉提示，不会替代系统真实指纹传感器图标。");
     }
 
     private void animationSettings() {
@@ -332,7 +333,7 @@ public class SettingsActivity extends Activity {
 
     private void protectionSettings() {
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); WaterApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
         card("安全边界", "Water 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
@@ -340,7 +341,7 @@ public class SettingsActivity extends Activity {
     private void fingerprintSettings() {
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); WaterApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
@@ -362,7 +363,7 @@ public class SettingsActivity extends Activity {
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
         toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
         card("桌面兼容性", "目标为 crDroid 默认 Launcher（通常基于 Launcher3）。真实图标原位飞入需要在 LSPosed 中额外勾选实际桌面进程；仅勾选 System UI 不足以驱动桌面图标。仍需针对你的 Launcher 版本验证。");
-        card("当前开发状态", "Launcher3 作用域入口检测已接入；图标飞入、渐显和解锁时序 Hook 尚未完成。本版本不会实际播放桌面图标动画，相关选项暂作设计预留。");
+        card("动画说明", "在收到最近一次指纹验证成功记录后，Launcher3 恢复前台时对桌面图标执行轻量缩放、上移和渐显；仅处理 Launcher3 图标视图，不修改图标数据。");
     }
 
     private void aboutPage() {
@@ -460,6 +461,6 @@ public class SettingsActivity extends Activity {
         if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
         else if(value instanceof Integer) editor.putInt(key, (Integer)value);
         editor.commit();
-        WaterApplication.syncPreferences(this);
+        OxygenApplication.syncPreferences(this);
     }
 }
