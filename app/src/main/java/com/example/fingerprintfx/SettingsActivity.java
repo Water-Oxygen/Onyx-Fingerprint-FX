@@ -1,0 +1,208 @@
+package com.example.fingerprintfx;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Switch;
+import android.widget.SeekBar;
+import android.widget.RadioGroup;
+import android.widget.RadioButton;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+
+import java.io.File;
+
+public class SettingsActivity extends Activity {
+    private static final int BG = Color.rgb(248, 246, 252);
+    private static final int SURFACE = Color.WHITE;
+    private static final int PRIMARY = Color.rgb(103, 80, 164);
+    private static final int ON_SURFACE = Color.rgb(29, 27, 32);
+    private static final int MUTED = Color.rgb(73, 69, 79);
+    private SharedPreferences prefs;
+    private LinearLayout root;
+    private LinearLayout content;
+    private int page = 0;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
+        setContentView(buildShell());
+        showPage(0);
+    }
+
+    private View buildShell() {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        TextView top = new TextView(this);
+        top.setText("Fingerprint FX\n指纹特效模块");
+        top.setTextColor(ON_SURFACE);
+        top.setTextSize(26);
+        top.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        top.setPadding(dp(24), dp(28), dp(20), dp(20));
+        root.addView(top);
+        ScrollView scroll = new ScrollView(this);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), 0, dp(16), dp(16));
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER);
+        nav.setBackgroundColor(Color.WHITE);
+        String[] labels = {"激活状态", "模块设置", "关于"};
+        String[] symbols = {"●", "⚙", "ⓘ"};
+        for (int i=0;i<3;i++) {
+            final int index=i;
+            TextView item = new TextView(this);
+            item.setText(symbols[i] + "\n" + labels[i]);
+            item.setGravity(Gravity.CENTER);
+            item.setTextSize(12);
+            item.setTextColor(PRIMARY);
+            item.setPadding(dp(10),dp(10),dp(10),dp(10));
+            item.setOnClickListener(v -> showPage(index));
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(64),1));
+        }
+        root.addView(nav);
+        return root;
+    }
+
+    private void showPage(int selected) {
+        page=selected;
+        content.removeAllViews();
+        if (page==0) activationPage();
+        else if (page==1) settingsPage();
+        else aboutPage();
+    }
+
+    private void activationPage() {
+        title("激活状态");
+        card("模块版本", "Fingerprint FX 1.1-dev");
+        card("作用进程", "System UI · com.android.systemui");
+        card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
+        card("LSPosed 作用域", "请在 LSPosed 管理器中勾选 System UI。此项由管理器控制，应用无法代替勾选。");
+        card("状态说明", "本页面显示模块配置与目标范围。是否真正加载，请以 LSPosed 日志中的 FingerprintFX: loaded in SystemUI 为准。");
+    }
+
+    private void settingsPage() {
+        title("模块设置");
+        toggle("启用指纹特效", "总开关", "enabled", true);
+        toggle("验证成功特效", "显示蓝色成功动画", "success", true);
+        toggle("验证失败特效", "显示红色失败动画", "failure", true);
+        toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
+        seek("动画时长", "duration", 300, 2000, 850, " ms");
+        seek("特效透明度", "alpha", 10, 100, 90, "%");
+        seek("特效大小", "size", 60, 160, 100, "%");
+        choice("特效位置", "position", new String[]{"偏上", "居中", "偏下"}, 2);
+        card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
+    }
+
+    private void aboutPage() {
+        title("关于");
+        card("Fingerprint FX", "实验性 Android 指纹视觉特效模块");
+        card("版本", "1.1-dev");
+        card("运行环境", "Android 8.0+ · LSPosed · System UI");
+        card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
+        card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
+    }
+
+    private void title(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(20);
+        t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setTextColor(ON_SURFACE);
+        t.setPadding(dp(8),dp(8),dp(8),dp(14));
+        content.addView(t);
+    }
+
+    private void card(String heading, String body) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18),dp(16),dp(18),dp(16));
+        box.setBackground(round(SURFACE,22));
+        TextView h = new TextView(this);
+        h.setText(heading); h.setTextSize(15); h.setTypeface(null,Typeface.BOLD); h.setTextColor(ON_SURFACE);
+        TextView b = new TextView(this);
+        b.setText(body); b.setTextSize(14); b.setTextColor(MUTED); b.setPadding(0,dp(7),0,0);
+        box.addView(h); box.addView(b);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(10);
+        content.addView(box,lp);
+    }
+
+    private void toggle(String heading, String summary, String key, boolean def) {
+        LinearLayout box = settingBox();
+        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
+        TextView h = new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
+        TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
+        text.addView(h); text.addView(s);
+        Switch sw = new Switch(this); sw.setButtonTintList(ColorStateList.valueOf(PRIMARY));
+        sw.setChecked(prefs.getBoolean(key,def));
+        sw.setOnCheckedChangeListener((button, checked)->save(key,checked));
+        box.addView(text,new LinearLayout.LayoutParams(0,-2,1)); box.addView(sw);
+        addBox(box);
+    }
+
+    private void seek(String heading, String key, int min, int max, int def, String suffix) {
+        LinearLayout box=settingBox();
+        TextView h=new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
+        TextView value=new TextView(this); value.setTextColor(PRIMARY); value.setTextSize(13);
+        int current=prefs.getInt(key,def);
+        value.setText(current+suffix);
+        SeekBar bar=new SeekBar(this); bar.setMax(max-min); bar.setProgress(current-min);
+        bar.setProgressTintList(ColorStateList.valueOf(PRIMARY));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        box.addView(h); box.addView(value); box.addView(bar);
+        addBox(box);
+    }
+
+    private void choice(String heading,String key,String[] labels,int def) {
+        LinearLayout box=settingBox();
+        TextView h=new TextView(this);h.setText(heading);h.setTextColor(ON_SURFACE);h.setTextSize(15);box.addView(h);
+        RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
+        int checked=prefs.getInt(key,def);
+        for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setText(labels[i]);r.setTextColor(MUTED);r.setId(100+i);group.addView(r);if(i==checked)r.setChecked(true);}
+        group.setOnCheckedChangeListener((g,id)->save(key,id-100));
+        box.addView(group);addBox(box);
+    }
+
+    private LinearLayout settingBox(){
+        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(18),dp(14),dp(18),dp(14));box.setBackground(round(SURFACE,22));return box;
+    }
+    private void addBox(LinearLayout box){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);content.addView(box,lp);}
+    private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+
+    private void save(String key,Object value){
+        prefs.edit().putString("last_change",key).apply();
+        if(value instanceof Boolean)prefs.edit().putBoolean(key,(Boolean)value).apply();
+        else if(value instanceof Integer)prefs.edit().putInt(key,(Integer)value).apply();
+        makePrefsReadable();
+    }
+    private void makePrefsReadable(){
+        try{
+            File dir=new File(getApplicationInfo().dataDir);
+            while(dir!=null && dir.getAbsolutePath().startsWith(getApplicationInfo().dataDir)){
+                dir.setExecutable(true,false);dir=dir.getParentFile();
+            }
+            File file=new File(getApplicationInfo().dataDir+"/shared_prefs/fingerprint_fx.xml");
+            file.setReadable(true,false);
+            new File(getApplicationInfo().dataDir+"/shared_prefs").setExecutable(true,false);
+        }catch(Throwable ignored){}
+    }
+}
