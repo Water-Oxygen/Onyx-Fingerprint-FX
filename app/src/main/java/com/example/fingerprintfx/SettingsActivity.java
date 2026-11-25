@@ -134,11 +134,11 @@ public class SettingsActivity extends Activity {
                 && state.getInt("boot_count", -2) == currentBoot;
         boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE).getBoolean("auto_disabled", false);
         if (autoDisabled) {
-            activationStatus.setText("⚠ 已自动禁用\\n检测到 SystemUI 短时间内反复启动，特效 Hook 已关闭。");
+            activationStatus.setText("⚠ 已自动禁用\n检测到 SystemUI 短时间内反复启动，特效 Hook 已关闭。");
             activationStatus.setTextColor(0xffb3261e);
         } else {
-            activationStatus.setText(loaded ? "● 已激活\\nSystem UI 已加载 Fingerprint FX hook"
-                    : "○ 未激活\\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");
+            activationStatus.setText(loaded ? "● 已激活\nSystem UI 已加载 Fingerprint FX hook"
+                    : "○ 未激活\n尚未检测到 System UI 加载模块；请检查 LSPosed 作用域并重启 System UI。");
             activationStatus.setTextColor(loaded ? 0xff18794e : 0xffb3261e);
         }
     }
