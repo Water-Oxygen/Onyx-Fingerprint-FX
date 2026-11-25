@@ -123,7 +123,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 5);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
-            actionCard("重启桌面", "重新启动 crDroid Launcher（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面"));
+            actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
             card("版本", "Water 1.2Dev");
             return;
