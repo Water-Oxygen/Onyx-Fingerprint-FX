@@ -1,6 +1,9 @@
 package com.example.fingerprintfx;
 
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import java.lang.ref.WeakReference;
 import android.app.Activity;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -29,6 +32,9 @@ import java.util.List;
 public class FingerprintFxEntry extends XposedModule {
     private static final String TAG = "Water";
     private static final String MODULE = "com.example.fingerprintfx";
+    private static final String ACTION_UNLOCK_TO_DESKTOP = "com.example.fingerprintfx.UNLOCK_TO_DESKTOP";
+    private static volatile WeakReference<Activity> launcherActivity = new WeakReference<>(null);
+    private static volatile long lastUnlockBroadcastStamp;
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
@@ -93,7 +99,10 @@ public class FingerprintFxEntry extends XposedModule {
                         boolean visible = Boolean.TRUE.equals(chain.getArg(0));
                         Handler handler = mainHandler;
                         Object owner = chain.getThisObject();
-                        if (handler != null) handler.post(() -> showBottomIndicator(owner, visible));
+                        if (handler != null) handler.post(() -> {
+                            showBottomIndicator(owner, visible);
+                            if (!visible) notifyLauncherAfterFingerprintUnlock();
+                        });
                         return result;
                     });
                 log(Log.INFO, TAG, "Keyguard visibility callback hooked");
@@ -130,7 +139,11 @@ public class FingerprintFxEntry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object owner = chain.getThisObject();
-                        if (owner instanceof Activity) scheduleDesktopAnimation((Activity) owner);
+                        if (owner instanceof Activity) {
+                            launcherActivity = new WeakReference<>((Activity) owner);
+                            launcherActivity = new WeakReference<>((Activity) owner);
+                        scheduleDesktopAnimation((Activity) owner);
+                        }
                         return result;
                     });
                 resumeHooks++;
@@ -159,23 +172,68 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private static void scheduleDesktopAnimation(Activity activity) {
+        android.content.SharedPreferences prefs = launcherPrefs;
+        if (prefs != null) scheduleDesktopAnimation(activity,
+                prefs.getLong("last_fingerprint_success", 0L));
+    }
+
+    private static void scheduleDesktopAnimation(Activity activity, long stamp) {
         try {
             android.content.SharedPreferences prefs = launcherPrefs;
             if (activity == null || prefs == null
                     || !prefs.getBoolean("desktop_enabled", true)
                     || prefs.getBoolean("auto_disabled", false)) return;
-            long stamp = prefs.getLong("last_fingerprint_success", 0L);
             long now = System.currentTimeMillis();
-            if (stamp <= lastDesktopAnimation || now < stamp || now - stamp > 12000L
+            if (stamp <= lastDesktopAnimation || now < stamp || now - stamp > 15000L
                     || desktopAnimationPending) return;
             Handler handler = mainHandler;
             if (handler == null) return;
             desktopAnimationPending = true;
-            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 180L);
-            Log.i(TAG, "Desktop unlock animation queued; waiting for Launcher layout");
+            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 260L);
+            Log.i(TAG, "Unlock-to-desktop event received; waiting for Launcher layout");
         } catch (Throwable error) {
             desktopAnimationPending = false;
             Log.w(TAG, "Could not schedule desktop unlock animation", error);
+        }
+    }
+
+    private static void notifyLauncherAfterFingerprintUnlock() {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs == null || !prefs.getBoolean("desktop_enabled", true)
+                    || prefs.getBoolean("auto_disabled", false)) return;
+            long stamp = prefs.getLong("last_fingerprint_success", 0L);
+            long now = System.currentTimeMillis();
+            if (stamp <= lastUnlockBroadcastStamp || now < stamp || now - stamp > 15000L) return;
+            lastUnlockBroadcastStamp = stamp;
+            Context context = appContext;
+            if (context == null) return;
+            context.sendBroadcast(new Intent(ACTION_UNLOCK_TO_DESKTOP)
+                    .setPackage("com.android.launcher3")
+                    .putExtra("fingerprint_success_stamp", stamp));
+            Log.i(TAG, "Sent fingerprint unlock completion event to Launcher3; stamp=" + stamp);
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not notify Launcher3 after keyguard dismissal", error);
+        }
+    }
+
+    private static void registerLauncherUnlockReceiver(Context context) {
+        try {
+            context.registerReceiver(new BroadcastReceiver() {
+                @Override public void onReceive(Context receiverContext, Intent intent) {
+                    long stamp = intent.getLongExtra("fingerprint_success_stamp", 0L);
+                    WeakReference<Activity> ref = launcherActivity;
+                    Activity activity = ref == null ? null : ref.get();
+                    if (activity == null) {
+                        Log.w(TAG, "Unlock event arrived before Launcher Activity was available");
+                        return;
+                    }
+                    scheduleDesktopAnimation(activity, stamp);
+                }
+            }, new IntentFilter(ACTION_UNLOCK_TO_DESKTOP));
+            Log.i(TAG, "Launcher unlock-completion receiver registered");
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not register Launcher unlock receiver", error);
         }
     }
 
@@ -396,6 +454,8 @@ public class FingerprintFxEntry extends XposedModule {
                                 Overlay prepared = overlay;
                                 Handler handler = mainHandler;
                                 if (prepared != null && handler != null) handler.post(prepared::prepare);
+                            } else if ("com.android.launcher3".equals(packageName)) {
+                                registerLauncherUnlockReceiver(context);
                             }
                             context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
