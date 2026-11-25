@@ -4,7 +4,6 @@ import android.content.Context;
 import java.util.Set;
 import java.util.LinkedHashSet;
 import java.util.ArrayList;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.view.MotionEvent;
 import android.graphics.drawable.Drawable;
@@ -33,6 +32,7 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.ProgressBar;
+import android.widget.Toast;
 import android.graphics.drawable.GradientDrawable;
 import android.view.animation.CycleInterpolator;
 
@@ -368,6 +368,7 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private static void clearSidebarGesture() {
+        if (sidebarOverlay != null) sidebarOverlay.dismiss();
         Handler handler = mainHandler;
         Runnable pending = sidebarHoldRunnable;
         if (handler != null && pending != null) handler.removeCallbacks(pending);
