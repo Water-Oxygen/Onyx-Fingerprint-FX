@@ -72,8 +72,9 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
                                 "SystemUI started three times within two minutes (restart-loop heuristic)");
             }
             edit.commit();
+            OxygenApplication.syncPreferences(context);
         }
-        Log.i("Oxygen", "Scope diagnostic: " + sourcePackage
+        Log.i("Water", "Scope diagnostic: " + sourcePackage
                 + ", hooks=" + hookCount + ", API=" + apiVersion);
     }
 }
