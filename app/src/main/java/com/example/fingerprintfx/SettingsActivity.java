@@ -63,7 +63,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.0.6Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.1 Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -162,16 +162,15 @@ public class SettingsActivity extends Activity {
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
             int tileSize = dp(158);
-            categoryCard(grid, tileSize, "锁屏反馈", "密码、图案错误与解锁欢迎提示", "shield", 0);
-            categoryCard(grid, tileSize, "指纹体验", "指纹特效、动画与多样呼吸", "fingerprint", 1);
-            categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 2);
-            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 3);
-            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 4);
+            categoryCard(grid, tileSize, "锁屏与指纹", "密码、图案、指纹反馈与呼吸动画", "fingerprint", 0);
+            categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 1);
+            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 2);
+            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.0.6Release");
+            card("版本", "Water 1.1 Release");
             return;
         }
 
@@ -188,22 +187,19 @@ public class SettingsActivity extends Activity {
         content.addView(back);
         switch (settingsSection) {
             case 0:
-                title("锁屏反馈");
+                title("锁屏与指纹");
                 lockScreenSettings();
-                break;
-            case 1:
-                title("指纹体验");
                 fingerprintSettings();
                 break;
-            case 2:
+            case 1:
                 title("桌面动画");
                 desktopSettings();
                 break;
-            case 3:
+            case 2:
                 title("视觉外观");
                 appearanceSettings();
                 break;
-            case 4:
+            case 3:
                 title("安全保护");
                 protectionSettings();
                 break;
@@ -326,7 +322,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.0.6Release");
+        card("版本", "1.1 Release");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
