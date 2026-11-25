@@ -2,14 +2,13 @@
 
 Target baseline: Android 11 / API 30, ARM64, LSPosed.
 
-## What this build does
-- Builds a debug APK with GitHub Actions.
-- Loads only in `com.android.systemui`.
-- Observes selected biometric callback methods and draws a visual overlay.
-- Does **not** change authentication results, unlock state, fingerprint templates, or fingerprint HAL behavior.
+## 1.3-dev changes
+- Adds optional SystemUI rapid-restart protection. When enabled, three SystemUI starts within two minutes are treated as a suspected restart loop and the visual hooks are disabled.
+- Adds selectable success and failure styles: classic halo, expanding pulse, double halo, and starburst/warning ripple.
+- Keeps the original visual-only behavior; it does not change authentication results, unlock state, fingerprint templates, or fingerprint HAL behavior.
 
 ## Important compatibility warning
-This is an experimental starter, not a verified device-compatible release. The hook names, callback signatures, context lookup, and overlay window type may differ on customized ROMs. A successful APK build only confirms compilation; it does not confirm that the effect will appear or that the module is safe on every ROM.
+This is an experimental build, not a verified device-compatible release. The protection detects rapid process restarts; it cannot prove that each restart was caused by a crash. Keep the protection opt-in to avoid false positives from repeated manual SystemUI restarts. A successful APK build only confirms compilation, not device compatibility.
 
 ## Build
 Push to `main` or manually run **Build Fingerprint FX APK** from the Actions tab. The workflow uploads the debug APK as an artifact.
@@ -18,8 +17,8 @@ Push to `main` or manually run **Build Fingerprint FX APK** from the Actions tab
 1. Download the artifact from a successful Actions run.
 2. Install the APK.
 3. Enable Fingerprint FX in LSPosed and select only System UI (`com.android.systemui`).
-4. Reboot and inspect LSPosed logs for `FingerprintFX`.
+4. Enable SystemUI crash protection in module settings if desired.
 5. Test cautiously. If System UI becomes unstable, disable the module in LSPosed safe mode.
 
-## Current limitations
-No settings screen, persistent preferences, configurable positioning, particle effects, or complete overlay lifecycle cleanup yet.
+## Protection behavior
+The app cannot uncheck the LSPosed scope on your behalf. Auto-disable turns off Fingerprint FX visual hooks using the module preference; it does not alter LSPosed manager configuration. Android is responsible for restarting SystemUI after a process crash, so the module does not force-kill SystemUI again when protection triggers.
