@@ -1,4 +1,4 @@
-name: Build Oxygen Modern API 102 APK
+name: Build Water 1.2Dev APK
 
 on:
   push:
@@ -61,7 +61,7 @@ jobs:
           root = ET.parse("app/src/main/AndroidManifest.xml").getroot()
           app = root.find("application")
           assert app is not None
-          assert app.get("{http://schemas.android.com/apk/res/android}label") == "Oxygen"
+          assert app.get("{http://schemas.android.com/apk/res/android}label") == "Water"
           print("Modern module metadata validation passed")
           PY
 
@@ -86,7 +86,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Oxygen-1.0Dev-Preview-API102
+          name: Water-1.2Dev-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
