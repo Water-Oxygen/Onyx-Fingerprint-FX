@@ -35,6 +35,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile BottomOverlay bottomOverlay;
     private static volatile android.content.SharedPreferences launcherPrefs;
     private static volatile long lastDesktopAnimation;
+    private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
     private String targetPackage;
     private int installedHooks;
@@ -121,7 +122,7 @@ public class FingerprintFxEntry extends XposedModule {
     private void hookLauncherResume(ClassLoader loader) {
         try {
             Class<?> launcher = loader.loadClass("com.android.launcher3.Launcher");
-            int count = 0;
+            int resumeHooks = 0;
             for (Method method : launcher.getDeclaredMethods()) {
                 if (!"onResume".equals(method.getName()) || method.getParameterTypes().length != 0) continue;
                 method.setAccessible(true);
@@ -129,31 +130,86 @@ public class FingerprintFxEntry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object owner = chain.getThisObject();
-                        if (!(owner instanceof Activity)) return result;
-                        android.content.SharedPreferences prefs = launcherPrefs;
-                        if (prefs == null || !prefs.getBoolean("desktop_enabled", false)
-                                || prefs.getBoolean("auto_disabled", false)) return result;
-                        long stamp = prefs.getLong("last_fingerprint_success", 0L);
-                        long now = System.currentTimeMillis();
-                        if (stamp <= lastDesktopAnimation || now - stamp > 5000L) return result;
-                        lastDesktopAnimation = stamp;
-                        Handler handler = mainHandler;
-                        Activity activity = (Activity) owner;
-                        if (handler != null) handler.postDelayed(
-                                () -> animateDesktopIcons(activity, prefs), 120L);
+                        if (owner instanceof Activity) scheduleDesktopAnimation((Activity) owner);
                         return result;
                     });
-                count++;
+                resumeHooks++;
             }
-            log(Log.INFO, TAG, "Launcher onResume hooks=" + count);
+
+            // Launcher can remain resumed behind Keyguard. Window focus is the reliable
+            // transition signal when the lock screen is dismissed.
+            Class<?> activityClass = loader.loadClass("android.app.Activity");
+            Method focusMethod = activityClass.getDeclaredMethod("onWindowFocusChanged", boolean.class);
+            focusMethod.setAccessible(true);
+            hook(focusMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed();
+                    Object owner = chain.getThisObject();
+                    if (Boolean.TRUE.equals(chain.getArg(0)) && launcher.isInstance(owner)
+                            && owner instanceof Activity) {
+                        scheduleDesktopAnimation((Activity) owner);
+                    }
+                    return result;
+                });
+            log(Log.INFO, TAG, "Launcher animation hooks installed: onResume=" + resumeHooks
+                    + ", onWindowFocusChanged=true");
         } catch (Throwable error) {
             log(Log.WARN, TAG, "Launcher icon animation hook unavailable", error);
         }
     }
 
-    private static void animateDesktopIcons(Activity activity, android.content.SharedPreferences prefs) {
+    private static void scheduleDesktopAnimation(Activity activity) {
         try {
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            android.content.SharedPreferences prefs = launcherPrefs;
+            if (activity == null || prefs == null
+                    || !prefs.getBoolean("desktop_enabled", true)
+                    || prefs.getBoolean("auto_disabled", false)) return;
+            long stamp = prefs.getLong("last_fingerprint_success", 0L);
+            long now = System.currentTimeMillis();
+            if (stamp <= lastDesktopAnimation || now < stamp || now - stamp > 12000L
+                    || desktopAnimationPending) return;
+            Handler handler = mainHandler;
+            if (handler == null) return;
+            desktopAnimationPending = true;
+            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 180L);
+            Log.i(TAG, "Desktop unlock animation queued; waiting for Launcher layout");
+        } catch (Throwable error) {
+            desktopAnimationPending = false;
+            Log.w(TAG, "Could not schedule desktop unlock animation", error);
+        }
+    }
+
+    private static void runDesktopAnimation(Activity activity,
+            android.content.SharedPreferences prefs, long stamp, int attempt) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+                desktopAnimationPending = false;
+                return;
+            }
+            if (animateDesktopIcons(activity, prefs)) {
+                lastDesktopAnimation = stamp;
+                desktopAnimationPending = false;
+                Log.i(TAG, "Desktop unlock animation completed for fingerprint event " + stamp);
+                return;
+            }
+            if (attempt < 7) {
+                Handler handler = mainHandler;
+                if (handler != null) {
+                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 120L);
+                    return;
+                }
+            }
+            desktopAnimationPending = false;
+            Log.w(TAG, "No laid-out Launcher icon views found after unlock; animation skipped");
+        } catch (Throwable error) {
+            desktopAnimationPending = false;
+            Log.w(TAG, "Desktop unlock animation scheduling failed safely", error);
+        }
+    }
+
+    private static boolean animateDesktopIcons(Activity activity, android.content.SharedPreferences prefs) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
             View decor = activity.getWindow().getDecorView();
             java.util.ArrayList<View> icons = new java.util.ArrayList<>();
             collectLauncherIcons(decor, icons);
@@ -181,9 +237,11 @@ public class FingerprintFxEntry extends XposedModule {
                         stagger ? Math.min(260L, index * 24L) : 0L, style);
                 index++;
             }
-            Log.i(TAG, "Desktop icon animation applied to " + index + " launcher icons");
+            if (index > 0) Log.i(TAG, "Desktop icon fly-in started for " + index + " icons");
+            return index > 0;
         } catch (Throwable error) {
             Log.w(TAG, "Desktop icon animation failed safely", error);
+            return false;
         }
     }
 
