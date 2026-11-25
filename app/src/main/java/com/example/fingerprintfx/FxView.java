@@ -40,22 +40,27 @@ public class FxView extends View {
     }
 
     public void animateEffect() {
-        if (animator != null) animator.cancel();
+        ValueAnimator previous = animator;
+        animator = null;
+        if (previous != null) previous.cancel();
         progress = 0f;
-        animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(duration);
-        animator.setInterpolator(new LinearInterpolator());
-        animator.addUpdateListener(a -> {
+        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
+        animator = next;
+        next.setDuration(duration);
+        next.setInterpolator(new LinearInterpolator());
+        next.addUpdateListener(a -> {
             progress = (float) a.getAnimatedValue();
             invalidate();
         });
-        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+        next.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (animator != animation) return;
                 progress = 1f;
                 invalidate();
+                setVisibility(View.GONE);
             }
         });
-        animator.start();
+        next.start();
     }
 
     @Override protected void onDraw(Canvas canvas) {
