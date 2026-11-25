@@ -14,8 +14,9 @@ Experimental Android visual-effects module. Build baseline: Android 11 / API 30+
 - SystemUI fingerprint success/failure overlay hooks are migrated to the modern interceptor API.
 - Settings are synchronized to framework Remote Preferences through the libxposed service.
 - Each configured scope reports its entry and installed-hook count separately to the Water settings app. These are diagnostic reports, not security attestations.
-- Launcher3 scope reporting is wired. Actual icon-flight choreography is not yet implemented or verified for the user's ROM; the desktop-animation controls remain experimental.
-- Bottom persistent fingerprint indicator is not implemented yet.
+- Launcher3 watches the most recent fingerprint-success timestamp and animates Launcher3 icon views from the lower-center origin with staggered timing and selectable easing styles. ROM-specific icon class names still require on-device verification.
+- SystemUI tracks keyguard visibility and shows a configurable bottom-center breathing fingerprint indicator while the lock screen is visible; it fades out when the keyguard is dismissed.
+- Bottom indicator size/opacity and desktop animation style/duration/distance/stagger controls are connected to libxposed Remote Preferences.
 
 ## Safety and compatibility
 Water is visual-only. It does not change biometric authentication results, bypass lock-screen authentication, or access fingerprint templates/HAL data. SystemUI and Launcher3 are high-impact processes; test with the module disabled first and keep LSPosed recovery available. API 102 modules do not use legacy XposedBridge APIs.
