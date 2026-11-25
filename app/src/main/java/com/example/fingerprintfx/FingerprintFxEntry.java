@@ -26,7 +26,27 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
 
     @Override public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
         if (!"com.android.systemui".equals(lpparam.packageName)) return;
-        XposedBridge.log(TAG + ": loaded in SystemUI " + lpparam.processName);\n        try {\n            android.content.Context app=android.app.AndroidAppHelper.currentApplication();\n            if(app!=null) {\n                int boot; try { boot=android.provider.Settings.Global.getInt(app.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT); } catch(Throwable e) { boot=-1; }\n                app.sendBroadcast(new android.content.Intent("com.example.fingerprintfx.MODULE_LOADED").setPackage(MODULE).putExtra("boot_count", boot));\n                // Record load state in the module app process through its receiver.\n            }\n        } catch(Throwable e) { XposedBridge.log(TAG + ": activation signal failed: " + e); }
+        XposedBridge.log(TAG + ": loaded in SystemUI " + lpparam.processName);
+        try {
+            Class<?> appClass = lpparam.classLoader.loadClass("android.app.Application");
+            for (Method method : appClass.getDeclaredMethods()) {
+                if ("attach".equals(method.getName()) && method.getParameterTypes().length == 1) {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                Context app = (Context) param.args[0];
+                                int boot;
+                                try { boot = android.provider.Settings.Global.getInt(app.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT); }
+                                catch (Throwable e) { boot = -1; }
+                                app.sendBroadcast(new android.content.Intent("com.example.fingerprintfx.MODULE_LOADED")
+                                        .setPackage(MODULE).putExtra("boot_count", boot));
+                            } catch (Throwable e) { XposedBridge.log(TAG + ": activation signal failed: " + e); }
+                        }
+                    });
+                }
+            }
+        } catch (Throwable e) { XposedBridge.log(TAG + ": Application.attach hook failed: " + e); }
+        try {\n            android.content.Context app=android.app.AndroidAppHelper.currentApplication();\n            if(app!=null) {\n                int boot; try { boot=android.provider.Settings.Global.getInt(app.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT); } catch(Throwable e) { boot=-1; }\n                app.sendBroadcast(new android.content.Intent("com.example.fingerprintfx.MODULE_LOADED").setPackage(MODULE).putExtra("boot_count", boot));\n                // Record load state in the module app process through its receiver.\n            }\n        } catch(Throwable e) { XposedBridge.log(TAG + ": activation signal failed: " + e); }
         try {
             preferences = new XSharedPreferences(MODULE, "fingerprint_fx");
             preferences.makeWorldReadable();
