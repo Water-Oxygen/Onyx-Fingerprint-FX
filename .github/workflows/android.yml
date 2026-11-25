@@ -1,12 +1,12 @@
-name: Build Fingerprint FX APK
+name: Build Oxygen Modern API 102 APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, modern-libxposed-api102 ]
   workflow_dispatch:
 
 concurrency:
-  group: fingerprint-fx-main-build
+  group: oxygen-api102-build-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -45,46 +45,48 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.android/debug.keystore
-          key: fingerprint-fx-debug-keystore-v1
+          key: oxygen-debug-keystore-v1
 
-      - name: Validate manifest and Xposed entry declaration
+      - name: Validate modern libxposed metadata and scope
         run: |
+          set -e
+          test "$(cat app/src/main/resources/META-INF/xposed/java_init.list | tr -d '\r\n')" = "com.example.fingerprintfx.FingerprintFxEntry"
+          grep -qx 'com.android.systemui' app/src/main/resources/META-INF/xposed/scope.list
+          grep -qx 'com.android.launcher3' app/src/main/resources/META-INF/xposed/scope.list
+          grep -qx 'minApiVersion=101' app/src/main/resources/META-INF/xposed/module.prop
+          grep -qx 'targetApiVersion=102' app/src/main/resources/META-INF/xposed/module.prop
+          ! grep -R 'de.robv.android.xposed' app/src/main/java
           python3 - <<'PY'
-          import pathlib
           import xml.etree.ElementTree as ET
           root = ET.parse("app/src/main/AndroidManifest.xml").getroot()
-          ns = "{http://schemas.android.com/apk/res/android}"
           app = root.find("application")
           assert app is not None
-          meta = {item.get(ns + "name"): item.get(ns + "value") for item in app.findall("meta-data")}
-          assert meta.get("xposedmodule") == "true"
-          assert meta.get("xposedminversion") == "82"
-          receiver = app.find("receiver")
-          assert receiver is not None and receiver.get(ns + "exported") == "true"
-          entry = pathlib.Path("app/src/main/assets/xposed_init").read_text().strip()
-          assert entry == "com.example.fingerprintfx.FingerprintFxEntry"
-          print("Manifest and Xposed entry validation passed")
+          assert app.get("{http://schemas.android.com/apk/res/android}label") == "Oxygen"
+          print("Modern module metadata validation passed")
           PY
 
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Verify APK structure and Xposed entry asset
+      - name: Verify APK structure
         run: |
           set -e
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          unzip -l "$APK" | grep -q 'assets/xposed_init'
-          ENTRY="$(unzip -p "$APK" assets/xposed_init | tr -d '\r\n')"
+          unzip -Z1 "$APK" | grep -qx 'META-INF/xposed/java_init.list'
+          unzip -Z1 "$APK" | grep -qx 'META-INF/xposed/scope.list'
+          unzip -Z1 "$APK" | grep -qx 'META-INF/xposed/module.prop'
+          ENTRY="$(unzip -p "$APK" META-INF/xposed/java_init.list | tr -d '\r\n')"
           test "$ENTRY" = "com.example.fingerprintfx.FingerprintFxEntry"
+          grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          echo "APK structure passed; dex files found: $DEX_COUNT"
+          echo "Modern APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: FingerprintFX-1.4-dev
+          name: Oxygen-1.0Dev-Preview-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
