@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.GridLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Switch;
@@ -188,12 +189,29 @@ public class SettingsActivity extends Activity {
 
     private void settingsPage() {
         if (settingsSection < 0) {
-            title("Oxygen · 功能设置");
-            categoryCard("指纹", "解锁反馈、成功与失败特效、动画样式及安全保护", "◎", 0);
-            categoryCard("桌面", "解锁回到桌面时的图标飞入动画与动效参数", "▦", 1);
-            card("版本", "1.0Dev-Preview");
+            title("Oxygen · 功能中心");
+            TextView hint = new TextView(this);
+            hint.setText("选择功能模块 · 每页 4 个大图标");
+            hint.setTextSize(13);
+            hint.setTextColor(MUTED);
+            hint.setPadding(dp(8), 0, 0, dp(14));
+            content.addView(hint);
+
+            GridLayout grid = new GridLayout(this);
+            grid.setColumnCount(2);
+            grid.setUseDefaultMargins(false);
+            int tileSize = Math.max(dp(140), (getResources().getDisplayMetrics().widthPixels - dp(48)) / 2);
+            categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "◎", 0);
+            categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "◉", 1);
+            categoryCard(grid, tileSize, "解锁动画", "光环、涟漪与过渡", "✧", 2);
+            categoryCard(grid, tileSize, "桌面动画", "图标飞入与渐显", "▦", 3);
+            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "◈", 4);
+            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "盾", 5);
+            content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+            card("版本", "Oxygen 1.0Dev-Preview");
             return;
         }
+
         LinearLayout back = new LinearLayout(this);
         back.setGravity(Gravity.CENTER_VERTICAL);
         TextView backButton = new TextView(this);
@@ -205,51 +223,107 @@ public class SettingsActivity extends Activity {
         backButton.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
         back.addView(backButton);
         content.addView(back);
-        if (settingsSection == 0) {
-            title("指纹功能");
-            fingerprintSettings();
-        } else {
-            title("桌面动画");
-            desktopSettings();
+        switch (settingsSection) {
+            case 0:
+                title("指纹特效");
+                fingerprintSettings();
+                break;
+            case 1:
+                title("底部指纹");
+                bottomFingerprintSettings();
+                break;
+            case 2:
+                title("解锁动画");
+                animationSettings();
+                break;
+            case 3:
+                title("桌面动画");
+                desktopSettings();
+                break;
+            case 4:
+                title("视觉外观");
+                appearanceSettings();
+                break;
+            case 5:
+                title("安全保护");
+                protectionSettings();
+                break;
+            default:
+                settingsSection = -1;
+                settingsPage();
         }
     }
 
-    private void categoryCard(String name, String description, String symbol, int section) {
+    private void categoryCard(GridLayout grid, int tileSize, String name,
+                              String description, String symbol, int section) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.HORIZONTAL);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(18), dp(20), dp(18), dp(20));
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(10), dp(12), dp(10), dp(12));
         box.setBackground(round(SURFACE, 24));
 
         TextView icon = new TextView(this);
         icon.setText(symbol);
-        icon.setTextSize(38);
+        icon.setTextSize(42);
         icon.setGravity(Gravity.CENTER);
         icon.setTextColor(PRIMARY);
-        icon.setBackground(round(0xffeee8f7, 22));
-        box.addView(icon, new LinearLayout.LayoutParams(dp(76), dp(76)));
+        icon.setBackground(round(0xffeee8f7, 24));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
+        iconLp.bottomMargin = dp(10);
+        box.addView(icon, iconLp);
 
-        LinearLayout labels = new LinearLayout(this);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.setPadding(dp(16), 0, 0, 0);
         TextView heading = new TextView(this);
         heading.setText(name);
-        heading.setTextSize(19);
+        heading.setTextSize(16);
         heading.setTypeface(null, Typeface.BOLD);
         heading.setTextColor(ON_SURFACE);
+        heading.setGravity(Gravity.CENTER);
+        box.addView(heading);
+
         TextView summary = new TextView(this);
         summary.setText(description);
-        summary.setTextSize(13);
+        summary.setTextSize(11);
         summary.setTextColor(MUTED);
-        summary.setPadding(0, dp(6), 0, 0);
-        labels.addView(heading);
-        labels.addView(summary);
-        box.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        summary.setGravity(Gravity.CENTER);
+        summary.setPadding(0, dp(5), 0, 0);
+        box.addView(summary);
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(14);
-        content.addView(box, lp);
+        GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
+                GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                GridLayout.spec(GridLayout.UNDEFINED, 1f));
+        lp.width = 0;
+        lp.height = tileSize;
+        lp.setMargins(dp(5), dp(5), dp(5), dp(7));
+        grid.addView(box, lp);
         box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
+    }
+
+    private void bottomFingerprintSettings() {
+        card("底部指纹图标", "计划在锁屏界面屏幕最下方居中显示小指纹图标，并提供呼吸提示。");
+        card("开发状态", "此功能需要接入 System UI 的锁屏显示生命周期。目前版本尚未实现常驻图标绘制，先不提供无效开关。");
+        card("设计规格", "默认小尺寸、底部居中、半透明；识别时轻微呼吸，解锁后淡出。");
+    }
+
+    private void animationSettings() {
+        card("动画参数", "以下参数会影响当前已接入的指纹反馈动画。");
+        seek("动画时长", "duration", 300, 1600, 720, " ms");
+        choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
+        choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
+    }
+
+    private void appearanceSettings() {
+        card("视觉外观", "调整指纹反馈的显示强度和屏幕位置。");
+        seek("特效透明度", "alpha", 10, 100, 72, "%");
+        seek("特效大小", "size", 45, 120, 72, "%");
+        choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
+        toggle("显示提示文字", "显示解锁成功或失败提示", "text", true);
+    }
+
+    private void protectionSettings() {
+        toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); makePrefsReadable(); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
+        card("安全边界", "Oxygen 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
 
     private void fingerprintSettings() {
