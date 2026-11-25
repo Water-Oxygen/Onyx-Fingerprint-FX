@@ -5,6 +5,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.os.Binder;
+import android.util.Log;
 
 import java.io.File;
 
@@ -17,6 +19,17 @@ public class ModuleStatusReceiver extends BroadcastReceiver {
 
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null || !"com.example.fingerprintfx.MODULE_LOADED".equals(intent.getAction())) return;
+        try {
+            int systemUiUid = context.getPackageManager()
+                    .getApplicationInfo("com.android.systemui", 0).uid;
+            if (Binder.getCallingUid() != systemUiUid) {
+                Log.w("FingerprintFX", "Ignoring activation broadcast from unexpected UID");
+                return;
+            }
+        } catch (Throwable error) {
+            Log.w("FingerprintFX", "Unable to verify SystemUI sender; activation signal ignored", error);
+            return;
+        }
 
         long elapsed = SystemClock.elapsedRealtime();
         long bootMarker = System.currentTimeMillis() - elapsed;
