@@ -63,7 +63,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.0.3Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.0.5Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -162,17 +162,16 @@ public class SettingsActivity extends Activity {
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
             int tileSize = dp(158);
-            categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "fingerprint", 0);
-            categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "fingerprint", 1);
-            categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "spark", 2);
-            categoryCard(grid, tileSize, "桌面动画", "图标飞入与渐显", "apps", 3);
-            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 4);
-            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 5);
+            categoryCard(grid, tileSize, "锁屏反馈", "密码、图案错误与解锁欢迎提示", "shield", 0);
+            categoryCard(grid, tileSize, "指纹体验", "指纹特效、动画与多样呼吸", "fingerprint", 1);
+            categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 2);
+            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 3);
+            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 4);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.0.3Release");
+            card("版本", "Water 1.0.5Release");
             return;
         }
 
@@ -189,26 +188,22 @@ public class SettingsActivity extends Activity {
         content.addView(back);
         switch (settingsSection) {
             case 0:
-                title("指纹特效");
-                fingerprintSettings();
+                title("锁屏反馈");
+                lockScreenSettings();
                 break;
             case 1:
-                title("底部指纹");
-                bottomFingerprintSettings();
+                title("指纹体验");
+                fingerprintSettings();
                 break;
             case 2:
-                title("解锁动画");
-                animationSettings();
-                break;
-            case 3:
                 title("桌面动画");
                 desktopSettings();
                 break;
-            case 4:
+            case 3:
                 title("视觉外观");
                 appearanceSettings();
                 break;
-            case 5:
+            case 4:
                 title("安全保护");
                 protectionSettings();
                 break;
@@ -290,35 +285,48 @@ public class SettingsActivity extends Activity {
         card("安全边界", "Water 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
 
+    private void lockScreenSettings() {
+        toggle("启用锁屏反馈", "在系统锁屏验证结果出现时显示顶部提示", "credential_enabled", true);
+        toggle("验证失败提示", "密码或图案错误时显示红色提示、× 和摇晃", "credential_failure", true);
+        toggle("验证成功提示", "认证成功时显示蓝色欢迎提示和旋转指示", "credential_success", true);
+        seek("提示显示时长", "credential_duration", 650, 1800, 1100, " ms");
+        card("认证安全", "Water 只监听系统已经给出的验证结果并绘制提示，不读取密码、PIN 或图案内容，也不参与认证过程。");
+    }
+
     private void fingerprintSettings() {
-        toggle("启用指纹特效", "总开关", "enabled", true);
-        toggle("验证成功特效", "显示蓝色成功动画", "success", true);
-        toggle("验证失败特效", "显示红色失败动画", "failure", true);
-        toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
+        toggle("启用指纹特效", "指纹成功与失败视觉反馈总开关", "enabled", true);
+        toggle("指纹验证成功", "显示蓝色成功动画", "success", true);
+        toggle("指纹验证失败", "显示红色失败动画", "failure", true);
+        toggle("显示提示文字", "显示指纹验证结果文字", "text", true);
         seek("动画时长", "duration", 300, 1600, 720, " ms");
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
         choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
         choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
-        card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
+        title("底部指纹与呼吸效果");
+        toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", true);
+        choice("呼吸动画样式", "breath_style",
+                new String[]{"柔和声波", "同心光环", "流光扫描", "指纹脉冲"}, 0);
+        seek("底部图标大小", "bottom_size", 32, 76, 48, " dp");
+        seek("底部图标透明度", "bottom_alpha", 20, 100, 72, "%");
     }
 
     private void desktopSettings() {
-        toggle("启用桌面动画", "指纹解锁成功并回到桌面时触发", "desktop_enabled", true);
+        toggle("启用桌面动画", "任何方式解锁后进入桌面时触发", "desktop_enabled", true);
         choice("图标飞入风格", "desktop_style",
                 new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
         seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
         toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
-        card("桌面兼容性", "目标为 crDroid 默认 Launcher（通常基于 Launcher3）。真实图标原位飞入需要在 LSPosed 中额外勾选实际桌面进程；仅勾选 System UI 不足以驱动桌面图标。仍需针对你的 Launcher 版本验证。");
-        card("动画说明", "SystemUI 记录指纹验证成功后，Launcher3 在解锁后获得窗口焦点时触发；等待桌面图标完成布局后再执行飞入，避免 onResume 未触发或视图尚未创建导致动画丢失。");
+        card("桌面兼容性", "需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程。只有解锁后桌面真正显示时才触发；解锁后进入应用不会播放桌面动画。");
+        card("动画说明", "SystemUI 记录锁屏消失事件，Launcher3 恢复显示时读取事件并等待图标完成布局，再播放飞入动画。支持指纹、密码、图案及其他系统认证方式。");
     }
 
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.0.3Release");
+        card("版本", "1.0.5Release");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
