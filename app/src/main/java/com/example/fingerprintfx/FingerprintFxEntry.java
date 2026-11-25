@@ -59,6 +59,7 @@ public class FingerprintFxEntry extends XposedModule {
     public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         targetPackage = param.getPackageName();
         ClassLoader loader = param.getClassLoader();
+        if (mainHandler == null) mainHandler = new Handler(Looper.getMainLooper());
         if ("com.android.systemui".equals(targetPackage)) {
             try {
                 remotePrefs = getRemotePreferences("fingerprint_fx");
@@ -90,32 +91,30 @@ public class FingerprintFxEntry extends XposedModule {
 
 
     private void hookKeyguardVisibility(ClassLoader loader) {
+        // Hook the monitor's actual state transition, not only the callback base class.
+        // OEM callback implementations may override onKeyguardVisibilityChanged.
         try {
-            Class<?> callback = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitorCallback");
-            for (Method method : callback.getDeclaredMethods()) {
-                if (!"onKeyguardVisibilityChanged".equals(method.getName())
-                        || method.getParameterTypes().length != 1
-                        || method.getParameterTypes()[0] != boolean.class) continue;
-                method.setAccessible(true);
-                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        boolean visible = Boolean.TRUE.equals(chain.getArg(0));
-                        Handler handler = mainHandler;
-                        Object owner = chain.getThisObject();
-                        if (handler != null) handler.post(() -> {
-                            showBottomIndicator(owner, visible);
-                            if (!visible) recordUnlockForDesktop();
-                        });
-                        return result;
+            Class<?> monitor = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Method method = monitor.getDeclaredMethod("onKeyguardVisibilityChanged", boolean.class);
+            method.setAccessible(true);
+            hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                .intercept(chain -> {
+                    Object result = chain.proceed();
+                    boolean visible = Boolean.TRUE.equals(chain.getArg(0));
+                    Handler handler = mainHandler;
+                    Object owner = chain.getThisObject();
+                    if (handler != null) handler.post(() -> {
+                        showBottomIndicator(owner, visible);
+                        if (!visible) recordUnlockForDesktop();
                     });
-                log(Log.INFO, TAG, "Keyguard visibility callback hooked");
-            }
+                    Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
+                    return result;
+                });
+            Log.i(TAG, "KeyguardUpdateMonitor.onKeyguardVisibilityChanged hooked");
         } catch (Throwable error) {
-            log(Log.WARN, TAG, "Keyguard visibility hook unavailable", error);
+            log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
         }
     }
-
     private static void showBottomIndicator(Object owner, boolean visible) {
         try {
             Context context = findContext(owner);
@@ -177,8 +176,17 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void scheduleDesktopAnimation(Activity activity) {
         android.content.SharedPreferences prefs = launcherPrefs;
-        if (prefs != null) scheduleDesktopAnimation(activity,
-                prefs.getLong("last_screen_unlock", 0L));
+        Handler handler = mainHandler;
+        if (prefs == null || handler == null || activity == null) return;
+        // Launcher may receive focus just before SystemUI writes the unlock timestamp.
+        // Re-read it briefly after focus/resume instead of relying on one race-prone read.
+        long[] delays = new long[]{180L, 420L, 850L, 1300L};
+        for (long delay : delays) {
+            handler.postDelayed(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) return;
+                scheduleDesktopAnimation(activity, prefs.getLong("last_screen_unlock", 0L));
+            }, delay);
+        }
     }
 
     private static void scheduleDesktopAnimation(Activity activity, long stamp) {
@@ -217,7 +225,11 @@ public class FingerprintFxEntry extends XposedModule {
     private void hookCredentialFeedback(ClassLoader loader) {
         hookCredentialMethod(loader, "com.android.keyguard.KeyguardPatternView",
                 "onPatternChecked", "图案错误");
+        hookCredentialMethod(loader, "com.android.keyguard.KeyguardPatternViewController",
+                "onPatternChecked", "图案错误");
         hookCredentialMethod(loader, "com.android.keyguard.KeyguardAbsKeyInputView",
+                "onPasswordChecked", "密码错误");
+        hookCredentialMethod(loader, "com.android.keyguard.KeyguardAbsKeyInputViewController",
                 "onPasswordChecked", "密码错误");
     }
 
