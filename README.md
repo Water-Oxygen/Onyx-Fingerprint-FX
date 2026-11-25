@@ -1,32 +1,26 @@
-# Fingerprint FX 1.4-dev — LSPosed module (experimental)
+# Oxygen 1.0Dev-Preview — Modern libxposed API 102
 
-Target baseline: Android 11 / API 30, ARM64, LSPosed.
+Experimental Android visual-effects module. Build baseline: Android 11 / API 30, LSPosed modern API 102.
 
-## 1.4-dev fixes
-- Defers Handler creation until SystemUI Application.attach to avoid early Looper initialization failure.
-- Adds explicit diagnostics for entry, Application.attach, and each hooked method.
-- Uses a boot marker fallback when BOOT_COUNT is unavailable.
-- Verifies the activation broadcast sender UID.
-- Avoids dropping a successful fingerprint effect solely because keyguard dismissal happened before the posted UI task.
-- Adds manifest/Xposed-entry/APK structure checks and keeps a stable cloud debug signing key across builds.
+## Modern module architecture
+- Java entry: `META-INF/xposed/java_init.list`
+- Module metadata: `META-INF/xposed/module.prop`
+- Static scopes: `META-INF/xposed/scope.list`
+- Modern hook API: `io.github.libxposed:api:102.0.0`
+- Settings-to-hook preference bridge: `io.github.libxposed:service:102.0.1`
+- Scopes: `com.android.systemui` and `com.android.launcher3`
 
-## 1.3-dev changes
-- Adds optional SystemUI rapid-restart protection. When enabled, three SystemUI starts within two minutes are treated as a suspected restart loop and the visual hooks are disabled.
-- Adds selectable success and failure styles: classic halo, expanding pulse, double halo, and starburst/warning ripple.
-- Keeps the original visual-only behavior; it does not change authentication results, unlock state, fingerprint templates, or fingerprint HAL behavior.
+## Current implementation status
+- SystemUI fingerprint success/failure overlay hooks are migrated to the modern interceptor API.
+- Settings are synchronized to framework Remote Preferences through the libxposed service.
+- Each configured scope reports its entry and installed-hook count separately to the Oxygen settings app. These are diagnostic reports, not security attestations.
+- Launcher3 scope reporting is wired. Actual icon-flight choreography is not yet implemented or verified for the user's ROM; the desktop-animation controls remain experimental.
+- Bottom persistent fingerprint indicator is not implemented yet.
 
-## Important compatibility warning
-This is an experimental build, not a verified device-compatible release. The protection detects rapid process restarts; it cannot prove that each restart was caused by a crash. Keep the protection opt-in to avoid false positives from repeated manual SystemUI restarts. A successful APK build only confirms compilation, not device compatibility.
+## Safety and compatibility
+Oxygen is visual-only. It does not change biometric authentication results, bypass lock-screen authentication, or access fingerprint templates/HAL data. SystemUI and Launcher3 are high-impact processes; test with the module disabled first and keep LSPosed recovery available. API 102 modules do not use legacy XposedBridge APIs.
+
+A successful build verifies compilation and packaged metadata only. It does not prove device compatibility or that every ROM-specific hook will work.
 
 ## Build
-Push to `main` or manually run **Build Fingerprint FX APK** from the Actions tab. The workflow uploads the debug APK as an artifact.
-
-## Install and test
-1. Download the artifact from a successful Actions run.
-2. Install the APK.
-3. Enable Fingerprint FX in LSPosed and select only System UI (`com.android.systemui`).
-4. Enable SystemUI crash protection in module settings if desired.
-5. Test cautiously. If System UI becomes unstable, disable the module in LSPosed safe mode.
-
-## Protection behavior
-The app cannot uncheck the LSPosed scope on your behalf. Auto-disable turns off Fingerprint FX visual hooks using the module preference; it does not alter LSPosed manager configuration. Android is responsible for restarting SystemUI after a process crash, so the module does not force-kill SystemUI again when protection triggers.
+Push to `modern-libxposed-api102` or manually run the **Build Oxygen Modern API 102 APK** workflow. The workflow checks module metadata, declared scopes, APK entries, and dex output before uploading the APK artifact.
