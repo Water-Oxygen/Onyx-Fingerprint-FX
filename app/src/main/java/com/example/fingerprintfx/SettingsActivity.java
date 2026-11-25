@@ -193,12 +193,12 @@ public class SettingsActivity extends Activity {
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
-        seek("动画时长", "duration", 300, 2000, 850, " ms");
-        seek("特效透明度", "alpha", 10, 100, 90, "%");
-        seek("特效大小", "size", 60, 160, 100, "%");
-        choice("特效位置", "position", new String[]{"偏上", "居中", "偏下"}, 2);
-        choice("成功动画样式", "success_style", new String[]{"经典光环", "扩散脉冲", "双层光环", "星芒闪耀"}, 0);
-        choice("失败动画样式", "failure_style", new String[]{"经典光环", "扩散脉冲", "双层光环", "警示波纹"}, 1);
+        seek("动画时长", "duration", 300, 1600, 720, " ms");
+        seek("特效透明度", "alpha", 10, 100, 72, "%");
+        seek("特效大小", "size", 45, 120, 72, "%");
+        choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
+        choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
+        choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
         card("自动保护说明", "保护功能默认关闭。开启后，若 2 分钟内连续出现 3 次 SystemUI 启动，将自动禁用特效；它依据快速重启判断异常循环，并非读取系统崩溃原因。");
         card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
     }
