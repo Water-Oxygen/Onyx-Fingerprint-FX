@@ -67,42 +67,22 @@ public class SettingsActivity extends Activity {
     }
 
     private View buildShell() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        TextView top = new TextView(this);
-        top.setText("Water\nAndroid Visual Experience");
-        top.setTextColor(ON_SURFACE);
-        top.setTextSize(26);
-        top.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        top.setPadding(dp(24), dp(28), dp(20), dp(20));
-        root.addView(top);
-        ScrollView scroll = new ScrollView(this);
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), 0, dp(16), dp(16));
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(Gravity.CENTER);
-        nav.setBackgroundColor(Color.WHITE);
-        String[] labels = {"激活状态", "功能设置", "关于"};
-        String[] symbols = {"●", "⚙", "ⓘ"};
-        for (int i=0;i<3;i++) {
-            final int index=i;
-            TextView item = new TextView(this);
-            item.setText(symbols[i] + "\n" + labels[i]);
-            item.setGravity(Gravity.CENTER);
-            item.setTextSize(12);
-            item.setTextColor(PRIMARY);
-            item.setPadding(dp(10),dp(10),dp(10),dp(10));
-            item.setOnClickListener(v -> showPage(index));
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(64),1));
-        }
-        root.addView(nav);
-        return root;
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
+        LinearLayout appBar = new LinearLayout(this); appBar.setGravity(Gravity.CENTER_VERTICAL); appBar.setPadding(dp(24),dp(22),dp(20),dp(18));
+        LinearLayout brand = new LinearLayout(this); brand.setOrientation(LinearLayout.VERTICAL);
+        TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
+        TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
+        brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+        TextView version = new TextView(this); version.setText("1.2Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout nav = new LinearLayout(this); nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
+        String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
+        for(int i=0;i<3;i++){ final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setPadding(dp(8),dp(5),dp(8),dp(5));
+            IconView icon=new IconView(this,symbols[i],PRIMARY); item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
+            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD); label.setTextColor(ON_SURFACE); item.addView(label);
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(58),1)); item.setOnClickListener(v->showPage(index)); }
+        root.addView(nav); return root;
     }
-
     private void showPage(int selected) {
         page=selected;
         content.removeAllViews();
@@ -219,12 +199,12 @@ public class SettingsActivity extends Activity {
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
             int tileSize = Math.max(dp(140), (getResources().getDisplayMetrics().widthPixels - dp(48)) / 2);
-            categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "◎", 0);
-            categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "◉", 1);
-            categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "✧", 2);
-            categoryCard(grid, tileSize, "桌面动画", "图标飞入与渐显", "▦", 3);
-            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "◈", 4);
-            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "盾", 5);
+            categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "fingerprint", 0);
+            categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "fingerprint", 1);
+            categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "spark", 2);
+            categoryCard(grid, tileSize, "桌面动画", "图标飞入与渐显", "apps", 3);
+            categoryCard(grid, tileSize, "视觉外观", "颜色、大小与透明度", "palette", 4);
+            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 5);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             card("版本", "Water 1.2Dev");
             return;
