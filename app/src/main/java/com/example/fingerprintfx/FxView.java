@@ -49,6 +49,12 @@ public class FxView extends View {
             progress = (float) a.getAnimatedValue();
             invalidate();
         });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                progress = 1f;
+                invalidate();
+            }
+        });
         animator.start();
     }
 
