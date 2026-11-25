@@ -1,8 +1,6 @@
 package com.example.fingerprintfx;
 
 import android.content.Context;
-import android.content.BroadcastReceiver;
-import android.content.IntentFilter;
 import java.lang.ref.WeakReference;
 import android.app.Activity;
 import android.graphics.Canvas;
@@ -20,6 +18,11 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.ProgressBar;
+import android.graphics.drawable.GradientDrawable;
+import android.view.animation.CycleInterpolator;
 
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -32,13 +35,12 @@ import java.util.List;
 public class FingerprintFxEntry extends XposedModule {
     private static final String TAG = "Water";
     private static final String MODULE = "com.example.fingerprintfx";
-    private static final String ACTION_UNLOCK_TO_DESKTOP = "com.example.fingerprintfx.UNLOCK_TO_DESKTOP";
     private static volatile WeakReference<Activity> launcherActivity = new WeakReference<>(null);
-    private static volatile long lastUnlockBroadcastStamp;
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
     private static volatile BottomOverlay bottomOverlay;
+    private static volatile CredentialOverlay credentialOverlay;
     private static volatile android.content.SharedPreferences launcherPrefs;
     private static volatile long lastDesktopAnimation;
     private static volatile boolean desktopAnimationPending;
@@ -68,6 +70,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
+                hookCredentialFeedback(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
             }
@@ -101,7 +104,7 @@ public class FingerprintFxEntry extends XposedModule {
                         Object owner = chain.getThisObject();
                         if (handler != null) handler.post(() -> {
                             showBottomIndicator(owner, visible);
-                            if (!visible) notifyLauncherAfterFingerprintUnlock();
+                            if (!visible) recordUnlockForDesktop();
                         });
                         return result;
                     });
@@ -141,8 +144,7 @@ public class FingerprintFxEntry extends XposedModule {
                         Object owner = chain.getThisObject();
                         if (owner instanceof Activity) {
                             launcherActivity = new WeakReference<>((Activity) owner);
-                            launcherActivity = new WeakReference<>((Activity) owner);
-                        scheduleDesktopAnimation((Activity) owner);
+                            scheduleDesktopAnimation((Activity) owner);
                         }
                         return result;
                     });
@@ -160,6 +162,7 @@ public class FingerprintFxEntry extends XposedModule {
                     Object owner = chain.getThisObject();
                     if (Boolean.TRUE.equals(chain.getArg(0)) && launcher.isInstance(owner)
                             && owner instanceof Activity) {
+                        launcherActivity = new WeakReference<>((Activity) owner);
                         scheduleDesktopAnimation((Activity) owner);
                     }
                     return result;
@@ -174,7 +177,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static void scheduleDesktopAnimation(Activity activity) {
         android.content.SharedPreferences prefs = launcherPrefs;
         if (prefs != null) scheduleDesktopAnimation(activity,
-                prefs.getLong("last_fingerprint_success", 0L));
+                prefs.getLong("last_screen_unlock", 0L));
     }
 
     private static void scheduleDesktopAnimation(Activity activity, long stamp) {
@@ -197,43 +200,162 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static void notifyLauncherAfterFingerprintUnlock() {
+    private static void recordUnlockForDesktop() {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
             if (prefs == null || !prefs.getBoolean("desktop_enabled", true)
                     || prefs.getBoolean("auto_disabled", false)) return;
-            long stamp = prefs.getLong("last_fingerprint_success", 0L);
-            long now = System.currentTimeMillis();
-            if (stamp <= lastUnlockBroadcastStamp || now < stamp || now - stamp > 15000L) return;
-            lastUnlockBroadcastStamp = stamp;
-            Context context = appContext;
-            if (context == null) return;
-            context.sendBroadcast(new Intent(ACTION_UNLOCK_TO_DESKTOP)
-                    .setPackage("com.android.launcher3")
-                    .putExtra("fingerprint_success_stamp", stamp));
-            Log.i(TAG, "Sent fingerprint unlock completion event to Launcher3; stamp=" + stamp);
+            long stamp = System.currentTimeMillis();
+            prefs.edit().putLong("last_screen_unlock", stamp).commit();
+            Log.i(TAG, "Recorded screen unlock completion for all authentication methods; stamp=" + stamp);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not notify Launcher3 after keyguard dismissal", error);
+            Log.w(TAG, "Could not record screen unlock completion", error);
         }
     }
 
-    private static void registerLauncherUnlockReceiver(Context context) {
+    private void hookCredentialFeedback(ClassLoader loader) {
+        hookCredentialMethod(loader, "com.android.keyguard.KeyguardPatternView",
+                "onPatternChecked", "图案错误");
+        hookCredentialMethod(loader, "com.android.keyguard.KeyguardAbsKeyInputView",
+                "onPasswordChecked", "密码错误");
+    }
+
+    private void hookCredentialMethod(ClassLoader loader, String className,
+            String methodName, String failureLabel) {
         try {
-            context.registerReceiver(new BroadcastReceiver() {
-                @Override public void onReceive(Context receiverContext, Intent intent) {
-                    long stamp = intent.getLongExtra("fingerprint_success_stamp", 0L);
-                    WeakReference<Activity> ref = launcherActivity;
-                    Activity activity = ref == null ? null : ref.get();
-                    if (activity == null) {
-                        Log.w(TAG, "Unlock event arrived before Launcher Activity was available");
-                        return;
-                    }
-                    scheduleDesktopAnimation(activity, stamp);
+            Class<?> type = loader.loadClass(className);
+            int count = 0;
+            for (Method method : type.getDeclaredMethods()) {
+                if (!methodName.equals(method.getName())) continue;
+                boolean hasBoolean = false;
+                for (Class<?> parameter : method.getParameterTypes()) {
+                    if (parameter == boolean.class || parameter == Boolean.class) hasBoolean = true;
                 }
-            }, new IntentFilter(ACTION_UNLOCK_TO_DESKTOP));
-            Log.i(TAG, "Launcher unlock-completion receiver registered");
+                if (!hasBoolean) continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        boolean matched = true;
+                        boolean found = false;
+                        for (Object arg : chain.getArgs()) {
+                            if (arg instanceof Boolean) {
+                                matched = (Boolean) arg;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (found) {
+                            Handler handler = mainHandler;
+                            Object owner = chain.getThisObject();
+                            boolean success = matched;
+                            if (handler != null) handler.post(() ->
+                                    showCredentialFeedback(owner, success, failureLabel));
+                        }
+                        return result;
+                    });
+                count++;
+            }
+            Log.i(TAG, "Credential feedback hooks installed for " + className + "=" + count);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not register Launcher unlock receiver", error);
+            Log.w(TAG, "Credential feedback hook unavailable for " + className, error);
+        }
+    }
+
+    private static void showCredentialFeedback(Object owner, boolean success, String failureLabel) {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs != null && (!prefs.getBoolean("credential_enabled", true)
+                    || (success && !prefs.getBoolean("credential_success", true))
+                    || (!success && !prefs.getBoolean("credential_failure", true)))) return;
+            Context context = findContext(owner);
+            if (context == null) context = appContext;
+            if (context == null) return;
+            if (credentialOverlay == null) credentialOverlay = new CredentialOverlay(context);
+            credentialOverlay.show(success, failureLabel,
+                    prefs == null ? 1100 : prefs.getInt("credential_duration", 1100));
+        } catch (Throwable error) {
+            Log.w(TAG, "Credential result overlay unavailable", error);
+        }
+    }
+
+    private static final class CredentialOverlay {
+        private final Context context;
+        private final WindowManager manager;
+        private final LinearLayout panel;
+        private final TextView symbol;
+        private final TextView message;
+        private final ProgressBar spinner;
+        private boolean attached;
+
+        CredentialOverlay(Context context) {
+            this.context = context;
+            manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            panel = new LinearLayout(context);
+            panel.setGravity(Gravity.CENTER_VERTICAL);
+            panel.setOrientation(LinearLayout.HORIZONTAL);
+            panel.setPadding(dp(context, 20), dp(context, 14), dp(context, 20), dp(context, 14));
+            panel.setElevation(dp(context, 12));
+            symbol = new TextView(context);
+            symbol.setTextSize(30);
+            symbol.setTypeface(null, android.graphics.Typeface.BOLD);
+            symbol.setGravity(Gravity.CENTER);
+            panel.addView(symbol, new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)));
+            message = new TextView(context);
+            message.setTextSize(16);
+            message.setTypeface(null, android.graphics.Typeface.BOLD);
+            message.setPadding(dp(context, 10), 0, dp(context, 10), 0);
+            panel.addView(message, new LinearLayout.LayoutParams(0, -2, 1f));
+            spinner = new ProgressBar(context);
+            spinner.setIndeterminate(true);
+            panel.addView(spinner, new LinearLayout.LayoutParams(dp(context, 26), dp(context, 26)));
+        }
+
+        void show(boolean success, String failureLabel, int duration) {
+            if (manager == null) return;
+            int color = success ? 0xff1976d2 : 0xffc62828;
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xfaffffff);
+            bg.setCornerRadius(dp(context, 22));
+            bg.setStroke(dp(context, 1), color);
+            panel.setBackground(bg);
+            symbol.setText(success ? "✓" : "×");
+            symbol.setTextColor(color);
+            message.setText(success ? "欢迎回来" : failureLabel);
+            message.setTextColor(color);
+            spinner.setVisibility(success ? View.VISIBLE : View.GONE);
+            if (!attached) {
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                        Math.min(context.getResources().getDisplayMetrics().widthPixels - dp(context, 36),
+                                dp(context, 360)), WindowManager.LayoutParams.WRAP_CONTENT,
+                        WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                lp.y = dp(context, 62);
+                try { manager.addView(panel, lp); attached = true; }
+                catch (Throwable error) { Log.w(TAG, "Cannot attach credential result panel", error); return; }
+            }
+            panel.animate().cancel();
+            panel.setTranslationX(0f);
+            panel.setAlpha(0f);
+            panel.setVisibility(View.VISIBLE);
+            panel.animate().alpha(1f).setDuration(150L).start();
+            if (!success) {
+                panel.animate().translationX(dp(context, 10))
+                        .setInterpolator(new CycleInterpolator(3f)).setDuration(420L).start();
+            }
+            panel.postDelayed(() -> {
+                panel.animate().alpha(0f).setDuration(180L)
+                        .withEndAction(() -> panel.setVisibility(View.GONE)).start();
+            }, Math.max(650, Math.min(1800, duration)));
+        }
+
+        private static int dp(Context context, float value) {
+            return Math.round(value * context.getResources().getDisplayMetrics().density);
         }
     }
 
@@ -346,6 +468,7 @@ public class FingerprintFxEntry extends XposedModule {
             int size = prefs == null ? 48 : prefs.getInt("bottom_size", 48);
             int alpha = prefs == null ? 72 : prefs.getInt("bottom_alpha", 72);
             view.setIndicatorAlpha(Math.max(20, Math.min(100, alpha)));
+            view.setIndicatorStyle(prefs == null ? 0 : prefs.getInt("breath_style", 0));
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
             if (!attached) {
                 WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -385,6 +508,7 @@ public class FingerprintFxEntry extends XposedModule {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float pulse = 0.82f;
         private int indicatorAlpha = 72;
+        private int indicatorStyle = 0;
         private ValueAnimator breathing;
 
         BottomFingerprintView(Context context) {
@@ -393,6 +517,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
+        void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(3, value)); invalidate(); }
 
         void startBreathing() {
             if (breathing != null && breathing.isRunning()) return;
@@ -420,13 +545,32 @@ public class FingerprintFxEntry extends XposedModule {
             paint.setStrokeWidth(2.1f * scale);
             int a = Math.round(225f * indicatorAlpha / 100f * pulse);
             paint.setColor((a << 24) | 0x00ffffff);
-            for (int i = 0; i < 5; i++) {
-                float w = (7f + i * 3.8f) * scale;
-                float top = cy - (13f + (i % 2) * 2f) * scale;
-                Path path = new Path();
-                path.moveTo(cx - w, cy + 12f * scale);
-                path.cubicTo(cx - w * 1.15f, top, cx + w * 1.15f, top, cx + w, cy + 12f * scale);
-                canvas.drawPath(path, paint);
+            if (indicatorStyle == 1) {
+                for (int i = 0; i < 4; i++) {
+                    float radius = (7f + i * 5f) * scale * pulse;
+                    canvas.drawCircle(cx, cy, radius, paint);
+                }
+            } else if (indicatorStyle == 2) {
+                for (int i = 0; i < 4; i++) {
+                    float y = cy - 12f * scale + i * 8f * scale;
+                    float width = (10f + i * 5f) * scale * pulse;
+                    canvas.drawLine(cx - width, y, cx + width, y, paint);
+                }
+            } else if (indicatorStyle == 3) {
+                for (int i = 0; i < 5; i++) {
+                    float radius = (8f + i * 3.5f) * scale;
+                    RectF arc = new RectF(cx-radius, cy-radius, cx+radius, cy+radius);
+                    canvas.drawArc(arc, 205f + i * 5f, 130f - i * 8f, false, paint);
+                }
+            } else {
+                for (int i = 0; i < 5; i++) {
+                    float w = (7f + i * 3.8f) * scale;
+                    float top = cy - (13f + (i % 2) * 2f) * scale;
+                    Path path = new Path();
+                    path.moveTo(cx - w, cy + 12f * scale);
+                    path.cubicTo(cx - w * 1.15f, top, cx + w * 1.15f, top, cx + w, cy + 12f * scale);
+                    canvas.drawPath(path, paint);
+                }
             }
             paint.setStyle(Paint.Style.FILL);
             canvas.drawCircle(cx, cy + 14f * scale, 2.2f * scale, paint);
@@ -455,8 +599,7 @@ public class FingerprintFxEntry extends XposedModule {
                                 Handler handler = mainHandler;
                                 if (prepared != null && handler != null) handler.post(prepared::prepare);
                             } else if ("com.android.launcher3".equals(packageName)) {
-                                registerLauncherUnlockReceiver(context);
-                            }
+                                            }
                             context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
                                     .putExtra("source_package", packageName));
