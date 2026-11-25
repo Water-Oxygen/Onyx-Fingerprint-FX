@@ -253,6 +253,9 @@ public class FingerprintFxEntry extends XposedModule {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 clearSidebarGesture();
+                // Only take over a gesture that SystemUI itself accepted as a back gesture.
+                // This avoids reacting to excluded regions, edge touches, or disabled navigation.
+                if (!readBooleanField(owner, "mAllowGesture")) return;
                 Context context = appContext;
                 if (context == null) context = findContext(owner);
                 if (context == null) return;
@@ -359,6 +362,25 @@ public class FingerprintFxEntry extends XposedModule {
             Log.w(TAG, "Could not activate gesture sidebar", error);
             clearSidebarGesture();
         }
+    }
+
+    private static boolean readBooleanField(Object owner, String name) {
+        Class<?> type = owner == null ? null : owner.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                Object value = field.get(owner);
+                return value instanceof Boolean && (Boolean) value;
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not read SystemUI gesture state " + name, error);
+                return false;
+            }
+        }
+        Log.w(TAG, "SystemUI gesture state field unavailable: " + name);
+        return false;
     }
 
     private static void replaceSidebarLastEvent(MotionEvent event) {
