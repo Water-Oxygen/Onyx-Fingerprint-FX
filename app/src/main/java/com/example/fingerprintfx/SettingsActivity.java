@@ -63,7 +63,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.0.1Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.0.2Release"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -172,7 +172,7 @@ public class SettingsActivity extends Activity {
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.0.1Release");
+            card("版本", "Water 1.0.2Release");
             return;
         }
 
@@ -306,20 +306,20 @@ public class SettingsActivity extends Activity {
     }
 
     private void desktopSettings() {
-        toggle("启用桌面动画", "指纹解锁成功并回到桌面时触发", "desktop_enabled", false);
+        toggle("启用桌面动画", "指纹解锁成功并回到桌面时触发", "desktop_enabled", true);
         choice("图标飞入风格", "desktop_style",
                 new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
         seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
         toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
         card("桌面兼容性", "目标为 crDroid 默认 Launcher（通常基于 Launcher3）。真实图标原位飞入需要在 LSPosed 中额外勾选实际桌面进程；仅勾选 System UI 不足以驱动桌面图标。仍需针对你的 Launcher 版本验证。");
-        card("动画说明", "在收到最近一次指纹验证成功记录后，Launcher3 恢复前台时对桌面图标执行轻量缩放、上移和渐显；仅处理 Launcher3 图标视图，不修改图标数据。");
+        card("动画说明", "SystemUI 记录指纹验证成功后，Launcher3 在解锁后获得窗口焦点时触发；等待桌面图标完成布局后再执行飞入，避免 onResume 未触发或视图尚未创建导致动画丢失。");
     }
 
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "1.0.1Release");
+        card("版本", "1.0.2Release");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
