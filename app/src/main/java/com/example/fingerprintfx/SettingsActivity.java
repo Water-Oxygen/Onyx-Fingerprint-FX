@@ -253,7 +253,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void bottomFingerprintSettings() {
-        toggle("启用底部指纹提示", "锁屏时在屏幕底部居中显示呼吸指纹", "bottom_enabled", true);
+        toggle("启用底部指纹提示", "锁屏时在屏幕底部居中显示呼吸指纹", "bottom_enabled", false);
         seek("指纹图标大小", "bottom_size", 32, 76, 48, " dp");
         seek("指纹图标透明度", "bottom_alpha", 20, 100, 72, "%");
         card("显示逻辑", "仅在 SystemUI 报告锁屏可见时显示；锁屏消失后自动淡出。它是视觉提示，不会替代系统真实指纹传感器图标。");
@@ -271,7 +271,7 @@ public class SettingsActivity extends Activity {
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
-        toggle("显示提示文字", "显示解锁成功或失败提示", "text", true);
+        toggle("显示提示文字", "显示解锁成功或失败提示", "text", false);
     }
 
     private void protectionSettings() {
@@ -282,18 +282,18 @@ public class SettingsActivity extends Activity {
     }
 
     private void lockScreenSettings() {
-        toggle("启用锁屏反馈", "在系统锁屏验证结果出现时显示顶部提示", "credential_enabled", true);
-        toggle("验证失败提示", "密码或图案错误时显示红色提示、× 和摇晃", "credential_failure", true);
-        toggle("验证成功提示", "认证成功时显示蓝色欢迎提示和旋转指示", "credential_success", true);
+        toggle("启用锁屏反馈", "在系统锁屏验证结果出现时显示顶部提示", "credential_enabled", false);
+        toggle("验证失败提示", "密码或图案错误时显示红色提示、× 和摇晃", "credential_failure", false);
+        toggle("验证成功提示", "认证成功时显示蓝色欢迎提示和旋转指示", "credential_success", false);
         seek("提示显示时长", "credential_duration", 650, 1800, 1100, " ms");
         card("认证安全", "Water 只监听系统已经给出的验证结果并绘制提示，不读取密码、PIN 或图案内容，也不参与认证过程。");
     }
 
     private void fingerprintSettings() {
-        toggle("启用指纹特效", "指纹成功与失败视觉反馈总开关", "enabled", true);
-        toggle("指纹验证成功", "显示蓝色成功动画", "success", true);
-        toggle("指纹验证失败", "显示红色失败动画", "failure", true);
-        toggle("显示提示文字", "显示指纹验证结果文字", "text", true);
+        toggle("启用指纹特效", "指纹成功与失败视觉反馈总开关", "enabled", false);
+        toggle("指纹验证成功", "显示蓝色成功动画", "success", false);
+        toggle("指纹验证失败", "显示红色失败动画", "failure", false);
+        toggle("显示提示文字", "显示指纹验证结果文字", "text", false);
         seek("动画时长", "duration", 300, 1600, 720, " ms");
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
@@ -301,20 +301,22 @@ public class SettingsActivity extends Activity {
         choice("成功动画样式", "success_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 2);
         choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
         title("底部指纹与呼吸效果");
-        toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", true);
+        toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", false);
         choice("呼吸动画样式", "breath_style",
                 new String[]{"柔和声波", "同心光环", "流光扫描", "指纹脉冲"}, 0);
         seek("底部图标大小", "bottom_size", 32, 76, 48, " dp");
         seek("底部图标透明度", "bottom_alpha", 20, 100, 72, "%");
+        seek("呼吸节奏", "breath_speed", 700, 3000, 1350, " ms");
+        card("位置联动", "底部指纹提示启用时，与解锁光波共用同一垂直位置；关闭底部指纹后，该位置仅控制解锁光波。图标尺寸固定，不再缩放。");
     }
 
     private void desktopSettings() {
-        toggle("启用桌面动画", "任何方式解锁后进入桌面时触发", "desktop_enabled", true);
+        toggle("启用桌面动画", "任何方式解锁后进入桌面时触发", "desktop_enabled", false);
         choice("图标飞入风格", "desktop_style",
                 new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
         seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
-        toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
+        toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", false);
         card("桌面兼容性", "需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程。只有解锁后桌面真正显示时才触发；解锁后进入应用不会播放桌面动画。");
         card("动画说明", "SystemUI 记录锁屏消失事件，Launcher3 恢复显示时读取事件并等待图标完成布局，再播放飞入动画。支持指纹、密码、图案及其他系统认证方式。");
     }
