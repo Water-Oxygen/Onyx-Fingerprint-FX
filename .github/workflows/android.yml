@@ -1,4 +1,4 @@
-name: Build Water 1.0Release APK
+name: Build Water 1.0.1Release APK
 
 on:
   push:
@@ -86,7 +86,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-1.0Release-API102
+          name: Water-1.0.1Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
