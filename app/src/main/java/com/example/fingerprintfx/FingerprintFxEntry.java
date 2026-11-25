@@ -1,6 +1,17 @@
 package com.example.fingerprintfx;
 
 import android.content.Context;
+import java.util.Set;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.view.MotionEvent;
+import android.graphics.drawable.Drawable;
+import android.content.pm.PackageManager;
+import android.content.ComponentName;
+import android.app.ActivityOptions;
+import android.app.ActivityManager;
 import java.lang.ref.WeakReference;
 import android.app.Activity;
 import android.graphics.RectF;
@@ -48,6 +59,19 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile android.content.SharedPreferences remotePrefs;
     private static final java.util.Map<View, Boolean> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile SidebarOverlay sidebarOverlay;
+    private static volatile boolean sidebarTracking;
+    private static volatile boolean sidebarActivated;
+    private static volatile boolean sidebarLeft;
+    private static volatile boolean sidebarHoldScheduled;
+    private static volatile float sidebarDownX;
+    private static volatile float sidebarDownY;
+    private static volatile float sidebarLastY;
+    private static volatile long sidebarDownTime;
+    private static volatile Object sidebarGestureOwner;
+    private static volatile Method sidebarCancelMethod;
+    private static volatile MotionEvent sidebarLastEvent;
+    private static volatile Runnable sidebarHoldRunnable;
     private String targetPackage;
     private int installedHooks;
 
@@ -77,6 +101,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
+                hookEdgeBackGesture(loader);
                 hookCredentialFeedback(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
@@ -172,6 +197,403 @@ public class FingerprintFxEntry extends XposedModule {
      * roots. Hooking the framework attach callback avoids depending on one ROM-specific
      * controller class; strict class-name filtering keeps unrelated SystemUI views intact.
      */
+
+    /**
+     * Gesture sidebar for Android 11 AOSP-derived SystemUI.
+     * A normal edge-back swipe remains untouched unless the user keeps holding
+     * after crossing the inward threshold. At the hold threshold we cancel the
+     * native back animation, show the app rail on the originating edge, and use
+     * the release position to choose the highlighted recent app.
+     */
+    private void hookEdgeBackGesture(ClassLoader loader) {
+        String[] candidates = new String[] {
+                "com.android.systemui.statusbar.phone.EdgeBackGestureHandler",
+                "com.android.systemui.navigationbar.gestural.EdgeBackGestureHandler"
+        };
+        for (String name : candidates) {
+            try {
+                Class<?> type = loader.loadClass(name);
+                int count = 0;
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!"onMotionEvent".equals(method.getName())
+                            || method.getParameterTypes().length != 1
+                            || method.getParameterTypes()[0] != MotionEvent.class) continue;
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                Object owner = chain.getThisObject();
+                                Object arg = chain.getArg(0);
+                                if (arg instanceof MotionEvent) {
+                                    handleSidebarGesture(owner, (MotionEvent) arg);
+                                }
+                                return result;
+                            });
+                    count++;
+                }
+                if (count > 0) {
+                    Log.i(TAG, "Gesture sidebar hooked: " + name + " methods=" + count);
+                    return;
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Edge gesture class unavailable: " + name, error);
+            }
+        }
+        Log.w(TAG, "Gesture sidebar unavailable: no compatible EdgeBackGestureHandler found");
+    }
+
+    private static void handleSidebarGesture(Object owner, MotionEvent event) {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs == null || !prefs.getBoolean("sidebar_enabled", false)
+                    || prefs.getBoolean("auto_disabled", false)) {
+                clearSidebarGesture();
+                return;
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                clearSidebarGesture();
+                Context context = appContext;
+                if (context == null) context = findContext(owner);
+                if (context == null) return;
+                float width = context.getResources().getDisplayMetrics().widthPixels;
+                float edge = 36f * context.getResources().getDisplayMetrics().density;
+                float x = event.getX();
+                sidebarLeft = x <= edge;
+                boolean atEdge = sidebarLeft || x >= width - edge;
+                if (!atEdge) return;
+                sidebarTracking = true;
+                sidebarGestureOwner = owner;
+                sidebarDownX = x;
+                sidebarDownY = event.getY();
+                sidebarLastY = event.getRawY();
+                sidebarDownTime = event.getEventTime();
+                replaceSidebarLastEvent(event);
+                return;
+            }
+            if (!sidebarTracking) return;
+            sidebarLastY = event.getRawY();
+            replaceSidebarLastEvent(event);
+
+            if (sidebarActivated) {
+                if (sidebarOverlay != null) sidebarOverlay.selectAt(sidebarLastY);
+                if (action == MotionEvent.ACTION_UP) {
+                    if (sidebarOverlay != null) sidebarOverlay.finishAndLaunch(sidebarLastY);
+                    clearSidebarGesture();
+                } else if (action == MotionEvent.ACTION_CANCEL
+                        || action == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (sidebarOverlay != null) sidebarOverlay.dismiss();
+                    clearSidebarGesture();
+                }
+                return;
+            }
+
+            if (action == MotionEvent.ACTION_MOVE && !sidebarHoldScheduled) {
+                Context context = appContext;
+                if (context == null) context = findContext(owner);
+                if (context == null) return;
+                float density = context.getResources().getDisplayMetrics().density;
+                float inward = sidebarLeft ? event.getX() - sidebarDownX
+                        : sidebarDownX - event.getX();
+                float vertical = Math.abs(event.getY() - sidebarDownY);
+                if (inward >= 44f * density && vertical <= 96f * density) {
+                    sidebarHoldScheduled = true;
+                    long hold = Math.max(250L, Math.min(1000L,
+                            prefs.getInt("sidebar_hold_ms", 380)));
+                    Handler handler = mainHandler;
+                    if (handler == null) return;
+                    sidebarHoldRunnable = () -> activateSidebarGesture(owner);
+                    handler.postDelayed(sidebarHoldRunnable, hold);
+                }
+            } else if (action == MotionEvent.ACTION_UP
+                    || action == MotionEvent.ACTION_CANCEL
+                    || action == MotionEvent.ACTION_POINTER_DOWN) {
+                clearSidebarGesture();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Gesture sidebar event processing failed", error);
+            clearSidebarGesture();
+        }
+    }
+
+    private static void activateSidebarGesture(Object owner) {
+        try {
+            if (!sidebarTracking || sidebarActivated) return;
+            MotionEvent last = sidebarLastEvent;
+            if (last == null) return;
+            Class<?> type = owner.getClass();
+            Method cancel = null;
+            while (type != null && cancel == null) {
+                try {
+                    cancel = type.getDeclaredMethod("cancelGesture", MotionEvent.class);
+                    cancel.setAccessible(true);
+                } catch (NoSuchMethodException ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+            if (cancel == null) {
+                Log.w(TAG, "Native back gesture cancellation method not found; sidebar gesture aborted");
+                clearSidebarGesture();
+                return;
+            }
+            MotionEvent cancelInput = MotionEvent.obtain(last);
+            try {
+                cancel.invoke(owner, cancelInput);
+            } finally {
+                cancelInput.recycle();
+            }
+            sidebarCancelMethod = cancel;
+            sidebarActivated = true;
+            Context context = appContext;
+            if (context == null) context = findContext(owner);
+            if (context == null) {
+                clearSidebarGesture();
+                return;
+            }
+            if (sidebarOverlay == null) sidebarOverlay = new SidebarOverlay(context);
+            sidebarOverlay.show(sidebarLeft,
+                    Math.max(3, Math.min(8, remotePrefs.getInt("sidebar_max_apps", 6))));
+            sidebarOverlay.selectAt(sidebarLastY);
+            Log.i(TAG, "Gesture sidebar activated on " + (sidebarLeft ? "left" : "right"));
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not activate gesture sidebar", error);
+            clearSidebarGesture();
+        }
+    }
+
+    private static void replaceSidebarLastEvent(MotionEvent event) {
+        MotionEvent old = sidebarLastEvent;
+        sidebarLastEvent = MotionEvent.obtain(event);
+        if (old != null) old.recycle();
+    }
+
+    private static void clearSidebarGesture() {
+        Handler handler = mainHandler;
+        Runnable pending = sidebarHoldRunnable;
+        if (handler != null && pending != null) handler.removeCallbacks(pending);
+        sidebarHoldRunnable = null;
+        MotionEvent last = sidebarLastEvent;
+        sidebarLastEvent = null;
+        if (last != null) last.recycle();
+        sidebarTracking = false;
+        sidebarActivated = false;
+        sidebarHoldScheduled = false;
+        sidebarGestureOwner = null;
+        sidebarCancelMethod = null;
+    }
+
+    private static final class SidebarOverlay {
+        private final Context context;
+        private final WindowManager manager;
+        private final PackageManager packageManager;
+        private final LinearLayout panel;
+        private final LinearLayout rows;
+        private final ArrayList<SidebarApp> apps = new ArrayList<>();
+        private final ArrayList<View> rowViews = new ArrayList<>();
+        private WindowManager.LayoutParams params;
+        private boolean attached;
+        private boolean left;
+        private int selected = -1;
+        private int topOnScreen;
+        private int headerHeight;
+        private int rowHeight;
+
+        SidebarOverlay(Context context) {
+            this.context = context;
+            manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            packageManager = context.getPackageManager();
+            panel = new LinearLayout(context);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(10), dp(10), dp(10), dp(10));
+            panel.setBackground(sidebarBackground(0xee202127, 24));
+            panel.setElevation(dp(16));
+            TextView header = new TextView(context);
+            header.setText("▣  释放以打开");
+            header.setTextColor(0xffe8def8);
+            header.setTextSize(13);
+            header.setTypeface(null, android.graphics.Typeface.BOLD);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(7), 0, dp(7), 0);
+            panel.addView(header, new LinearLayout.LayoutParams(-1, dp(38)));
+            rows = new LinearLayout(context);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            panel.addView(rows);
+        }
+
+        private int dp(float value) {
+            return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
+        }
+
+        private GradientDrawable sidebarBackground(int color, int radius) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(dp(radius));
+            drawable.setStroke(dp(1), 0x55ffffff);
+            return drawable;
+        }
+
+        void show(boolean fromLeft, int maxApps) {
+            dismiss();
+            left = fromLeft;
+            selected = -1;
+            apps.clear();
+            rowViews.clear();
+            rows.removeAllViews();
+            loadRecentApps(maxApps);
+            if (apps.isEmpty()) {
+                TextView empty = new TextView(context);
+                empty.setText("暂无可用应用");
+                empty.setTextColor(0xffcac4d0);
+                empty.setGravity(Gravity.CENTER);
+                rows.addView(empty, new LinearLayout.LayoutParams(-1, dp(56)));
+            } else {
+                for (int i = 0; i < apps.size(); i++) addAppRow(apps.get(i), i);
+            }
+            headerHeight = dp(38) + dp(20);
+            rowHeight = dp(56);
+            int height = dp(58) + Math.max(1, apps.size()) * rowHeight;
+            android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            topOnScreen = Math.max(0, (metrics.heightPixels - height) / 2);
+            params = new WindowManager.LayoutParams(
+                    dp(208), height, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            params.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            params.x = 0;
+            params.y = 0;
+            try {
+                manager.addView(panel, params);
+                attached = true;
+                panel.setTranslationX(left ? -dp(208) : dp(208));
+                panel.animate().translationX(0f).setDuration(180L)
+                        .setInterpolator(new DecelerateInterpolator()).start();
+            } catch (Throwable error) {
+                attached = false;
+                Log.w(TAG, "Could not attach gesture sidebar", error);
+            }
+        }
+
+        private void loadRecentApps(int maxApps) {
+            try {
+                ActivityManager activityManager =
+                        (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+                if (activityManager == null) return;
+                List<ActivityManager.RecentTaskInfo> tasks =
+                        activityManager.getRecentTasks(32, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
+                Set<String> seen = new LinkedHashSet<>();
+                for (ActivityManager.RecentTaskInfo task : tasks) {
+                    ComponentName component = task.topActivity != null
+                            ? task.topActivity
+                            : (task.baseIntent == null ? null : task.baseIntent.getComponent());
+                    if (component == null) continue;
+                    String packageName = component.getPackageName();
+                    if (packageName == null || packageName.equals(MODULE)
+                            || packageName.equals("com.android.systemui")
+                            || packageName.equals("com.android.launcher3")
+                            || !seen.add(packageName)) continue;
+                    Intent launch = packageManager.getLaunchIntentForPackage(packageName);
+                    if (launch == null) continue;
+                    try {
+                        CharSequence label = packageManager.getApplicationLabel(
+                                packageManager.getApplicationInfo(packageName, 0));
+                        Drawable icon = packageManager.getApplicationIcon(packageName);
+                        Intent intent = task.baseIntent == null
+                                ? launch : new Intent(task.baseIntent);
+                        intent.setComponent(launch.getComponent());
+                        intent.setPackage(packageName);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                        apps.add(new SidebarApp(packageName, label == null
+                                ? packageName : label.toString(), icon, intent));
+                        if (apps.size() >= maxApps) break;
+                    } catch (PackageManager.NameNotFoundException ignored) { }
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not read recent tasks for gesture sidebar", error);
+            }
+        }
+
+        private void addAppRow(SidebarApp app, int index) {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(8), dp(5), dp(8), dp(5));
+            row.setBackground(sidebarBackground(0x00202127, 14));
+            ImageView icon = new ImageView(context);
+            icon.setImageDrawable(app.icon);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+            TextView label = new TextView(context);
+            label.setText(app.label);
+            label.setTextColor(0xfff4effa);
+            label.setTextSize(14);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            label.setPadding(dp(10), 0, 0, 0);
+            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+            rows.addView(row, new LinearLayout.LayoutParams(-1, dp(56)));
+            rowViews.add(row);
+        }
+
+        void selectAt(float rawY) {
+            if (!attached || apps.isEmpty()) return;
+            int index = (int) ((rawY - topOnScreen - headerHeight) / Math.max(1, rowHeight));
+            if (index < 0 || index >= apps.size()) index = -1;
+            if (selected == index) return;
+            selected = index;
+            for (int i = 0; i < rowViews.size(); i++) {
+                rowViews.get(i).setBackground(sidebarBackground(
+                        i == selected ? 0xff51436f : 0x00202127, 14));
+            }
+        }
+
+        void finishAndLaunch(float rawY) {
+            selectAt(rawY);
+            SidebarApp chosen = selected >= 0 && selected < apps.size() ? apps.get(selected) : null;
+            dismiss();
+            if (chosen != null) launchFloating(chosen);
+        }
+
+        private void launchFloating(SidebarApp app) {
+            try {
+                ActivityOptions options = ActivityOptions.makeBasic();
+                Method setMode = ActivityOptions.class.getDeclaredMethod(
+                        "setLaunchWindowingMode", int.class);
+                setMode.setAccessible(true);
+                setMode.invoke(options, 5 /* WINDOWING_MODE_FREEFORM */);
+                context.startActivity(app.intent, options.toBundle());
+                Log.i(TAG, "Requested freeform launch for " + app.packageName);
+            } catch (Throwable error) {
+                Log.w(TAG, "Freeform launch is unavailable for " + app.packageName, error);
+                Toast.makeText(context, "当前 crDroid 未开放该应用的自由窗口", Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        void dismiss() {
+            if (attached) {
+                try {
+                    panel.animate().cancel();
+                    manager.removeView(panel);
+                } catch (Throwable ignored) { }
+            }
+            attached = false;
+        }
+
+        private static final class SidebarApp {
+            final String packageName;
+            final String label;
+            final Drawable icon;
+            final Intent intent;
+            SidebarApp(String packageName, String label, Drawable icon, Intent intent) {
+                this.packageName = packageName;
+                this.label = label;
+                this.icon = icon;
+                this.intent = intent;
+            }
+        }
+    }
+
     private void hookSystemUiCustomization(ClassLoader loader) {
         try {
             Method attached = View.class.getDeclaredMethod("onAttachedToWindow");
