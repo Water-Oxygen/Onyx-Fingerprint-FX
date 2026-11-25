@@ -9,7 +9,6 @@ import android.view.MotionEvent;
 import android.graphics.drawable.Drawable;
 import android.content.pm.PackageManager;
 import android.content.ComponentName;
-import android.app.ActivityOptions;
 import android.app.ActivityManager;
 import java.lang.ref.WeakReference;
 import android.app.Activity;
@@ -575,21 +574,20 @@ public class FingerprintFxEntry extends XposedModule {
             selectAt(rawY);
             SidebarApp chosen = selected >= 0 && selected < apps.size() ? apps.get(selected) : null;
             dismiss();
-            if (chosen != null) launchFloating(chosen);
+            if (chosen != null) launchFullscreen(chosen);
         }
 
-        private void launchFloating(SidebarApp app) {
+        private void launchFullscreen(SidebarApp app) {
             try {
-                ActivityOptions options = ActivityOptions.makeBasic();
-                Method setMode = ActivityOptions.class.getDeclaredMethod(
-                        "setLaunchWindowingMode", int.class);
-                setMode.setAccessible(true);
-                setMode.invoke(options, 5 /* WINDOWING_MODE_FREEFORM */);
-                context.startActivity(app.intent, options.toBundle());
-                Log.i(TAG, "Requested freeform launch for " + app.packageName);
+                Intent launch = new Intent(app.intent);
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                context.startActivity(launch);
+                Log.i(TAG, "Launched app fullscreen from gesture sidebar: " + app.packageName);
             } catch (Throwable error) {
-                Log.w(TAG, "Freeform launch is unavailable for " + app.packageName, error);
-                Toast.makeText(context, "当前 crDroid 未开放该应用的自由窗口", Toast.LENGTH_SHORT).show();
+                Log.w(TAG, "Could not launch app from gesture sidebar: " + app.packageName, error);
+                Toast.makeText(context, "无法打开此应用", Toast.LENGTH_SHORT).show();
             }
         }
 
