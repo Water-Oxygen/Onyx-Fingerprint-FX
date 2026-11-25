@@ -8,10 +8,10 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <receiver
-            android:name=".ModuleStatusReceiver"
+            android:name=".CrashProtectionReceiver"
             android:exported="true">
             <intent-filter>
-                <action android:name="com.example.fingerprintfx.MODULE_LOADED" />
+                <action android:name="com.example.fingerprintfx.PROCESS_STARTED" />
             </intent-filter>
         </receiver>
 
