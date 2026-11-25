@@ -35,6 +35,7 @@ public class SettingsActivity extends Activity {
     private LinearLayout root;
     private LinearLayout content;
     private int page = 0;
+    private int settingsSection = 0;
     private TextView activationStatus;
     private BroadcastReceiver statusReceiver;
 
@@ -63,7 +64,7 @@ public class SettingsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         TextView top = new TextView(this);
-        top.setText("Fingerprint FX\n指纹特效模块");
+        top.setText("Oxygen\nAndroid Visual Experience");
         top.setTextColor(ON_SURFACE);
         top.setTextSize(26);
         top.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -78,7 +79,7 @@ public class SettingsActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setGravity(Gravity.CENTER);
         nav.setBackgroundColor(Color.WHITE);
-        String[] labels = {"激活状态", "模块设置", "关于"};
+        String[] labels = {"激活状态", "功能设置", "关于"};
         String[] symbols = {"●", "⚙", "ⓘ"};
         for (int i=0;i<3;i++) {
             final int index=i;
@@ -186,7 +187,32 @@ public class SettingsActivity extends Activity {
     }
 
     private void settingsPage() {
-        title("模块设置");
+        title("Oxygen · 功能设置");
+        LinearLayout sections = new LinearLayout(this);
+        sections.setOrientation(LinearLayout.HORIZONTAL);
+        sectionButton(sections, "指纹", 0);
+        sectionButton(sections, "桌面", 1);
+        content.addView(sections);
+        if (settingsSection == 0) fingerprintSettings();
+        else desktopSettings();
+    }
+
+    private void sectionButton(LinearLayout row, String label, int section) {
+        TextView button = new TextView(this);
+        button.setText(label);
+        button.setGravity(Gravity.CENTER);
+        button.setTextSize(15);
+        button.setTypeface(null, Typeface.BOLD);
+        button.setTextColor(settingsSection == section ? Color.WHITE : PRIMARY);
+        button.setBackground(round(settingsSection == section ? PRIMARY : SURFACE, 24));
+        button.setPadding(dp(20), dp(12), dp(20), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+        lp.setMargins(dp(4), dp(4), dp(4), dp(12));
+        row.addView(button, lp);
+        button.setOnClickListener(v -> { settingsSection = section; showPage(1); });
+    }
+
+    private void fingerprintSettings() {
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
         actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); makePrefsReadable(); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
@@ -203,10 +229,21 @@ public class SettingsActivity extends Activity {
         card("锁屏限定", "特效仅在系统报告 Keyguard 锁屏状态时触发；解锁后的普通应用场景不会显示。");
     }
 
+    private void desktopSettings() {
+        toggle("启用桌面动画", "指纹解锁成功并回到桌面时触发", "desktop_enabled", false);
+        choice("图标飞入风格", "desktop_style",
+                new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
+        seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
+        seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
+        toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
+        card("桌面兼容性", "目标为 crDroid 默认 Launcher（通常基于 Launcher3）。真实图标原位飞入需要在 LSPosed 中额外勾选实际桌面进程；仅勾选 System UI 不足以驱动桌面图标。仍需针对你的 Launcher 版本验证。");
+        card("触发规则", "只在指纹验证成功后、桌面恢复前台且没有进入其他应用时触发。");
+    }
+
     private void aboutPage() {
-        title("关于");
-        card("Fingerprint FX", "实验性 Android 指纹视觉特效模块");
-        card("版本", "1.4-dev");
+        title("关于 Oxygen");
+        card("Oxygen", "Android Visual Experience · 实验性系统视觉增强模块");
+        card("版本", "1.5-dev");
         card("运行环境", "Android 8.0+ · LSPosed · System UI");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
