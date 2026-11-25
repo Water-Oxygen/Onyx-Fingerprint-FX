@@ -320,7 +320,7 @@ public class SettingsActivity extends Activity {
 
     private void protectionSettings() {
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); makePrefsReadable(); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
         card("安全边界", "Oxygen 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
@@ -328,7 +328,7 @@ public class SettingsActivity extends Activity {
     private void fingerprintSettings() {
         toggle("启用指纹特效", "总开关", "enabled", true);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); makePrefsReadable(); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         toggle("验证成功特效", "显示蓝色成功动画", "success", true);
         toggle("验证失败特效", "显示红色失败动画", "failure", true);
         toggle("显示提示文字", "显示 FINGERPRINT OK / TRY AGAIN", "text", true);
@@ -448,6 +448,6 @@ public class SettingsActivity extends Activity {
         if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
         else if(value instanceof Integer) editor.putInt(key, (Integer)value);
         editor.commit();
-        makePrefsReadable();
+        OxygenApplication.syncPreferences(this);
     }
 }
