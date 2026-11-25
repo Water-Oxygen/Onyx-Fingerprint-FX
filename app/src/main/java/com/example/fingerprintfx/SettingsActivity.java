@@ -59,21 +59,7 @@ public class SettingsActivity extends Activity {
 
 
     private void applySafeDefaults() {
-        if (prefs.getBoolean("safe_defaults_v19", false)) return;
-        prefs.edit()
-                .putBoolean("enabled", false)
-                .putBoolean("success", false)
-                .putBoolean("failure", false)
-                .putBoolean("text", false)
-                .putBoolean("bottom_enabled", false)
-                .putBoolean("credential_enabled", false)
-                .putBoolean("credential_success", false)
-                .putBoolean("credential_failure", false)
-                .putBoolean("desktop_enabled", false)
-                .putBoolean("desktop_stagger", false)
-                .putBoolean("auto_disable", false)
-                .putBoolean("safe_defaults_v19", true)
-                .commit();
+        WaterPreferences.ensureSafeDefaults(prefs);
         OxygenApplication.syncPreferences(this);
     }
 
@@ -187,7 +173,6 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 1);
             categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
-            categoryCard(grid, tileSize, "反馈动画", "成功、失败动画样式与速度", "spark", 4);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -212,6 +197,7 @@ public class SettingsActivity extends Activity {
                 title("锁屏与指纹");
                 lockScreenSettings();
                 fingerprintSettings();
+                animationSettings();
                 break;
             case 1:
                 title("桌面动画");
@@ -224,10 +210,6 @@ public class SettingsActivity extends Activity {
             case 3:
                 title("安全保护");
                 protectionSettings();
-                break;
-            case 4:
-                title("反馈动画");
-                animationSettings();
                 break;
             default:
                 settingsSection = -1;
@@ -290,6 +272,7 @@ public class SettingsActivity extends Activity {
         seek("动画时长", "duration", 300, 1600, 720, " ms");
         choice("成功动画样式", "success_style", new String[]{"星环流光", "双层呼吸波", "极光扫描", "轻盈脉冲"}, 2);
         choice("失败动画样式", "failure_style", new String[]{"柔和光环", "双层涟漪", "流光弧线", "精致脉冲"}, 1);
+        choice("动画节奏", "motion_curve", new String[]{"匀速流动", "柔和缓动", "快速收束"}, 1);
     }
 
     private void appearanceSettings() {
@@ -297,6 +280,10 @@ public class SettingsActivity extends Activity {
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
+        choice("成功动画配色", "color_theme",
+                new String[]{"冰川蓝紫", "极光青绿", "薰衣草紫", "落日橙粉", "纯净白蓝"}, 0);
+        seek("光晕强度", "glow", 0, 100, 65, "%");
+        seek("提示文字大小", "text_size", 8, 16, 10, " sp");
         toggle("显示提示文字", "显示解锁成功或失败提示", "text", false);
     }
 
@@ -327,6 +314,8 @@ public class SettingsActivity extends Activity {
         toggle("启用底部指纹", "锁屏时显示底部指纹呼吸提示", "bottom_enabled", false);
         choice("呼吸动画样式", "breath_style",
                 new String[]{"柔和声波", "同心光环", "流光扫描", "指纹脉冲"}, 0);
+        choice("指纹提示颜色", "bottom_color", new String[]{"纯白", "冰蓝", "薰衣草紫", "薄荷绿"}, 0);
+        seek("指纹线条粗细", "bottom_stroke", 1, 5, 2, " dp");
         seek("底部图标大小", "bottom_size", 32, 76, 48, " dp");
         seek("底部图标透明度", "bottom_alpha", 20, 100, 72, "%");
         seek("呼吸节奏", "breath_speed", 700, 3000, 1350, " ms");
@@ -339,7 +328,9 @@ public class SettingsActivity extends Activity {
                 new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
         seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
+        seek("入场起始缩放", "desktop_start_scale", 35, 90, 55, "%");
         toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", false);
+        seek("图标错开间隔", "desktop_stagger_delay", 0, 60, 24, " ms");
         card("桌面兼容性", "需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程。只有解锁后桌面真正显示时才触发；解锁后进入应用不会播放桌面动画。");
         card("动画说明", "SystemUI 记录锁屏消失事件，Launcher3 恢复显示时读取事件并等待图标完成布局，再播放飞入动画。支持指纹、密码、图案及其他系统认证方式。");
     }

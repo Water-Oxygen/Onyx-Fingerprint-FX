@@ -63,6 +63,7 @@ public class FingerprintFxEntry extends XposedModule {
         if ("com.android.systemui".equals(targetPackage)) {
             try {
                 remotePrefs = getRemotePreferences("fingerprint_fx");
+                WaterPreferences.ensureSafeDefaults(remotePrefs);
             } catch (Throwable error) {
                 log(Log.WARN, TAG, "Remote preferences unavailable; using safe defaults: " + error);
             }
@@ -79,8 +80,10 @@ public class FingerprintFxEntry extends XposedModule {
             hookApplicationAttach(loader, targetPackage);
             log(Log.INFO, TAG, "SystemUI hooks installed=" + installedHooks);
         } else if ("com.android.launcher3".equals(targetPackage)) {
-            try { launcherPrefs = getRemotePreferences("fingerprint_fx"); }
-            catch (Throwable error) { log(Log.WARN, TAG, "Launcher3 remote preferences unavailable", error); }
+            try {
+                launcherPrefs = getRemotePreferences("fingerprint_fx");
+                WaterPreferences.ensureSafeDefaults(launcherPrefs);
+            } catch (Throwable error) { log(Log.WARN, TAG, "Launcher3 remote preferences unavailable", error); }
             hookApplicationAttach(loader, targetPackage);
             hookLauncherResume(loader);
             log(Log.INFO, TAG, "Launcher3 desktop icon choreography hooks installed");
@@ -121,9 +124,9 @@ public class FingerprintFxEntry extends XposedModule {
             if (context == null) context = appContext;
             if (context == null) return;
             android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs == null || !prefs.getBoolean("enabled", false)
-                    || !prefs.getBoolean("bottom_enabled", false)
+            if (prefs == null || !prefs.getBoolean("bottom_enabled", false)
                     || prefs.getBoolean("auto_disabled", false)) visible = false;
+            if (bottomOverlay == null && !visible) return;
             if (bottomOverlay == null) bottomOverlay = new BottomOverlay(context);
             bottomOverlay.setVisible(visible, prefs);
         } catch (Throwable error) {
@@ -300,6 +303,7 @@ public class FingerprintFxEntry extends XposedModule {
         private final TextView message;
         private final ProgressBar spinner;
         private boolean attached;
+        private Runnable hideRunnable;
 
         CredentialOverlay(Context context) {
             this.context = context;
@@ -352,6 +356,10 @@ public class FingerprintFxEntry extends XposedModule {
                 try { manager.addView(panel, lp); attached = true; }
                 catch (Throwable error) { Log.w(TAG, "Cannot attach credential result panel", error); return; }
             }
+            if (hideRunnable != null) {
+                panel.removeCallbacks(hideRunnable);
+                hideRunnable = null;
+            }
             panel.animate().cancel();
             panel.setTranslationX(0f);
             panel.setAlpha(0f);
@@ -361,10 +369,12 @@ public class FingerprintFxEntry extends XposedModule {
                 panel.animate().translationX(dp(context, 10))
                         .setInterpolator(new CycleInterpolator(3f)).setDuration(420L).start();
             }
-            panel.postDelayed(() -> {
+            hideRunnable = () -> {
+                hideRunnable = null;
                 panel.animate().alpha(0f).setDuration(180L)
                         .withEndAction(() -> panel.setVisibility(View.GONE)).start();
-            }, Math.max(650, Math.min(1800, duration)));
+            };
+            panel.postDelayed(hideRunnable, Math.max(650, Math.min(1800, duration)));
         }
 
         private static int dp(Context context, float value) {
@@ -413,6 +423,8 @@ public class FingerprintFxEntry extends XposedModule {
             float amplitude = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24))) / 24f;
             int style = prefs.getInt("desktop_style", 0);
             boolean stagger = prefs.getBoolean("desktop_stagger", false);
+            float startScale = Math.max(35, Math.min(90, prefs.getInt("desktop_start_scale", 55))) / 100f;
+            int staggerDelay = Math.max(0, Math.min(60, prefs.getInt("desktop_stagger_delay", 24)));
             int index = 0;
             for (View icon : icons) {
                 if (icon.getVisibility() != View.VISIBLE || icon.getWidth() == 0 || icon.getHeight() == 0) continue;
@@ -422,12 +434,12 @@ public class FingerprintFxEntry extends XposedModule {
                 float iconY = location[1] + icon.getHeight() * 0.5f;
                 icon.animate().cancel();
                 icon.setAlpha(0f);
-                icon.setScaleX(style == 2 ? 0.72f : 0.38f);
-                icon.setScaleY(style == 2 ? 0.72f : 0.38f);
+                icon.setScaleX(startScale);
+                icon.setScaleY(startScale);
                 icon.setTranslationX((bottomX - iconX) * amplitude);
                 icon.setTranslationY((bottomY - iconY) * amplitude);
                 ViewPropertyAnimatorCompat.start(icon, duration,
-                        stagger ? Math.min(260L, index * 24L) : 0L, style);
+                        stagger ? Math.min(600L, (long) index * staggerDelay) : 0L, style);
                 index++;
             }
             if (index > 0) Log.i(TAG, "Desktop icon fly-in started for " + index + " icons");
@@ -497,6 +509,8 @@ public class FingerprintFxEntry extends XposedModule {
             int alpha = Math.max(20, Math.min(100, prefs.getInt("bottom_alpha", 72)));
             view.setIndicatorAlpha(alpha);
             view.setIndicatorStyle(prefs.getInt("breath_style", 0));
+            view.setIndicatorColor(prefs.getInt("bottom_color", 0));
+            view.setIndicatorStrokeWidth(prefs.getInt("bottom_stroke", 2));
             int breathSpeed = Math.max(700, Math.min(3000, prefs.getInt("breath_speed", 1350)));
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
             int position = Math.max(0, Math.min(2, prefs.getInt("position", 2)));
@@ -544,6 +558,8 @@ public class FingerprintFxEntry extends XposedModule {
         private float pulse = 0.82f;
         private int indicatorAlpha = 72;
         private int indicatorStyle = 0;
+        private int indicatorColor = 0xffffffff;
+        private float indicatorStrokeWidth = 2.1f;
         private ValueAnimator breathing;
         private int breathingDuration;
 
@@ -554,6 +570,20 @@ public class FingerprintFxEntry extends XposedModule {
 
         void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
         void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(3, value)); invalidate(); }
+        void setIndicatorColor(int theme) {
+            switch (Math.max(0, Math.min(3, theme))) {
+                case 1: indicatorColor = 0xff8bdcff; break;
+                case 2: indicatorColor = 0xffc5a2ff; break;
+                case 3: indicatorColor = 0xff8cf0c2; break;
+                default: indicatorColor = 0xffffffff; break;
+            }
+            invalidate();
+        }
+        void setIndicatorStrokeWidth(int dpValue) {
+            indicatorStrokeWidth = Math.max(1, Math.min(5, dpValue))
+                    * getResources().getDisplayMetrics().density;
+            invalidate();
+        }
 
         void startBreathing(int durationMs) {
             int safeDuration = Math.max(700, Math.min(3000, durationMs));
@@ -570,7 +600,11 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void stopBreathing() {
-            if (breathing != null) breathing.cancel();
+            if (breathing != null) {
+                breathing.cancel();
+                breathing = null;
+            }
+            breathingDuration = 0;
             pulse = 1f;
             invalidate();
         }
@@ -583,9 +617,9 @@ public class FingerprintFxEntry extends XposedModule {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(2.1f * scale);
+            paint.setStrokeWidth(indicatorStrokeWidth);
             int a = Math.round(225f * indicatorAlpha / 100f * pulse);
-            paint.setColor((a << 24) | 0x00ffffff);
+            paint.setColor((a << 24) | (indicatorColor & 0x00ffffff));
             if (indicatorStyle == 1) {
                 for (int i = 0; i < 4; i++) {
                     float radius = (7f + i * 5f) * scale;
@@ -796,7 +830,9 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 prepare();
                 if (view == null || !attached) return;
-                view.configure(duration, alpha, size, position, text, style);
+                view.configure(duration, alpha, size, position, text, style,
+                        prefs.getInt("color_theme", 0), prefs.getInt("glow", 65),
+                        prefs.getInt("text_size", 10), prefs.getInt("motion_curve", 1));
                 view.setResult(success);
                 view.setVisibility(View.VISIBLE);
                 view.animateEffect();

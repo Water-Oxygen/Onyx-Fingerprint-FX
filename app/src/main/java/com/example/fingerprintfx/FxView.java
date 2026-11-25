@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 
 public class FxView extends View {
@@ -19,6 +20,7 @@ public class FxView extends View {
     private boolean showText = false;
     private float progress;
     private int duration = 920, alpha = 78, size = 88, position = 2, style = 0;
+    private int colorTheme = 0, glow = 65, textSize = 10, motionCurve = 1;
     private ValueAnimator animator;
 
     public FxView(Context context) {
@@ -30,13 +32,18 @@ public class FxView extends View {
     public void setResult(boolean ok) { success = ok; }
 
     public void configure(int durationMs, int opacity, int scale, int placement,
-                          boolean text, int effectStyle) {
+                          boolean text, int effectStyle, int palette, int glowStrength,
+                          int labelSize, int curve) {
         duration = Math.max(420, Math.min(1800, durationMs));
         alpha = Math.max(10, Math.min(100, opacity));
         size = Math.max(45, Math.min(120, scale));
         position = Math.max(0, Math.min(2, placement));
         showText = text;
         style = Math.max(0, Math.min(3, effectStyle));
+        colorTheme = Math.max(0, Math.min(4, palette));
+        glow = Math.max(0, Math.min(100, glowStrength));
+        textSize = Math.max(8, Math.min(16, labelSize));
+        motionCurve = Math.max(0, Math.min(2, curve));
     }
 
     public void animateEffect() {
@@ -47,7 +54,9 @@ public class FxView extends View {
         ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
         animator = next;
         next.setDuration(duration);
-        next.setInterpolator(new LinearInterpolator());
+        if (motionCurve == 1) next.setInterpolator(new AccelerateDecelerateInterpolator());
+        else if (motionCurve == 2) next.setInterpolator(new DecelerateInterpolator(1.5f));
+        else next.setInterpolator(new LinearInterpolator());
         next.addUpdateListener(a -> {
             progress = (float) a.getAnimatedValue();
             invalidate();
@@ -72,27 +81,40 @@ public class FxView extends View {
         // Lift the complete effect cluster upward from the previous build.
         // Default is 82% of screen height instead of 86%.
         float cy = getHeight() * (position == 0 ? 0.66f : position == 1 ? 0.75f : 0.82f);
-        int primary = success ? 0xff79dcff : 0xffff8b91;
-        int secondary = success ? 0xff9b8cff : 0xffffbd78;
+        int primary;
+        int secondary;
+        if (!success) {
+            primary = 0xffff8b91;
+            secondary = 0xffffbd78;
+        } else {
+            switch (colorTheme) {
+                case 1: primary = 0xff67e8c3; secondary = 0xff62c8ff; break;
+                case 2: primary = 0xffc6a4ff; secondary = 0xff8e9dff; break;
+                case 3: primary = 0xffffb36b; secondary = 0xffff7fa8; break;
+                case 4: primary = 0xfff3f5ff; secondary = 0xff9fcfff; break;
+                default: primary = 0xff79dcff; secondary = 0xff9b8cff; break;
+            }
+        }
         float t = progress;
         float fadeIn = smooth(0f, 0.14f, t);
         float fadeOut = 1f - smooth(0.72f, 1f, t);
         float opacity = (alpha / 100f) * fadeIn * fadeOut;
+        float glowFactor = glow / 65f;
         float bloom = (1f - smooth(0.05f, 0.55f, t)) * scale;
         float radius = (26f + 66f * smooth(0.08f, 0.88f, t)) * scale;
 
         // Soft two-tone bloom: a luminous center fading naturally into the lock screen.
         paint.setStyle(Paint.Style.FILL);
         paint.setShader(new RadialGradient(cx, cy, (92f + 28f * bloom) * scale,
-                new int[]{withAlpha(primary, 74f * opacity),
-                        withAlpha(secondary, 24f * opacity), 0x00000000},
+                new int[]{withAlpha(primary, 74f * opacity * glowFactor),
+                        withAlpha(secondary, 24f * opacity * glowFactor), 0x00000000},
                 new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawCircle(cx, cy, (92f + 28f * bloom) * scale, paint);
         paint.setShader(null);
 
         // A quiet center glow and a thin outer pulse, avoiding the old flat badge look.
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(withAlpha(primary, 20f * opacity));
+        paint.setColor(withAlpha(primary, 20f * opacity * glowFactor));
         canvas.drawCircle(cx, cy, (18f + 8f * bloom) * scale, paint);
 
         paint.setStyle(Paint.Style.STROKE);
@@ -163,7 +185,7 @@ public class FxView extends View {
             paint.setStyle(Paint.Style.FILL);
             paint.setShader(null);
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(10f * scale);
+            paint.setTextSize(textSize * scale);
             paint.setColor(withAlpha(primary, 205f * opacity * glyphAlpha));
             canvas.drawText(success ? "UNLOCKED" : "TRY AGAIN",
                     cx, cy + 47f * scale, paint);

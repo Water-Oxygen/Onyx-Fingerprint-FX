@@ -1,0 +1,27 @@
+package com.example.fingerprintfx;
+
+import android.content.SharedPreferences;
+
+/** Centralized, fail-closed defaults shared by the app and hooked processes. */
+final class WaterPreferences {
+    private static final String MIGRATION_KEY = "safe_defaults_v19";
+    private WaterPreferences() { }
+
+    static void ensureSafeDefaults(SharedPreferences prefs) {
+        if (prefs == null || prefs.getBoolean(MIGRATION_KEY, false)) return;
+        prefs.edit()
+                .putBoolean("enabled", false)
+                .putBoolean("success", false)
+                .putBoolean("failure", false)
+                .putBoolean("text", false)
+                .putBoolean("bottom_enabled", false)
+                .putBoolean("credential_enabled", false)
+                .putBoolean("credential_success", false)
+                .putBoolean("credential_failure", false)
+                .putBoolean("desktop_enabled", false)
+                .putBoolean("desktop_stagger", false)
+                .putBoolean("auto_disable", false)
+                .putBoolean(MIGRATION_KEY, true)
+                .commit();
+    }
+}
