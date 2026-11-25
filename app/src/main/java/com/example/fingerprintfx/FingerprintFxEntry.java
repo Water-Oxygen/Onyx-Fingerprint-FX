@@ -3,6 +3,7 @@ package com.example.fingerprintfx;
 import android.content.Context;
 import java.lang.ref.WeakReference;
 import android.app.Activity;
+import android.graphics.RectF;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
