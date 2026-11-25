@@ -46,6 +46,8 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile long lastDesktopAnimation;
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
+    private static final java.util.Map<View, Boolean> styledSystemUiViews =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private String targetPackage;
     private int installedHooks;
 
@@ -74,6 +76,7 @@ public class FingerprintFxEntry extends XposedModule {
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
+                hookSystemUiCustomization(loader);
                 hookCredentialFeedback(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
@@ -161,6 +164,102 @@ public class FingerprintFxEntry extends XposedModule {
         }
         if (total == 0) {
             Log.w(TAG, "No KeyguardViewMediator completion method found; visibility callback remains fallback");
+        }
+    }
+
+    /**
+     * Apply opt-in appearance controls to known SystemUI QS tile and notification row
+     * roots. Hooking the framework attach callback avoids depending on one ROM-specific
+     * controller class; strict class-name filtering keeps unrelated SystemUI views intact.
+     */
+    private void hookSystemUiCustomization(ClassLoader loader) {
+        try {
+            Method attached = View.class.getDeclaredMethod("onAttachedToWindow");
+            attached.setAccessible(true);
+            hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        Object target = chain.getThisObject();
+                        if (target instanceof View) applySystemUiCustomization((View) target);
+                        return result;
+                    });
+            Log.i(TAG, "SystemUI view customization attach hook installed");
+        } catch (Throwable error) {
+            Log.w(TAG, "SystemUI customization hook unavailable", error);
+        }
+    }
+
+    private static boolean hasViewType(View view, String token) {
+        Class<?> type = view.getClass();
+        while (type != null) {
+            if (type.getName().contains(token)) return true;
+            type = type.getSuperclass();
+        }
+        return false;
+    }
+
+    private static void applySystemUiCustomization(View view) {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs == null || view == null) return;
+            boolean quickTile = hasViewType(view, "QSTileView")
+                    || hasViewType(view, "QSTileViewImpl");
+            boolean notification = hasViewType(view, "ExpandableNotificationRow")
+                    || hasViewType(view, "NotificationRow");
+            if (!quickTile && !notification) return;
+            if (styledSystemUiViews.containsKey(view)) return;
+
+            boolean enabled = quickTile
+                    ? prefs.getBoolean("qs_enabled", false)
+                    : prefs.getBoolean("notification_enabled", false);
+            if (!enabled) return;
+
+            styledSystemUiViews.put(view, Boolean.TRUE);
+            int alphaPercent = quickTile
+                    ? prefs.getInt("qs_alpha", 100)
+                    : prefs.getInt("notification_alpha", 100);
+            int scalePercent = quickTile
+                    ? prefs.getInt("qs_tile_size", 100)
+                    : prefs.getInt("notification_scale", 100);
+            float targetAlpha = Math.max(0.20f, Math.min(1f, alphaPercent / 100f));
+            float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
+            view.setPivotX(view.getWidth() > 0 ? view.getWidth() / 2f : 0f);
+            view.setPivotY(view.getHeight() > 0 ? view.getHeight() / 2f : 0f);
+
+            boolean animate = quickTile
+                    ? prefs.getBoolean("qs_animation", false)
+                    : prefs.getBoolean("notification_animation", false);
+            if (!animate) {
+                view.setAlpha(targetAlpha);
+                view.setScaleX(targetScale);
+                view.setScaleY(targetScale);
+                return;
+            }
+
+            int duration = quickTile
+                    ? prefs.getInt("qs_animation_duration", 260)
+                    : prefs.getInt("notification_animation_duration", 240);
+            duration = Math.max(120, Math.min(900, duration));
+            int style = quickTile
+                    ? prefs.getInt("qs_animation_style", 0)
+                    : prefs.getInt("notification_animation_style", 0);
+            view.animate().cancel();
+            view.setAlpha(0f);
+            view.setScaleX(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
+            view.setScaleY(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
+            if (style == 1) view.setTranslationY(dp(view.getContext(), 8));
+            android.view.ViewPropertyAnimator animator = view.animate()
+                    .alpha(targetAlpha)
+                    .scaleX(targetScale)
+                    .scaleY(targetScale)
+                    .translationY(0f)
+                    .setDuration(duration)
+                    .setInterpolator(style == 2
+                            ? new OvershootInterpolator(1.15f)
+                            : new DecelerateInterpolator());
+            animator.start();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not style SystemUI view " + view.getClass().getName(), error);
         }
     }
 
