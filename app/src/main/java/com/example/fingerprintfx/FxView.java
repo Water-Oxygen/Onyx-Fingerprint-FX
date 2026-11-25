@@ -153,7 +153,6 @@ public class FxView extends View {
             paint.setShader(null);
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(10f * scale);
-            paint.setLetterSpacingCompat(0f);
             paint.setColor(withAlpha(primary, 205f * opacity * glyphAlpha));
             canvas.drawText(success ? "UNLOCKED" : "TRY AGAIN",
                     cx, cy + 47f * scale, paint);
