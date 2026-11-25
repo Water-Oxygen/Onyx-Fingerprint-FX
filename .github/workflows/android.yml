@@ -41,8 +41,6 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-32" "build-tools;32.0.0"
 
-      # Keep the debug signing identity stable between cloud builds so users can
-      # install later debug APKs as updates instead of uninstalling each time.
       - name: Restore stable debug signing key
         uses: actions/cache@v4
         with:
@@ -54,19 +52,17 @@ jobs:
           python3 - <<'PY'
           import pathlib
           import xml.etree.ElementTree as ET
-          manifest = pathlib.Path("app/src/main/AndroidManifest.xml")
-          root = ET.parse(manifest).getroot()
+          root = ET.parse("app/src/main/AndroidManifest.xml").getroot()
           ns = "{http://schemas.android.com/apk/res/android}"
           app = root.find("application")
-          assert app is not None, "Missing application element"
+          assert app is not None
           meta = {item.get(ns + "name"): item.get(ns + "value") for item in app.findall("meta-data")}
-          assert meta.get("xposedmodule") == "true", "Missing Xposed module metadata"
-          assert meta.get("xposedminversion") == "82", "Unexpected Xposed minimum API"
+          assert meta.get("xposedmodule") == "true"
+          assert meta.get("xposedminversion") == "82"
           receiver = app.find("receiver")
-          assert receiver is not None, "Missing ModuleStatusReceiver"
-          assert receiver.get(ns + "exported") == "true", "Status receiver must accept SystemUI broadcast"
+          assert receiver is not None and receiver.get(ns + "exported") == "true"
           entry = pathlib.Path("app/src/main/assets/xposed_init").read_text().strip()
-          assert entry == "com.example.fingerprintfx.FingerprintFxEntry", "Xposed entry declaration mismatch"
+          assert entry == "com.example.fingerprintfx.FingerprintFxEntry"
           print("Manifest and Xposed entry validation passed")
           PY
 
@@ -81,16 +77,7 @@ jobs:
           unzip -l "$APK" | grep -q 'assets/xposed_init'
           ENTRY="$(unzip -p "$APK" assets/xposed_init | tr -d '\r\n')"
           test "$ENTRY" = "com.example.fingerprintfx.FingerprintFxEntry"
-          DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?\.dex
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: FingerprintFX-1.4-dev
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-)"
+          DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
           echo "APK structure passed; dex files found: $DEX_COUNT"
 
