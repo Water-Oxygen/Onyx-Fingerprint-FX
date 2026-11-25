@@ -23,7 +23,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
-    private android.content.SharedPreferences remotePrefs;
+    private static volatile android.content.SharedPreferences remotePrefs;
     private String targetPackage;
     private int installedHooks;
 
@@ -165,7 +165,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (context == null) context = appContext;
             if (context == null) return;
             if (overlay == null) overlay = new Overlay(context);
-            overlay.show(success);
+            overlay.show(success, remotePrefs);
         } catch (Throwable error) {
             Log.e(TAG, "Overlay unavailable", error);
         }
@@ -201,10 +201,21 @@ public class FingerprintFxEntry extends XposedModule {
             windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         }
 
-        void show(boolean success) {
+        void show(boolean success, android.content.SharedPreferences prefs) {
             if (windowManager == null) return;
             if (view == null) view = new FxView(context);
-            view.configure(850, 90, 100, 2, true, success ? 0 : 1);
+            int duration = prefs == null ? 850 : prefs.getInt("duration", 850);
+            int alpha = prefs == null ? 90 : prefs.getInt("alpha", 90);
+            int size = prefs == null ? 100 : prefs.getInt("size", 100);
+            int position = prefs == null ? 2 : prefs.getInt("position", 2);
+            boolean text = prefs == null || prefs.getBoolean("text", true);
+            int style = prefs == null ? (success ? 0 : 1)
+                    : prefs.getInt(success ? "success_style" : "failure_style", success ? 0 : 1);
+            if (prefs != null && (!prefs.getBoolean("enabled", true)
+                    || prefs.getBoolean("auto_disabled", false)
+                    || (success && !prefs.getBoolean("success", true))
+                    || (!success && !prefs.getBoolean("failure", true)))) return;
+            view.configure(duration, alpha, size, position, text, style);
             view.setResult(success);
             if (!attached) {
                 WindowManager.LayoutParams params = new WindowManager.LayoutParams(
