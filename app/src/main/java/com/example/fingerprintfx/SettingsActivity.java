@@ -39,6 +39,11 @@ public class SettingsActivity extends Activity {
     private int page = 0;
     private int settingsSection = -1;
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (page == 0 && content != null) showPage(0);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         applyPalette();
@@ -77,13 +82,55 @@ public class SettingsActivity extends Activity {
         else aboutPage();
     }
 
+    private boolean isScopeActive(String prefix) {
+        long nowBoot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
+        long seenBoot = prefs.getLong(prefix + "_boot_marker_ms", 0L);
+        long seen = prefs.getLong(prefix + "_last_seen_wall", 0L);
+        return seen > 0L && seenBoot > 0L && Math.abs(nowBoot - seenBoot) <= 120000L;
+    }
+
     private void activationPage() {
-        title("运行信息");
-        card("模块版本", "Water 1.0Release");
-        card("作用进程", "SystemUI · com.android.systemui\\ncrDroid Launcher · com.android.launcher3");
-        card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
-        card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。作用域由管理器控制。");
-        card("提示", "此页面不检测模块是否激活，也不显示激活状态。");
+        boolean systemUi = isScopeActive("systemui");
+        boolean launcher = isScopeActive("launcher");
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER);
+        hero.setPadding(dp(22), dp(26), dp(22), dp(26));
+        hero.setBackground(round(SURFACE_LOW, 28));
+        TextView state = new TextView(this);
+        state.setText(systemUi ? "已激活" : "未激活");
+        state.setTextSize(30);
+        state.setTypeface(null, Typeface.BOLD);
+        state.setTextColor(systemUi ? 0xff2e7d32 : 0xffb3261e);
+        state.setGravity(Gravity.CENTER);
+        hero.addView(state, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
+        heroLp.bottomMargin = dp(14);
+        content.addView(hero, heroLp);
+        activationStatusRow("SystemUI", systemUi);
+        activationStatusRow("Launcher", launcher);
+    }
+
+    private void activationStatusRow(String name, boolean active) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(20), dp(18), dp(20), dp(18));
+        row.setBackground(round(SURFACE, 22));
+        TextView label = new TextView(this);
+        label.setText(name);
+        label.setTextColor(ON_SURFACE);
+        label.setTextSize(16);
+        label.setTypeface(null, Typeface.BOLD);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView status = new TextView(this);
+        status.setText(active ? "已激活" : "未激活");
+        status.setTextColor(active ? 0xff2e7d32 : 0xffb3261e);
+        status.setTextSize(14);
+        status.setTypeface(null, Typeface.BOLD);
+        row.addView(status);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(10);
+        content.addView(row, lp);
     }
 
     private void restartProcess(String packageName, String label) {
@@ -112,9 +159,9 @@ public class SettingsActivity extends Activity {
             content.addView(hint);
 
             GridLayout grid = new GridLayout(this);
-            grid.setColumnCount(2);
+            grid.setColumnCount(1);
             grid.setUseDefaultMargins(false);
-            int tileSize = Math.max(dp(140), (getResources().getDisplayMetrics().widthPixels - dp(48)) / 2);
+            int tileSize = dp(104);
             categoryCard(grid, tileSize, "指纹特效", "成功与失败反馈", "fingerprint", 0);
             categoryCard(grid, tileSize, "底部指纹", "锁屏底部指纹提示", "fingerprint", 1);
             categoryCard(grid, tileSize, "解锁动画", "星环光晕、呼吸波与流光", "spark", 2);
@@ -174,40 +221,43 @@ public class SettingsActivity extends Activity {
     private void categoryCard(GridLayout grid, int tileSize, String name,
                               String description, String symbol, int section) {
         LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(10), dp(12), dp(10), dp(12));
-        box.setBackground(round(SURFACE_LOW, 28));
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
+        box.setBackground(round(SURFACE_LOW, 24));
         box.setElevation(dp(1));
 
         IconView icon = new IconView(this, symbol, PRIMARY);
-        icon.setBackground(round(PRIMARY_CONTAINER, 24));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
-        iconLp.bottomMargin = dp(12);
+        icon.setBackground(round(PRIMARY_CONTAINER, 22));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(72), dp(72));
+        iconLp.rightMargin = dp(16);
         box.addView(icon, iconLp);
 
+        LinearLayout textColumn = new LinearLayout(this);
+        textColumn.setOrientation(LinearLayout.VERTICAL);
+        textColumn.setGravity(Gravity.CENTER_VERTICAL);
         TextView heading = new TextView(this);
         heading.setText(name);
-        heading.setTextSize(16);
+        heading.setTextSize(17);
         heading.setTypeface(null, Typeface.BOLD);
         heading.setTextColor(ON_SURFACE);
-        heading.setGravity(Gravity.CENTER);
-        box.addView(heading);
-
+        heading.setGravity(Gravity.START);
         TextView summary = new TextView(this);
         summary.setText(description);
-        summary.setTextSize(11);
+        summary.setTextSize(13);
         summary.setTextColor(MUTED);
-        summary.setGravity(Gravity.CENTER);
+        summary.setGravity(Gravity.START);
         summary.setPadding(0, dp(5), 0, 0);
-        box.addView(summary);
+        textColumn.addView(heading);
+        textColumn.addView(summary);
+        box.addView(textColumn, new LinearLayout.LayoutParams(0, -2, 1));
 
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
-                GridLayout.spec(GridLayout.UNDEFINED, 1f));
-        lp.width = 0;
+                GridLayout.spec(GridLayout.UNDEFINED));
+        lp.width = -1;
         lp.height = tileSize;
-        lp.setMargins(dp(5), dp(5), dp(5), dp(7));
+        lp.setMargins(0, dp(5), 0, dp(7));
         grid.addView(box, lp);
         box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
     }
@@ -364,7 +414,7 @@ public class SettingsActivity extends Activity {
     private final class IconView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final String kind; private final int tint;
         IconView(android.content.Context context,String kind,int tint){super(context);this.kind=kind;this.tint=tint;setContentDescription(kind.equals("shield")?"安全保护":kind);}
-        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())*0.58f;canvas.save();canvas.translate((getWidth()-s)/2f,(getHeight()-s)/2f);canvas.scale(s/48f,s/48f);
+        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())*0.84f;canvas.save();canvas.translate((getWidth()-s)/2f,(getHeight()-s)/2f);canvas.scale(s/48f,s/48f);
             paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);Path p=new Path();
             if(kind.equals("shield")){p.moveTo(24,3);p.lineTo(41,9);p.lineTo(39,27);p.cubicTo(38,36,31,42,24,45);p.cubicTo(17,42,10,36,9,27);p.lineTo(7,9);p.close();canvas.drawPath(p,paint);p.reset();p.moveTo(16,24);p.lineTo(22,30);p.lineTo(33,18);canvas.drawPath(p,paint);}
             else if(kind.equals("fingerprint")){for(int i=0;i<4;i++){RectF r=new RectF(8+i*3,7+i*3,40-i*3,41-i*3);canvas.drawArc(r,205,130,false,paint);}p.moveTo(24,13);p.cubicTo(13,13,12,25,15,32);canvas.drawPath(p,paint);p.reset();p.moveTo(33,18);p.cubicTo(36,26,34,34,30,40);canvas.drawPath(p,paint);}
