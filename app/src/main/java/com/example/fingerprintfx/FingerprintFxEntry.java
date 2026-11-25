@@ -83,7 +83,9 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                             context.sendBroadcast(new android.content.Intent(
                                     "com.example.fingerprintfx.MODULE_LOADED")
                                     .setPackage(MODULE)
-                                    .putExtra("boot_count", bootCount));
+                                    .putExtra("boot_count", bootCount)
+                                    .putExtra("source_package", "com.android.systemui")
+                                    .putExtra("source_process", android.app.Application.getProcessName()));
                             XposedBridge.log(TAG + ": activation signal sent");
                         } catch (Throwable error) {
                             XposedBridge.log(TAG + ": Application.attach callback failed: " + error);
