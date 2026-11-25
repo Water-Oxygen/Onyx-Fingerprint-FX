@@ -78,12 +78,71 @@ public class SettingsActivity extends Activity {
     }
 
     private void activationPage() {
-        title("运行信息");
-        card("模块版本", "Water 1.2Dev");
-        card("作用进程", "SystemUI · com.android.systemui\ncrDroid Launcher · com.android.launcher3");
-        card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
-        card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。作用域由管理器控制。");
-        card("提示", "此页面不检测模块是否激活，也不显示可能不准确的激活状态。");
+        SharedPreferences status = getSharedPreferences("fingerprint_fx_status", MODE_PRIVATE);
+        long bootMarker = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
+        boolean systemUiActive = isScopeActive(status, "com.android.systemui", bootMarker);
+        boolean launcherActive = isScopeActive(status, "com.android.launcher3", bootMarker);
+
+        title("模块状态");
+        statusSummary(systemUiActive);
+        statusRow("SystemUI", "com.android.systemui", systemUiActive, "status");
+        statusRow("Launcher", "com.android.launcher3", launcherActive, "apps");
+    }
+
+    private boolean isScopeActive(SharedPreferences status, String packageName, long currentBootMarker) {
+        if (!status.getBoolean(packageName + "_entry_loaded", false)) return false;
+        long reportedBootMarker = status.getLong(packageName + "_boot_marker_ms", 0L);
+        return reportedBootMarker > 0L && Math.abs(currentBootMarker - reportedBootMarker) < 120000L;
+    }
+
+    private void statusSummary(boolean active) {
+        LinearLayout box = new LinearLayout(this);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(20), dp(18), dp(20), dp(18));
+        box.setBackground(round(active ? PRIMARY_CONTAINER : SURFACE_LOW, 28));
+        IconView icon = new IconView(this, "status", active ? ON_PRIMARY_CONTAINER : MUTED);
+        box.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        TextView label = new TextView(this);
+        label.setText(active ? "已激活" : "未激活");
+        label.setTextColor(active ? ON_PRIMARY_CONTAINER : ON_SURFACE);
+        label.setTextSize(20);
+        label.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(-2, -2);
+        labelLp.leftMargin = dp(14);
+        box.addView(label, labelLp);
+        addBox(box);
+    }
+
+    private void statusRow(String name, String packageName, boolean active, String symbol) {
+        LinearLayout box = settingBox();
+        IconView icon = new IconView(this, symbol, PRIMARY);
+        icon.setBackground(round(PRIMARY_CONTAINER, 18));
+        box.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = new TextView(this);
+        heading.setText(name);
+        heading.setTextColor(ON_SURFACE);
+        heading.setTextSize(16);
+        heading.setTypeface(null, Typeface.BOLD);
+        TextView detail = new TextView(this);
+        detail.setText(packageName);
+        detail.setTextColor(MUTED);
+        detail.setTextSize(12);
+        text.addView(heading);
+        text.addView(detail);
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1);
+        textLp.leftMargin = dp(14);
+        box.addView(text, textLp);
+        TextView state = new TextView(this);
+        state.setText(active ? "已激活" : "未激活");
+        state.setTextColor(active ? ON_PRIMARY_CONTAINER : MUTED);
+        state.setTextSize(12);
+        state.setTypeface(null, Typeface.BOLD);
+        state.setPadding(dp(12), dp(7), dp(12), dp(7));
+        state.setBackground(round(active ? PRIMARY_CONTAINER : SURFACE_HIGH, 50));
+        box.addView(state);
+        addBox(box);
     }
 
     private void restartProcess(String packageName, String label) {
