@@ -153,7 +153,6 @@ public class SettingsActivity extends Activity {
         long launcherMarker = state.getLong("com.android.launcher3_boot_marker_ms", 0L);
         boolean launcherLoaded = state.getBoolean("com.android.launcher3_entry_loaded", false)
                 && launcherMarker > 0L && Math.abs(currentMarker - launcherMarker) <= 120000L;
-        int launcherHooks = state.getInt("com.android.launcher3_hook_count", 0);
 
         boolean autoDisabled = getSharedPreferences("fingerprint_fx", MODE_PRIVATE)
                 .getBoolean("auto_disabled", false);
@@ -161,7 +160,7 @@ public class SettingsActivity extends Activity {
                 ? "SystemUI：已加载 · Hook 计数 " + systemHooks
                 : "SystemUI：未检测到本次开机的加载报告";
         String launcherLine = launcherLoaded
-                ? "Launcher3：已加载 · Hook 计数 " + launcherHooks
+                ? "Launcher3：入口已运行（桌面图标动画尚未接入）"
                 : "Launcher3：未检测到本次开机的加载报告";
 
         if (autoDisabled) {
@@ -363,14 +362,14 @@ public class SettingsActivity extends Activity {
         seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
         toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", true);
         card("桌面兼容性", "目标为 crDroid 默认 Launcher（通常基于 Launcher3）。真实图标原位飞入需要在 LSPosed 中额外勾选实际桌面进程；仅勾选 System UI 不足以驱动桌面图标。仍需针对你的 Launcher 版本验证。");
-        card("触发规则", "只在指纹验证成功后、桌面恢复前台且没有进入其他应用时触发。");
+        card("当前开发状态", "Launcher3 作用域入口检测已接入；图标飞入、渐显和解锁时序 Hook 尚未完成。本版本不会实际播放桌面图标动画，相关选项暂作设计预留。");
     }
 
     private void aboutPage() {
         title("关于 Oxygen");
         card("Oxygen", "Android Visual Experience · 实验性系统视觉增强模块");
         card("版本", "1.0Dev-Preview");
-        card("运行环境", "Android 8.0+ · LSPosed · System UI");
+        card("运行环境", "Android 8.0+ · LSPosed Modern API 101/102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
     }
