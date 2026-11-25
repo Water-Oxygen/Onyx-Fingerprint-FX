@@ -53,6 +53,10 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": preferences unavailable: " + error);
         }
+        if (preferences != null && preferences.getBoolean("auto_disabled", false)) {
+            XposedBridge.log(TAG + ": auto-disabled after repeated SystemUI restarts; visual hooks skipped");
+            return;
+        }
         hookNamedMethods(lpparam.classLoader,"com.android.keyguard.KeyguardUpdateMonitor",
                 new String[]{"handleFingerprintAuthenticated","handleFingerprintAuthFailed"});
         hookNamedMethods(lpparam.classLoader,"com.android.keyguard.KeyguardUpdateMonitorCallback",
@@ -82,6 +86,7 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
     private static void show(Object owner,boolean success) {
         try {
             if(preferences!=null) preferences.reload();
+            if(preferences!=null && preferences.getBoolean("auto_disabled", false)) return;
             if(preferences!=null && !preferences.getBoolean("enabled",true)) return;
             if(preferences!=null && success && !preferences.getBoolean("success",true)) return;
             if(preferences!=null && !success && !preferences.getBoolean("failure",true)) return;
@@ -125,7 +130,8 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
             int size=prefs==null?100:prefs.getInt("size",100);
             int position=prefs==null?2:prefs.getInt("position",2);
             boolean text=prefs==null||prefs.getBoolean("text",true);
-            view.configure(duration,alpha,size,position,text);
+            int style = prefs == null ? 0 : prefs.getInt(success ? "success_style" : "failure_style", success ? 0 : 1);
+            view.configure(duration,alpha,size,position,text,style);
             view.setResult(success);
             if(!attached) {
                 WindowManager.LayoutParams params=new WindowManager.LayoutParams(
