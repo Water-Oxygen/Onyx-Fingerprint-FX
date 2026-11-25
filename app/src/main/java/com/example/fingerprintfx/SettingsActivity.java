@@ -286,9 +286,10 @@ public class SettingsActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
     private void save(String key,Object value){
-        prefs.edit().putString("last_change",key).apply();
-        if(value instanceof Boolean)prefs.edit().putBoolean(key,(Boolean)value).apply();
-        else if(value instanceof Integer)prefs.edit().putInt(key,(Integer)value).apply();
+        SharedPreferences.Editor editor = prefs.edit().putString("last_change", key);
+        if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
+        else if(value instanceof Integer) editor.putInt(key, (Integer)value);
+        editor.commit();
         makePrefsReadable();
     }
     private void makePrefsReadable(){
