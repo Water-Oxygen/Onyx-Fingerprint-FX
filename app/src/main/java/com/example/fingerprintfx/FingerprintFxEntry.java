@@ -76,6 +76,229 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+
+    private void hookKeyguardVisibility(ClassLoader loader) {
+        try {
+            Class<?> callback = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitorCallback");
+            for (Method method : callback.getDeclaredMethods()) {
+                if (!"onKeyguardVisibilityChanged".equals(method.getName())
+                        || method.getParameterTypes().length != 1
+                        || method.getParameterTypes()[0] != boolean.class) continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        boolean visible = Boolean.TRUE.equals(chain.getArg(0));
+                        Handler handler = mainHandler;
+                        Object owner = chain.getThisObject();
+                        if (handler != null) handler.post(() -> showBottomIndicator(owner, visible));
+                        return result;
+                    });
+                log(Log.INFO, TAG, "Keyguard visibility callback hooked");
+            }
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard visibility hook unavailable", error);
+        }
+    }
+
+    private static void showBottomIndicator(Object owner, boolean visible) {
+        try {
+            Context context = findContext(owner);
+            if (context == null) context = appContext;
+            if (context == null) return;
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs != null && (!prefs.getBoolean("enabled", true)
+                    || !prefs.getBoolean("bottom_enabled", true)
+                    || prefs.getBoolean("auto_disabled", false))) visible = false;
+            if (bottomOverlay == null) bottomOverlay = new BottomOverlay(context);
+            bottomOverlay.setVisible(visible, prefs);
+        } catch (Throwable error) {
+            Log.w(TAG, "Bottom fingerprint indicator unavailable", error);
+        }
+    }
+
+    private void hookLauncherResume(ClassLoader loader) {
+        try {
+            Class<?> launcher = loader.loadClass("com.android.launcher3.Launcher");
+            int count = 0;
+            for (Method method : launcher.getDeclaredMethods()) {
+                if (!"onResume".equals(method.getName()) || method.getParameterTypes().length != 0) continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        Object owner = chain.getThisObject();
+                        if (!(owner instanceof Activity)) return result;
+                        android.content.SharedPreferences prefs = launcherPrefs;
+                        if (prefs == null || !prefs.getBoolean("desktop_enabled", false)
+                                || prefs.getBoolean("auto_disabled", false)) return result;
+                        long stamp = prefs.getLong("last_fingerprint_success", 0L);
+                        long now = System.currentTimeMillis();
+                        if (stamp <= lastDesktopAnimation || now - stamp > 5000L) return result;
+                        lastDesktopAnimation = stamp;
+                        Handler handler = mainHandler;
+                        Activity activity = (Activity) owner;
+                        if (handler != null) handler.postDelayed(
+                                () -> animateDesktopIcons(activity, prefs), 120L);
+                        return result;
+                    });
+                count++;
+            }
+            log(Log.INFO, TAG, "Launcher onResume hooks=" + count);
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Launcher icon animation hook unavailable", error);
+        }
+    }
+
+    private static void animateDesktopIcons(Activity activity, android.content.SharedPreferences prefs) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            View decor = activity.getWindow().getDecorView();
+            java.util.ArrayList<View> icons = new java.util.ArrayList<>();
+            collectLauncherIcons(decor, icons);
+            int duration = Math.max(180, Math.min(900, prefs.getInt("desktop_duration", 420)));
+            float distance = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24)))
+                    * activity.getResources().getDisplayMetrics().density;
+            boolean stagger = prefs.getBoolean("desktop_stagger", true);
+            int index = 0;
+            for (View icon : icons) {
+                if (icon.getVisibility() != View.VISIBLE || icon.getWidth() == 0 || icon.getHeight() == 0) continue;
+                icon.animate().cancel();
+                icon.setAlpha(0f);
+                icon.setScaleX(0.86f);
+                icon.setScaleY(0.86f);
+                icon.setTranslationY(distance);
+                icon.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                        .setDuration(duration)
+                        .setStartDelay(stagger ? Math.min(260L, index * 24L) : 0L)
+                        .setInterpolator(new OvershootInterpolator(1.05f))
+                        .start();
+                index++;
+            }
+            Log.i(TAG, "Desktop icon animation applied to " + index + " launcher icons");
+        } catch (Throwable error) {
+            Log.w(TAG, "Desktop icon animation failed safely", error);
+        }
+    }
+
+    private static void collectLauncherIcons(View view, java.util.List<View> output) {
+        if (view == null) return;
+        String name = view.getClass().getName();
+        if (name.endsWith(".BubbleTextView") || name.endsWith(".FolderIcon")
+                || name.endsWith(".PredictedAppIcon")) {
+            output.add(view);
+            return;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) collectLauncherIcons(group.getChildAt(i), output);
+        }
+    }
+
+    private static final class BottomOverlay {
+        private final Context context;
+        private final WindowManager manager;
+        private BottomFingerprintView view;
+        private boolean attached;
+
+        BottomOverlay(Context context) {
+            this.context = context;
+            manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        }
+
+        void setVisible(boolean visible, android.content.SharedPreferences prefs) {
+            if (manager == null) return;
+            if (view == null) view = new BottomFingerprintView(context);
+            int size = prefs == null ? 48 : prefs.getInt("bottom_size", 48);
+            int alpha = prefs == null ? 72 : prefs.getInt("bottom_alpha", 72);
+            view.setIndicatorAlpha(Math.max(20, Math.min(100, alpha)));
+            int px = Math.round(size * context.getResources().getDisplayMetrics().density);
+            if (!attached) {
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                        px, px, 2017,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                lp.y = Math.round(28 * context.getResources().getDisplayMetrics().density);
+                manager.addView(view, lp);
+                attached = true;
+            } else {
+                try {
+                    WindowManager.LayoutParams lp = (WindowManager.LayoutParams) view.getLayoutParams();
+                    lp.width = px;
+                    lp.height = px;
+                    manager.updateViewLayout(view, lp);
+                } catch (Throwable ignored) { }
+            }
+            view.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (visible) {
+                view.setAlpha(0f);
+                view.animate().alpha(1f).setDuration(220L).start();
+                view.startBreathing();
+            } else {
+                view.animate().cancel();
+                view.animate().alpha(0f).setDuration(160L)
+                        .withEndAction(() -> view.setVisibility(View.GONE)).start();
+                view.stopBreathing();
+            }
+        }
+    }
+
+    private static final class BottomFingerprintView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float pulse = 0.82f;
+        private int indicatorAlpha = 72;
+        private ValueAnimator breathing;
+
+        BottomFingerprintView(Context context) {
+            super(context);
+            setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        }
+
+        void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
+
+        void startBreathing() {
+            if (breathing != null && breathing.isRunning()) return;
+            breathing = ValueAnimator.ofFloat(0.72f, 1f);
+            breathing.setDuration(1350L);
+            breathing.setRepeatMode(ValueAnimator.REVERSE);
+            breathing.setRepeatCount(ValueAnimator.INFINITE);
+            breathing.setInterpolator(new AccelerateDecelerateInterpolator());
+            breathing.addUpdateListener(a -> { pulse = (float) a.getAnimatedValue(); invalidate(); });
+            breathing.start();
+        }
+
+        void stopBreathing() {
+            if (breathing != null) breathing.cancel();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float cx = getWidth() * 0.5f;
+            float cy = getHeight() * 0.5f;
+            float scale = Math.min(getWidth(), getHeight()) / 64f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(2.1f * scale);
+            int a = Math.round(225f * indicatorAlpha / 100f * pulse);
+            paint.setColor((a << 24) | 0x00ffffff);
+            for (int i = 0; i < 5; i++) {
+                float w = (7f + i * 3.8f) * scale;
+                float top = cy - (13f + (i % 2) * 2f) * scale;
+                Path path = new Path();
+                path.moveTo(cx - w, cy + 12f * scale);
+                path.cubicTo(cx - w * 1.15f, top, cx + w * 1.15f, top, cx + w, cy + 12f * scale);
+                canvas.drawPath(path, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx, cy + 14f * scale, 2.2f * scale, paint);
+        }
+    }
+
     private void hookApplicationAttach(ClassLoader loader, String packageName) {
         try {
             Class<?> appClass = loader.loadClass("android.app.Application");
