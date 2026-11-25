@@ -80,7 +80,7 @@ public class SettingsActivity extends Activity {
     private void activationPage() {
         title("运行信息");
         card("模块版本", "Water 1.2Dev");
-        card("作用进程", "SystemUI · com.android.systemui\\ncrDroid Launcher · com.android.launcher3");
+        card("作用进程", "SystemUI · com.android.systemui\ncrDroid Launcher · com.android.launcher3");
         card("显示场景", "仅锁屏指纹验证成功 / 失败时显示");
         card("LSPosed 作用域", "请在 LSPosed 管理器中分别勾选 SystemUI（com.android.systemui）和 crDroid Launcher（com.android.launcher3）。作用域由管理器控制。");
         card("提示", "此页面不检测模块是否激活，也不显示可能不准确的激活状态。");
