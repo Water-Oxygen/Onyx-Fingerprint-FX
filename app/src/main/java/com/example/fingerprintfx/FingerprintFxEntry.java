@@ -46,7 +46,6 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                 }
             }
         } catch (Throwable e) { XposedBridge.log(TAG + ": Application.attach hook failed: " + e); }
-        try {\n            android.content.Context app=android.app.AndroidAppHelper.currentApplication();\n            if(app!=null) {\n                int boot; try { boot=android.provider.Settings.Global.getInt(app.getContentResolver(),android.provider.Settings.Global.BOOT_COUNT); } catch(Throwable e) { boot=-1; }\n                app.sendBroadcast(new android.content.Intent("com.example.fingerprintfx.MODULE_LOADED").setPackage(MODULE).putExtra("boot_count", boot));\n                // Record load state in the module app process through its receiver.\n            }\n        } catch(Throwable e) { XposedBridge.log(TAG + ": activation signal failed: " + e); }
         try {
             preferences = new XSharedPreferences(MODULE, "fingerprint_fx");
             preferences.makeWorldReadable();
