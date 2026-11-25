@@ -1,19 +1,25 @@
 plugins { id 'com.android.application' }
 
 android {
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled true
+    }
     namespace 'com.example.fingerprintfx'
     compileSdk 36
 
     defaultConfig {
         applicationId 'com.example.fingerprintfx'
-        minSdk 26
+        minSdk 30
         targetSdk 30
-        versionCode 8
-        versionName '1.0Dev-Preview'
+        versionCode 9
+        versionName '1.2Dev'
     }
 }
 
 dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
     compileOnly 'io.github.libxposed:api:102.0.0'
     implementation 'io.github.libxposed:service:102.0.0'
 }
