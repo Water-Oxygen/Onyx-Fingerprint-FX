@@ -1,6 +1,6 @@
 # Oxygen 1.0Dev-Preview — Modern libxposed API 102
 
-Experimental Android visual-effects module. Build baseline: Android 11 / API 30, LSPosed modern API 102.
+Experimental Android visual-effects module. Build baseline: Android 11 / API 30, LSPosed modern API 102. Cloud compile SDK: Android API 36; libxposed 102.0.0 AAR metadata check is narrowly skipped because its published minCompileSdk metadata is newer than the public API surface used by this module.
 
 ## Modern module architecture
 - Java entry: `META-INF/xposed/java_init.list`
