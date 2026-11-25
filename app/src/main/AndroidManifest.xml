@@ -3,7 +3,7 @@
     <application
         android:name=".OxygenApplication"
         android:allowBackup="false"
-        android:label="Oxygen"
+        android:label="Water"
         android:description="@string/xposed_description"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -18,7 +18,7 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="true"
-            android:label="Oxygen">
+            android:label="Water">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
