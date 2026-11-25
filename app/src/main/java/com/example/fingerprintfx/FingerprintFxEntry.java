@@ -20,7 +20,8 @@ import java.lang.reflect.Method;
 public class FingerprintFxEntry implements IXposedHookLoadPackage {
     private static final String TAG = "FingerprintFX";
     private static final String MODULE = "com.example.fingerprintfx";
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    // Do not create a Handler during Xposed class initialization: this can run before a Looper exists.
+    private static volatile Handler MAIN;
     private static volatile Overlay overlay;
     private static XSharedPreferences preferences;
 
@@ -35,6 +36,13 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             try {
                                 Context app = (Context) param.args[0];
+                                Looper mainLooper = Looper.getMainLooper();
+                                if (mainLooper != null) {
+                                    MAIN = new Handler(mainLooper);
+                                    XposedBridge.log(TAG + ": main-thread Handler initialized after Application.attach");
+                                } else {
+                                    XposedBridge.log(TAG + ": main Looper unavailable after Application.attach");
+                                }
                                 int boot;
                                 try { boot = android.provider.Settings.Global.getInt(app.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT); }
                                 catch (Throwable e) { boot = -1; }
@@ -76,7 +84,11 @@ public class FingerprintFxEntry implements IXposedHookLoadPackage {
                         String name=param.method.getName();
                         boolean success="handleFingerprintAuthenticated".equals(name)||"onBiometricAuthenticated".equals(name);
                         boolean failure="handleFingerprintAuthFailed".equals(name)||"onBiometricAuthFailed".equals(name);
-                        if(success||failure) MAIN.post(()->show(param.thisObject,success));
+                        if (success || failure) {
+                            Handler handler = MAIN;
+                            if (handler != null) handler.post(() -> show(param.thisObject, success));
+                            else XposedBridge.log(TAG + ": result callback skipped; main Handler is not initialized");
+                        }
                     }
                 });
             }
