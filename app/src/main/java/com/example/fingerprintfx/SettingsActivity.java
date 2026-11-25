@@ -293,7 +293,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void appearanceSettings() {
-        card("视觉外观", "调整指纹反馈强度与显示位置；默认位置已整体上移。");
+        card("视觉外观", "调整指纹反馈强度与显示位置。底部指纹提示开启时，位置与光波同步；关闭底部指纹提示后，此处只调整光波位置。");
         seek("特效透明度", "alpha", 10, 100, 72, "%");
         seek("特效大小", "size", 45, 120, 72, "%");
         choice("特效位置", "position", new String[]{"偏上", "中下", "靠近屏幕下方"}, 2);
