@@ -174,7 +174,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
             categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
-            categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用小窗", "apps", 5);
+            categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -219,11 +219,11 @@ public class SettingsActivity extends Activity {
                 break;
             case 5:
                 title("手势侧边栏");
-                toggle("启用手势侧边栏", "从屏幕左右边缘向内滑并保持，侧栏出现后上下悬停选择应用，松手尝试以自由窗口打开", "sidebar_enabled", false);
+                toggle("启用手势侧边栏", "从屏幕左右边缘向内滑并保持，侧栏出现后上下悬停选择应用，松手后全屏打开", "sidebar_enabled", false);
                 seek("触发等待时间", "sidebar_hold_ms", 250, 1000, 380, " ms");
                 seek("最多显示应用", "sidebar_max_apps", 3, 8, 6, " 个");
                 card("手势说明", "普通快速返回保持原样。只有边缘内滑达到阈值并持续按住，才取消本次返回并呼出侧栏；左侧手势从左边显示，右侧手势从右边显示。侧栏出现后，手指上下移动以高亮应用，松手确认。");
-                card("小窗兼容性", "应用通过 Android 自由窗口模式启动。若当前 crDroid 未启用自由窗口或 ROM 不允许该应用进入自由窗口，Water 会提示不可用，不会偷偷改成全屏启动。");
+                card("启动方式", "选择应用后直接全屏打开，不使用自由窗口或分屏模式。");
                 card("应用列表", "优先从系统最近任务中读取应用，按最近使用顺序显示正在运行或后台保留的任务；系统不提供的任务不会被强行读取。");
                 break;
             default:
