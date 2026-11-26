@@ -24,6 +24,21 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v23", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v24", false)) {
+            prefs.edit()
+                    .putBoolean("lockscreen_enabled", false)
+                    .putBoolean("lockscreen_tiles_enabled", false)
+                    .putBoolean("lockscreen_animation", false)
+                    .putBoolean("lockscreen_tile_animation", false)
+                    .putBoolean("desktop_enabled", false)
+                    .putBoolean("desktop_stagger", true)
+                    .remove("credential_enabled")
+                    .remove("credential_success")
+                    .remove("credential_failure")
+                    .remove("credential_duration")
+                    .putBoolean("safe_defaults_v24", true)
+                    .commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         prefs.edit()
                 .putBoolean("enabled", false)
