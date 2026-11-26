@@ -24,6 +24,17 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v23", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v25", false)) {
+            prefs.edit().putBoolean("qs_enabled", false)
+                    .putBoolean("qs_animation", false)
+                    .putBoolean("desktop_enabled", false)
+                    .putBoolean("transition_enabled", false)
+                    .putBoolean("volume_glass_enabled", false)
+                    .putBoolean("status_clock_bg_enabled", false)
+                    .putBoolean("dock_glass_enabled", false)
+                    .putBoolean("qs17_enabled", false)
+                    .putBoolean("safe_defaults_v25", true).commit();
+        }
         if (!prefs.getBoolean("safe_defaults_v24", false)) {
             prefs.edit()
                     .putBoolean("lockscreen_enabled", false)
