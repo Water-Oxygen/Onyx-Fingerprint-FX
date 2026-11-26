@@ -100,7 +100,7 @@ jobs:
           set -e
           APK="app/build/outputs/apk/debug/app-debug.apk"
           CERT_SHA="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n1 | tr -d ':')"
-          EXPECTED_SHA="141f738aae064ef588357e46d824419e6c21830c9c1d6be0278d34fb5b0b65a7"
+          EXPECTED_SHA="c1e7864a591406084beb930a0591e804406c07e7794aa5125948a7caf09156c8"
           echo "APK signing certificate: $CERT_SHA"
           test "$CERT_SHA" = "$EXPECTED_SHA"
 
