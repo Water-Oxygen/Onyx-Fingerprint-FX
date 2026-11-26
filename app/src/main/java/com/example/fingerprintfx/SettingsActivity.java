@@ -564,7 +564,7 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("1.16-Dev · Build 37\n\n• 修复 Dock 编译错误，底座仅围绕识别到的四个 Dock 图标绘制。\n• 使用 SystemUI DEX 中的 VolumeDialogImpl 作为音量面板 Hook 目标。\n• 恢复 QS 面板与磁贴样式处理，增加面板主题、透明度、磁贴形状与大小设置。\n• 增加锁屏时钟文字颜色、大小与背景外观设置。\n• 增加 Dock 图标大小与透明度微调。\n\n注意：功能构建成功不等于已在设备上完成运行验证；磁贴排序和任意列数重排尚未实现。")
+                .setMessage("1.17-Dev · Build 38\n\n• 重做桌面 Dock：独立 DragLayer 悬浮胶囊，不再使用 Hotseat ViewOverlay 遮罩。\n• 四个 Dock 图标自动吸附、横向收拢并上移到胶囊上方，保留独立点击区域。\n• 新增底栏宽度、高度、图标间距、上下位置、圆角与高光调节。\n• 音量面板仅修改 VolumeDialogImpl.mDialogView 背景，不再遍历替换 Dialog 内容视图。\n• 不修改音量窗口触摸区域、Window flags、关闭方法和自动超时消息。\n\n注意：编译成功不等于设备实测通过；需要在目标 crDroid Android 11 上验证 Dock 图标识别与 VolumeDialog 视觉效果。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
