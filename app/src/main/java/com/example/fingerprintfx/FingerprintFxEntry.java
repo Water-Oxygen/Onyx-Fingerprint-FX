@@ -61,7 +61,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile SuperIslandOverlay superIslandOverlay;
     private static final java.util.Map<View, Boolean> observedSystemUiRoots =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static volatile SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
+    private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     // Preserve original view properties so opt-in styling can be safely reverted.
