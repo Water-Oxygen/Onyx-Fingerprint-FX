@@ -60,6 +60,15 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile SuperIslandOverlay superIslandOverlay;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    // Preserve original view properties so opt-in styling can be safely reverted.
+    private static final java.util.Map<View, Drawable> originalLockscreenClockBackgrounds =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<TextView, Float> originalLockscreenClockSizes =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<TextView, android.content.res.ColorStateList> originalLockscreenClockColors =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, float[]> originalDockIconTransforms =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
