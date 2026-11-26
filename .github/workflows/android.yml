@@ -77,25 +77,8 @@ jobs:
           print("Modern module metadata validation passed")
           PY
 
-      - name: Build Water APK and lock-screen RRO
-        run: gradle --no-daemon assembleDebug :lockclock-rro:assembleDebug
-
-      - name: Package and verify Magisk RRO module
-        run: |
-          set -e
-          RRO_APK="lockclock-rro/build/outputs/apk/debug/lockclock-rro-debug.apk"
-          test -s "$RRO_APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RRO_APK" | grep -F "package: name='com.water.oxygen.lockclock.hyperos'"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$RRO_APK" AndroidManifest.xml | grep -F 'com.android.systemui'
-          unzip -Z1 "$RRO_APK" | grep -qx 'res/layout/digital_clock_fluid.xml'
-          MODULE_DIR="$GITHUB_WORKSPACE/build/oxygen-hyperos-lockclock"
-          mkdir -p "$MODULE_DIR/system/product/overlay"
-          cp lockclock-rro/magisk/module.prop "$MODULE_DIR/module.prop"
-          cp "$RRO_APK" "$MODULE_DIR/system/product/overlay/OxygenHyperOSLockClock.apk"
-          (cd "$MODULE_DIR" && zip -qr "$GITHUB_WORKSPACE/build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip" .)
-          unzip -Z1 build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip | grep -qx 'module.prop'
-          unzip -Z1 build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip | grep -qx 'system/product/overlay/OxygenHyperOSLockClock.apk'
-          echo "RRO APK and Magisk module structure verified"
+      - name: Build Water 2.1-Release APK
+        run: gradle --no-daemon assembleDebug
 
       - name: Build debug APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
@@ -113,7 +96,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          echo "Modern APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.1-Release'"
+          echo "Water 2.1-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
