@@ -1361,6 +1361,8 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static final java.util.WeakHashMap<View, Drawable> originalVolumeChildBackgrounds =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.SeekBar, Drawable>
+            originalVolumeProgressDrawables = new java.util.WeakHashMap<>();
 
     private static Drawable createVolumeGlassDrawable(View target,
             android.content.SharedPreferences prefs, boolean compact) {
@@ -1386,6 +1388,47 @@ public class FingerprintFxEntry extends XposedModule {
         return Math.round(value * view.getResources().getDisplayMetrics().density);
     }
 
+    private static void applyVolumeGlassToSeekBar(android.widget.SeekBar seek,
+            android.content.SharedPreferences prefs) {
+        try {
+            if (!originalVolumeProgressDrawables.containsKey(seek)) {
+                originalVolumeProgressDrawables.put(seek, seek.getProgressDrawable());
+            }
+            Drawable original = originalVolumeProgressDrawables.get(seek);
+            if (original == null) return;
+            Drawable.ConstantState state = original.getConstantState();
+            Drawable working = state != null
+                    ? state.newDrawable(seek.getResources()).mutate() : original.mutate();
+            if (!(working instanceof android.graphics.drawable.LayerDrawable)) {
+                Log.w(TAG, "Volume SeekBar progress drawable is not a LayerDrawable: "
+                        + working.getClass().getName());
+                return;
+            }
+            android.graphics.drawable.LayerDrawable layers =
+                    (android.graphics.drawable.LayerDrawable) working;
+            int index = layers.findIndexByLayerId(android.R.id.background);
+            if (index < 0) {
+                Log.w(TAG, "Volume SeekBar has no android.R.id.background track layer");
+                return;
+            }
+            Drawable track = createVolumeGlassDrawable(seek, prefs, true);
+            int left = layers.getLayerInsetLeft(index);
+            int top = layers.getLayerInsetTop(index);
+            int right = layers.getLayerInsetRight(index);
+            int bottom = layers.getLayerInsetBottom(index);
+            Drawable insetTrack = new android.graphics.drawable.InsetDrawable(
+                    track, left, top, right, bottom);
+            if (!layers.setDrawableByLayerId(android.R.id.background, insetTrack)) {
+                Log.w(TAG, "Could not replace native volume track background layer");
+                return;
+            }
+            seek.setProgressDrawable(layers);
+            seek.invalidate();
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not apply glass to native volume track", error);
+        }
+    }
+
     private static void styleVolumeTree(View root,
             android.content.SharedPreferences prefs, boolean isRoot) {
         styleVolumeTree(root, prefs, isRoot, 0);
@@ -1397,16 +1440,12 @@ public class FingerprintFxEntry extends XposedModule {
         if (!originalVolumeChildBackgrounds.containsKey(root)) {
             originalVolumeChildBackgrounds.put(root, root.getBackground());
         }
-        // Glass belongs ONLY to the actual volume slider. Never skin the dialog,
-        // row containers, accessory buttons or surrounding SystemUI panel.
+        // Android 11 SystemUI draws the visible volume track from the SeekBar's
+        // progressDrawable LayerDrawable (android.R.id.background), not its View
+        // background. Replace only that track layer; preserve progress, thumb,
+        // hit area, row layout and all native volume controls.
         if (root instanceof android.widget.SeekBar) {
-            android.widget.SeekBar seek = (android.widget.SeekBar) root;
-            seek.setBackground(createVolumeGlassDrawable(seek, prefs, true));
-            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
-            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66ffffff));
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
-            }
+            applyVolumeGlassToSeekBar((android.widget.SeekBar) root, prefs);
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
@@ -1418,6 +1457,11 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void restoreVolumeTree(View root) {
         if (root == null) return;
+        if (root instanceof android.widget.SeekBar
+                && originalVolumeProgressDrawables.containsKey((android.widget.SeekBar) root)) {
+            android.widget.SeekBar seek = (android.widget.SeekBar) root;
+            seek.setProgressDrawable(originalVolumeProgressDrawables.remove(seek));
+        }
         if (originalVolumeChildBackgrounds.containsKey(root)) {
             root.setBackground(originalVolumeChildBackgrounds.remove(root));
         }
