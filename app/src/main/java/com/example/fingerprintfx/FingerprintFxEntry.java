@@ -57,7 +57,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile long lastDesktopAnimation;
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
-    private static final java.util.Map<View, Boolean> styledSystemUiViews =
+    private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
@@ -279,9 +279,14 @@ public class FingerprintFxEntry extends XposedModule {
             replaceSidebarLastEvent(event);
 
             if (sidebarActivated) {
-                if (sidebarOverlay != null) sidebarOverlay.selectAt(sidebarLastY);
+                if (sidebarOverlay != null && action == MotionEvent.ACTION_MOVE
+                        && sidebarOverlay.containsRawPoint(event.getRawX(), event.getRawY())) {
+                    sidebarOverlay.selectAt(event.getRawX(), event.getRawY());
+                }
                 if (action == MotionEvent.ACTION_UP) {
-                    if (sidebarOverlay != null) sidebarOverlay.finishAndLaunch(sidebarLastY);
+                    if (sidebarOverlay != null) {
+                        sidebarOverlay.finishAndLaunch(event.getRawX(), event.getRawY());
+                    }
                     clearSidebarGesture();
                 } else if (action == MotionEvent.ACTION_CANCEL
                         || action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -356,7 +361,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (sidebarOverlay == null) sidebarOverlay = new SidebarOverlay(context);
             sidebarOverlay.show(sidebarLeft,
                     Math.max(3, Math.min(8, remotePrefs.getInt("sidebar_max_apps", 6))));
-            sidebarOverlay.selectAt(sidebarLastY);
+            sidebarOverlay.selectAt(last.getRawX(), sidebarLastY);
             Log.i(TAG, "Gesture sidebar activated on " + (sidebarLeft ? "left" : "right"));
         } catch (Throwable error) {
             Log.w(TAG, "Could not activate gesture sidebar", error);
@@ -421,6 +426,7 @@ public class FingerprintFxEntry extends XposedModule {
         private int topOnScreen;
         private int panelHeight;
         private int rowHeight;
+        private float lastTouchY = -1f;
 
         SidebarOverlay(Context context) {
             this.context = context;
@@ -457,6 +463,7 @@ public class FingerprintFxEntry extends XposedModule {
             dismiss();
             left = fromLeft;
             selected = -1;
+            lastTouchY = -1f;
             apps.clear();
             rowViews.clear();
             rows.removeAllViews();
@@ -496,45 +503,63 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 ActivityManager activityManager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                if (activityManager == null) return;
-
-                // Android's task list is ordered with the foreground task first.
-                // Put other currently running/background tasks ahead of the ordinary
-                // recent-app list, while still retaining the rest of the recent apps.
                 Set<String> backgroundPackages = new java.util.LinkedHashSet<>();
-                try {
-                    List<ActivityManager.RunningTaskInfo> running =
-                            activityManager.getRunningTasks(64);
-                    boolean first = true;
-                    for (ActivityManager.RunningTaskInfo task : running) {
-                        ComponentName component = task.topActivity != null
-                                ? task.topActivity : task.baseActivity;
-                        if (component == null) continue;
-                        String pkg = component.getPackageName();
-                        if (pkg == null || pkg.equals(MODULE)
-                                || pkg.equals("com.android.systemui")
-                                || pkg.equals("com.android.launcher3")) continue;
-                        if (first) {
-                            first = false; // Keep the foreground app in the normal recent list.
-                        } else {
-                            backgroundPackages.add(pkg);
+                if (activityManager != null) {
+                    try {
+                        List<ActivityManager.RunningTaskInfo> running =
+                                activityManager.getRunningTasks(64);
+                        boolean first = true;
+                        for (ActivityManager.RunningTaskInfo task : running) {
+                            ComponentName component = task.topActivity != null
+                                    ? task.topActivity : task.baseActivity;
+                            if (component == null) continue;
+                            String pkg = component.getPackageName();
+                            if (pkg == null || pkg.equals(MODULE)
+                                    || pkg.equals("com.android.systemui")
+                                    || pkg.equals("com.android.launcher3")) continue;
+                            if (first) first = false;
+                            else backgroundPackages.add(pkg);
                         }
+                    } catch (Throwable runningError) {
+                        Log.w(TAG, "Background task priority unavailable", runningError);
                     }
-                } catch (Throwable runningError) {
-                    Log.w(TAG, "Running-task priority unavailable; using recent-task order", runningError);
                 }
 
-                List<ActivityManager.RecentTaskInfo> tasks =
-                        activityManager.getRecentTasks(64, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
-                Set<String> seen = new LinkedHashSet<>();
+                // Read active notifications once when the rail opens. No timer or polling loop.
+                Set<String> notifiedPackages = new java.util.HashSet<>();
+                try {
+                    android.app.NotificationManager notificationManager =
+                            (android.app.NotificationManager) context.getSystemService(
+                                    Context.NOTIFICATION_SERVICE);
+                    if (notificationManager != null) {
+                        android.service.notification.StatusBarNotification[] active =
+                                notificationManager.getActiveNotifications();
+                        if (active != null) {
+                            for (android.service.notification.StatusBarNotification item : active) {
+                                if (item != null && item.getPackageName() != null) {
+                                    notifiedPackages.add(item.getPackageName());
+                                }
+                            }
+                        }
+                    }
+                } catch (Throwable notificationError) {
+                    Log.i(TAG, "Notification priority unavailable; skipping notification group",
+                            notificationError);
+                }
+
                 ArrayList<SidebarApp> backgroundApps = new ArrayList<>();
-                ArrayList<SidebarApp> recentApps = new ArrayList<>();
-                for (ActivityManager.RecentTaskInfo task : tasks) {
-                    ComponentName component = task.topActivity != null
-                            ? task.topActivity
-                            : (task.baseIntent == null ? null : task.baseIntent.getComponent());
-                    if (component == null) continue;
-                    String packageName = component.getPackageName();
+                ArrayList<SidebarApp> frequentApps = new ArrayList<>();
+                ArrayList<SidebarApp> notifiedApps = new ArrayList<>();
+                ArrayList<SidebarApp> ordinaryApps = new ArrayList<>();
+                Set<String> seen = new java.util.HashSet<>();
+
+                Intent launcherQuery = new Intent(Intent.ACTION_MAIN);
+                launcherQuery.addCategory(Intent.CATEGORY_LAUNCHER);
+                List<android.content.pm.ResolveInfo> launchables =
+                        packageManager.queryIntentActivities(launcherQuery, 0);
+                for (android.content.pm.ResolveInfo info : launchables) {
+                    if (info == null || info.activityInfo == null) continue;
+                    String packageName = info.activityInfo.packageName;
                     if (packageName == null || packageName.equals(MODULE)
                             || packageName.equals("com.android.systemui")
                             || packageName.equals("com.android.launcher3")
@@ -543,21 +568,75 @@ public class FingerprintFxEntry extends XposedModule {
                     if (launch == null) continue;
                     try {
                         Drawable icon = packageManager.getApplicationIcon(packageName);
-                        Intent intent = task.baseIntent == null
-                                ? launch : new Intent(task.baseIntent);
-                        intent.setComponent(launch.getComponent());
-                        intent.setPackage(packageName);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                                | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                        SidebarApp app = new SidebarApp(packageName, icon, intent);
+                        CharSequence appLabel = info.loadLabel(packageManager);
+                        String label = appLabel == null ? packageName : appLabel.toString();
+                        int clicks = remotePrefs == null ? 0
+                                : remotePrefs.getInt("sidebar_clicks_" + packageName, 0);
+                        SidebarApp app = new SidebarApp(packageName, label, icon, launch,
+                                clicks, notifiedPackages.contains(packageName));
                         if (backgroundPackages.contains(packageName)) backgroundApps.add(app);
-                        else recentApps.add(app);
+                        else if (clicks > 0) frequentApps.add(app);
+                        else if (app.hasNotification) notifiedApps.add(app);
+                        else ordinaryApps.add(app);
                     } catch (PackageManager.NameNotFoundException ignored) { }
                 }
+
+                // Fallback for launchable recent tasks not returned by the launcher query.
+                if (activityManager != null) {
+                    try {
+                        List<ActivityManager.RecentTaskInfo> tasks = activityManager.getRecentTasks(
+                                64, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
+                        for (ActivityManager.RecentTaskInfo task : tasks) {
+                            ComponentName component = task.topActivity != null
+                                    ? task.topActivity
+                                    : (task.baseIntent == null ? null : task.baseIntent.getComponent());
+                            if (component == null) continue;
+                            String packageName = component.getPackageName();
+                            if (packageName == null || packageName.equals(MODULE)
+                                    || packageName.equals("com.android.systemui")
+                                    || packageName.equals("com.android.launcher3")
+                                    || !seen.add(packageName)) continue;
+                            Intent launch = packageManager.getLaunchIntentForPackage(packageName);
+                            if (launch == null) continue;
+                            try {
+                                Drawable icon = packageManager.getApplicationIcon(packageName);
+                                CharSequence appLabel = packageManager.getApplicationLabel(
+                                        packageManager.getApplicationInfo(packageName, 0));
+                                String label = appLabel == null ? packageName : appLabel.toString();
+                                int clicks = remotePrefs == null ? 0
+                                        : remotePrefs.getInt("sidebar_clicks_" + packageName, 0);
+                                SidebarApp app = new SidebarApp(packageName, label, icon, launch,
+                                        clicks, notifiedPackages.contains(packageName));
+                                if (backgroundPackages.contains(packageName)) backgroundApps.add(app);
+                                else if (clicks > 0) frequentApps.add(app);
+                                else if (app.hasNotification) notifiedApps.add(app);
+                                else ordinaryApps.add(app);
+                            } catch (PackageManager.NameNotFoundException ignored) { }
+                        }
+                    } catch (Throwable recentError) {
+                        Log.i(TAG, "Recent task fallback unavailable", recentError);
+                    }
+                }
+
+                java.util.Comparator<SidebarApp> byLabel =
+                        (a, b) -> a.label.compareToIgnoreCase(b.label);
+                java.util.Collections.sort(frequentApps, (a, b) -> {
+                    int byCount = Integer.compare(b.clickCount, a.clickCount);
+                    return byCount != 0 ? byCount : byLabel.compare(a, b);
+                });
+                java.util.Collections.sort(notifiedApps, byLabel);
+                java.util.Collections.sort(ordinaryApps, byLabel);
                 apps.addAll(backgroundApps);
-                apps.addAll(recentApps);
+                apps.addAll(frequentApps);
+                apps.addAll(notifiedApps);
+                apps.addAll(ordinaryApps);
+                Log.i(TAG, "Sidebar app list: all=" + apps.size()
+                        + ", background=" + backgroundApps.size()
+                        + ", frequent=" + frequentApps.size()
+                        + ", notified=" + notifiedApps.size()
+                        + ", ordinary=" + ordinaryApps.size());
             } catch (Throwable error) {
-                Log.w(TAG, "Could not read recent tasks for gesture sidebar", error);
+                Log.w(TAG, "Could not build full app list for gesture sidebar", error);
             }
         }
 
@@ -574,19 +653,24 @@ public class FingerprintFxEntry extends XposedModule {
             rowViews.add(row);
         }
 
-        void selectAt(float rawY) {
-            if (!attached || apps.isEmpty()) return;
-            float localY = rawY - topOnScreen;
-            int edgeZone = dp(44);
-            // The SystemUI edge gesture owns the finger, so emulate list scrolling:
-            // dragging into the lower/upper edge scrolls the icon rail continuously.
-            if (localY > panelHeight - edgeZone) {
-                scrollView.scrollBy(0, dp(8));
-            } else if (localY < edgeZone) {
-                scrollView.scrollBy(0, -dp(8));
+        boolean containsRawPoint(float rawX, float rawY) {
+            if (!attached) return false;
+            float screenWidth = context.getResources().getDisplayMetrics().widthPixels;
+            boolean insideX = left ? rawX >= 0 && rawX <= dp(72)
+                    : rawX >= screenWidth - dp(72) && rawX <= screenWidth;
+            return insideX && rawY >= topOnScreen && rawY <= topOnScreen + panelHeight;
+        }
+
+        void selectAt(float rawX, float rawY) {
+            if (!containsRawPoint(rawX, rawY) || apps.isEmpty()) return;
+            if (lastTouchY >= 0f) {
+                // Follow the finger directly: a downward drag advances through the full app list.
+                scrollView.scrollBy(0, Math.round(rawY - lastTouchY));
             }
-            float clampedY = Math.max(edgeZone,
-                    Math.min(panelHeight - edgeZone, localY));
+            lastTouchY = rawY;
+            float localY = rawY - topOnScreen;
+            float clampedY = Math.max(dp(8),
+                    Math.min(panelHeight - dp(8), localY));
             int contentY = Math.round(clampedY - panel.getPaddingTop() + scrollView.getScrollY());
             int index = contentY / Math.max(1, rowHeight);
             if (index < 0 || index >= apps.size()) index = -1;
@@ -598,8 +682,12 @@ public class FingerprintFxEntry extends XposedModule {
             }
         }
 
-        void finishAndLaunch(float rawY) {
-            selectAt(rawY);
+        void finishAndLaunch(float rawX, float rawY) {
+            if (!containsRawPoint(rawX, rawY)) {
+                dismiss();
+                return;
+            }
+            selectAt(rawX, rawY);
             SidebarApp chosen = selected >= 0 && selected < apps.size() ? apps.get(selected) : null;
             dismiss();
             if (chosen != null) launchFullscreen(chosen);
@@ -607,6 +695,11 @@ public class FingerprintFxEntry extends XposedModule {
 
         private void launchFullscreen(SidebarApp app) {
             try {
+                if (remotePrefs != null) {
+                    String key = "sidebar_clicks_" + app.packageName;
+                    int oldCount = remotePrefs.getInt(key, 0);
+                    remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
+                }
                 Intent launch = new Intent(app.intent);
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
@@ -631,17 +724,47 @@ public class FingerprintFxEntry extends XposedModule {
 
         private static final class SidebarApp {
             final String packageName;
+            final String label;
             final Drawable icon;
             final Intent intent;
-            SidebarApp(String packageName, Drawable icon, Intent intent) {
+            final int clickCount;
+            final boolean hasNotification;
+            SidebarApp(String packageName, String label, Drawable icon, Intent intent,
+                       int clickCount, boolean hasNotification) {
                 this.packageName = packageName;
+                this.label = label;
                 this.icon = icon;
                 this.intent = intent;
+                this.clickCount = clickCount;
+                this.hasNotification = hasNotification;
             }
         }
     }
 
     private void hookSystemUiCustomization(ClassLoader loader) {
+        int addViewHooks = 0;
+        try {
+            for (Method method : android.view.ViewGroup.class.getDeclaredMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (!"addView".equals(method.getName()) || parameters.length == 0
+                        || !View.class.isAssignableFrom(parameters[0])) continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain -> {
+                            Object result = chain.proceed();
+                            Object child = chain.getArg(0);
+                            if (child instanceof View) applySystemUiCustomizationTree((View) child);
+                            return result;
+                        });
+                addViewHooks++;
+            }
+            Log.i(TAG, "SystemUI ViewGroup.addView hooks installed=" + addViewHooks);
+        } catch (Throwable error) {
+            Log.w(TAG, "SystemUI addView hook installation failed", error);
+        }
+
+        // Fallback only: many concrete SystemUI views override onAttachedToWindow,
+        // so addView interception is the primary path for their actual instances.
         try {
             Method attached = View.class.getDeclaredMethod("onAttachedToWindow");
             attached.setAccessible(true);
@@ -649,19 +772,33 @@ public class FingerprintFxEntry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object target = chain.getThisObject();
-                        if (target instanceof View) applySystemUiCustomization((View) target);
+                        if (target instanceof View) applySystemUiCustomizationTree((View) target);
                         return result;
                     });
-            Log.i(TAG, "SystemUI view customization attach hook installed");
+            Log.i(TAG, "SystemUI attach fallback hook installed");
         } catch (Throwable error) {
-            Log.w(TAG, "SystemUI customization hook unavailable", error);
+            Log.w(TAG, "SystemUI attach fallback unavailable", error);
+        }
+        if (addViewHooks == 0) Log.w(TAG, "No ViewGroup.addView overload was hooked");
+    }
+
+    private static void applySystemUiCustomizationTree(View root) {
+        if (root == null) return;
+        applySystemUiCustomization(root);
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applySystemUiCustomizationTree(group.getChildAt(i));
+            }
         }
     }
 
     private static boolean hasViewType(View view, String token) {
         Class<?> type = view.getClass();
         while (type != null) {
-            if (type.getName().contains(token)) return true;
+            String name = type.getName();
+            String simple = type.getSimpleName();
+            if (name.contains(token) || simple.contains(token)) return true;
             type = type.getSuperclass();
         }
         return false;
@@ -676,58 +813,70 @@ public class FingerprintFxEntry extends XposedModule {
             boolean notification = hasViewType(view, "ExpandableNotificationRow")
                     || hasViewType(view, "NotificationRow");
             if (!quickTile && !notification) return;
-            if (styledSystemUiViews.containsKey(view)) return;
 
             boolean enabled = quickTile
                     ? prefs.getBoolean("qs_enabled", false)
                     : prefs.getBoolean("notification_enabled", false);
-            if (!enabled) return;
-
-            styledSystemUiViews.put(view, Boolean.TRUE);
             int alphaPercent = quickTile
                     ? prefs.getInt("qs_alpha", 100)
                     : prefs.getInt("notification_alpha", 100);
             int scalePercent = quickTile
                     ? prefs.getInt("qs_tile_size", 100)
                     : prefs.getInt("notification_scale", 100);
-            float targetAlpha = Math.max(0.20f, Math.min(1f, alphaPercent / 100f));
-            float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
-            // Keep View's automatic center pivot when attach happens before measurement.
-            if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
-            if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
-
             boolean animate = quickTile
                     ? prefs.getBoolean("qs_animation", false)
                     : prefs.getBoolean("notification_animation", false);
-            if (!animate) {
-                view.setAlpha(targetAlpha);
-                view.setScaleX(targetScale);
-                view.setScaleY(targetScale);
-                return;
-            }
-
             int duration = quickTile
                     ? prefs.getInt("qs_animation_duration", 260)
                     : prefs.getInt("notification_animation_duration", 240);
-            duration = Math.max(120, Math.min(900, duration));
             int style = quickTile
                     ? prefs.getInt("qs_animation_style", 0)
                     : prefs.getInt("notification_animation_style", 0);
-            view.animate().cancel();
-            view.setAlpha(0f);
-            view.setScaleX(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
-            view.setScaleY(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
-            if (style == 1) view.setTranslationY(8f * view.getResources().getDisplayMetrics().density);
-            android.view.ViewPropertyAnimator animator = view.animate()
-                    .alpha(targetAlpha)
-                    .scaleX(targetScale)
-                    .scaleY(targetScale)
-                    .translationY(0f)
-                    .setDuration(duration)
-                    .setInterpolator(style == 2
-                            ? new OvershootInterpolator(1.15f)
-                            : new DecelerateInterpolator());
-            animator.start();
+            String signature = (quickTile ? "qs" : "notification") + "|" + enabled + "|"
+                    + alphaPercent + "|" + scalePercent + "|" + animate + "|" + duration + "|" + style;
+            String previous = styledSystemUiViews.get(view);
+            if (signature.equals(previous)) return;
+
+            if (!enabled) {
+                if (previous != null) {
+                    view.animate().cancel();
+                    view.setAlpha(1f);
+                    view.setScaleX(1f);
+                    view.setScaleY(1f);
+                    view.setTranslationY(0f);
+                }
+                styledSystemUiViews.put(view, signature);
+                return;
+            }
+
+            float targetAlpha = Math.max(0.20f, Math.min(1f, alphaPercent / 100f));
+            float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
+            if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
+            if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
+            if (!animate) {
+                view.animate().cancel();
+                view.setAlpha(targetAlpha);
+                view.setScaleX(targetScale);
+                view.setScaleY(targetScale);
+            } else {
+                duration = Math.max(120, Math.min(900, duration));
+                view.animate().cancel();
+                view.setAlpha(0f);
+                view.setScaleX(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
+                view.setScaleY(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
+                if (style == 1) {
+                    view.setTranslationY(8f * view.getResources().getDisplayMetrics().density);
+                }
+                view.animate().alpha(targetAlpha).scaleX(targetScale).scaleY(targetScale)
+                        .translationY(0f).setDuration(duration)
+                        .setInterpolator(style == 2
+                                ? new OvershootInterpolator(1.15f)
+                                : new DecelerateInterpolator()).start();
+            }
+            styledSystemUiViews.put(view, signature);
+            Log.d(TAG, "Applied " + (quickTile ? "QS tile " : "notification row ")
+                    + view.getClass().getName() + " alpha=" + alphaPercent
+                    + " scale=" + scalePercent);
         } catch (Throwable error) {
             Log.w(TAG, "Could not style SystemUI view " + view.getClass().getName(), error);
         }
