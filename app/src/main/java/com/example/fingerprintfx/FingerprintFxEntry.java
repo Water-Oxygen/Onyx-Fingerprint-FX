@@ -1003,12 +1003,6 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private void hookSystemUiCustomization(ClassLoader loader) {
-        android.content.SharedPreferences prefs = remotePrefs;
-        if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
-                && !prefs.getBoolean("notification_enabled", false))) {
-            Log.i(TAG, "SystemUI view styling hooks skipped: visual styling is disabled");
-            return;
-        }
         try {
             // Hook only the canonical addView overload. Hooking every overload plus
             // setVisibility/onAttachedToWindow caused repeated full-tree scans in hot
@@ -1705,12 +1699,11 @@ public class FingerprintFxEntry extends XposedModule {
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
                             if ("com.android.systemui".equals(packageName)) {
+                                // Do not attach a full-screen hidden window during every
+                                // SystemUI start. Overlay.show() creates it lazily only
+                                // when the user has explicitly enabled fingerprint effects.
                                 if (overlay == null) overlay = new Overlay(appContext);
-                                Overlay prepared = overlay;
-                                Handler handler = mainHandler;
-                                if (prepared != null && handler != null) handler.post(prepared::prepare);
-                            } else if ("com.android.launcher3".equals(packageName)) {
-                                            }
+                            }
                             context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
                                     .putExtra("source_package", packageName));
