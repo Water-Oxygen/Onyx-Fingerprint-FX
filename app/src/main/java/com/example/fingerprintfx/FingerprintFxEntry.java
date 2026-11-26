@@ -113,6 +113,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookSystemUiCustomization(loader);
                 hookVolumeDialogImpl(loader);
                 hookSuperIslandMedia(loader);
+                hookSuperIslandNotifications(loader);
                 hookEdgeBackGesture(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
@@ -1186,6 +1187,128 @@ public class FingerprintFxEntry extends XposedModule {
             Log.i(TAG, "Super Island media hooks installed=" + count);
         } catch (Throwable error) {
             Log.w(TAG, "Super Island media hook unavailable", error);
+        }
+    }
+
+    private void hookSuperIslandNotifications(ClassLoader loader) {
+        String[] candidates = new String[]{
+                "com.android.systemui.statusbar.notification.NotificationEntryManager",
+                "com.android.systemui.statusbar.notification.collection.NotificationEntryManager"
+        };
+        for (String className : candidates) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                int count = 0;
+                for (Method method : type.getDeclaredMethods()) {
+                    String name = method.getName();
+                    if (!"addNotification".equals(name) && !"updateNotification".equals(name)
+                            && !"removeNotification".equals(name)
+                            && !"removeNotificationInternal".equals(name)) continue;
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object[] args = chain.getArgs();
+                                Object result = chain.proceed();
+                                Handler handler = mainHandler;
+                                Runnable update = () -> {
+                                    if (name.startsWith("remove")) {
+                                        if (superIslandOverlay != null) superIslandOverlay.clearNotification();
+                                    } else {
+                                        for (Object arg : args) {
+                                            android.service.notification.StatusBarNotification sbn =
+                                                    findStatusBarNotification(arg);
+                                            if (sbn != null) {
+                                                showSuperIslandNotification(sbn);
+                                                break;
+                                            }
+                                        }
+                                    }
+                                };
+                                if (handler != null) handler.post(update); else update.run();
+                                return result;
+                            });
+                    count++;
+                }
+                if (count > 0) {
+                    Log.i(TAG, "Super Island notification hooks installed=" + count
+                            + " on " + className);
+                    return;
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Notification manager hook unavailable: " + className, error);
+            }
+        }
+        Log.w(TAG, "No compatible NotificationEntryManager hook found");
+    }
+
+    private static android.service.notification.StatusBarNotification
+            findStatusBarNotification(Object candidate) {
+        if (candidate == null) return null;
+        if (candidate instanceof android.service.notification.StatusBarNotification) {
+            return (android.service.notification.StatusBarNotification) candidate;
+        }
+        Class<?> type = candidate.getClass();
+        while (type != null) {
+            try {
+                Method getter = type.getDeclaredMethod("getSbn");
+                getter.setAccessible(true);
+                Object value = getter.invoke(candidate);
+                if (value instanceof android.service.notification.StatusBarNotification) {
+                    return (android.service.notification.StatusBarNotification) value;
+                }
+            } catch (Throwable ignored) { }
+            for (String fieldName : new String[]{"mSbn", "sbn", "mStatusBarNotification"}) {
+                try {
+                    Field field = type.getDeclaredField(fieldName);
+                    field.setAccessible(true);
+                    Object value = field.get(candidate);
+                    if (value instanceof android.service.notification.StatusBarNotification) {
+                        return (android.service.notification.StatusBarNotification) value;
+                    }
+                } catch (Throwable ignored) { }
+            }
+            type = type.getSuperclass();
+        }
+        return null;
+    }
+
+    private static void showSuperIslandNotification(
+            android.service.notification.StatusBarNotification sbn) {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
+                    || !prefs.getBoolean("super_island_notifications_enabled", true)) return;
+            Context context = appContext;
+            if (context == null) context = findContext(sbn);
+            if (context == null) return;
+            android.app.Notification notification = sbn.getNotification();
+            if (notification == null || notification.extras == null) return;
+            CharSequence title = notification.extras.getCharSequence(
+                    android.app.Notification.EXTRA_TITLE);
+            CharSequence text = notification.extras.getCharSequence(
+                    android.app.Notification.EXTRA_BIG_TEXT);
+            if (TextUtils.isEmpty(text)) text = notification.extras.getCharSequence(
+                    android.app.Notification.EXTRA_TEXT);
+            if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return;
+            String appName = sbn.getPackageName();
+            try {
+                android.content.pm.ApplicationInfo info =
+                        context.getPackageManager().getApplicationInfo(sbn.getPackageName(), 0);
+                CharSequence label = context.getPackageManager().getApplicationLabel(info);
+                if (!TextUtils.isEmpty(label)) appName = label.toString();
+            } catch (Throwable ignored) { }
+            Drawable icon = null;
+            try {
+                if (notification.getSmallIcon() != null) {
+                    icon = notification.getSmallIcon().loadDrawable(context);
+                }
+            } catch (Throwable ignored) { }
+            if (superIslandOverlay == null) superIslandOverlay = new SuperIslandOverlay(context);
+            superIslandOverlay.updateNotification(appName,
+                    title == null ? "" : title.toString(),
+                    text == null ? "" : text.toString(), icon, prefs);
+        } catch (Throwable error) {
+            Log.w(TAG, "Super Island notification update skipped", error);
         }
     }
 
