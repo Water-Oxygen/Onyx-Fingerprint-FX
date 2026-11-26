@@ -78,7 +78,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 控制中心磁贴外观选项：形状、圆角、透明度与尺寸。\n• 修复 Android 11 快速设置磁贴样式代码的编译问题。\n• 新增醒目的模块安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n• 保留配置备份与恢复、设备信息和模块作用域状态。\n\n注意：控制中心完整主题换肤仍在适配中，本版本不会把尚未实现的模糊、布局重排或亮度条换肤标记为已完成。")
+                    .setMessage("本次更新内容：\n\n• 控制中心整套主题预设：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED。\n• 主题联动磁贴状态配色、形状、圆角和面板底色。\n• 修复 Android 11 快速设置磁贴样式构建问题。\n• 新增醒目的红色安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n• 保留配置备份与恢复、设备信息和模块作用域状态。\n\n注意：不同 ROM 的 QS 背景结构不同，面板底色可能因 ROM 而无法着色；模糊、任意行列数与亮度条资源换肤仍未实现。)
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -491,9 +491,10 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) { card("当前版本", "无法读取"); }
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("开发者", "梦");
+        safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("1.13-Dev · Build 34\\n\\n• 控制中心整套主题预设：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED。\\n• 主题联动磁贴状态配色、形状、圆角和面板底色。\\n• Android 11 QS 视图样式适配与构建修复。\\n• 增加醒目的红色安全警告。\\n\\n注意：不同 ROM 的 QS 背景结构不同，面板底色可能因 ROM 而无法着色；模糊、任意行列数与亮度条资源换肤仍未实现。")
+                .setMessage("1.13-Dev · Build 34\n\n• 控制中心整套主题预设：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED。\n• 主题联动磁贴状态配色、形状、圆角和面板底色。\n• Android 11 QS 视图样式适配与构建修复。\n• 增加醒目的红色安全警告。\n\n注意：不同 ROM 的 QS 背景结构不同，面板底色可能因 ROM 而无法着色；模糊、任意行列数与亮度条资源换肤仍未实现。)
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
