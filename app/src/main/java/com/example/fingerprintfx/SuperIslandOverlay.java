@@ -62,7 +62,6 @@ final class SuperIslandOverlay {
         metadata = data;
         controller = mediaController;
         playbackState = state;
-        notificationMode = false;
         if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
                 || !prefs.getBoolean("super_island_media_enabled", true)
                 || data == null || !isActiveState(state)) {
@@ -71,6 +70,7 @@ final class SuperIslandOverlay {
             hide();
             return;
         }
+        notificationMode = false;
         if (panel == null) buildPanel();
         bindMetadata();
         show();
