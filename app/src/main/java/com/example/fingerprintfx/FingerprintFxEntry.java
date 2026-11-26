@@ -1879,6 +1879,7 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static View dockCapsuleView;
     private static android.view.ViewGroup dockCapsuleParent;
+    private static String dockLayoutSignature = "";
 
     private static void collectDockIcons(View root, ArrayList<View> icons) {
         if (root == null || icons.size() >= 32) return;
@@ -2039,6 +2040,24 @@ public class FingerprintFxEntry extends XposedModule {
             int barHeight = Math.max(Math.round(customHeight * density),
                     icons.get(0).getHeight() + Math.round(2 * paddingV * density));
             float targetCenterY = groupCenterY + offsetY * density;
+            StringBuilder signatureBuilder = new StringBuilder();
+            signatureBuilder.append(floating).append('|').append(tuneIcons).append('|')
+                    .append(customWidth).append('|').append(customHeight).append('|')
+                    .append(gapDp).append('|').append(offsetY).append('|')
+                    .append(paddingH).append('|').append(paddingV).append('|')
+                    .append(prefs.getInt("dock_glass_radius", 32)).append('|')
+                    .append(prefs.getInt("dock_glass_alpha", 68)).append('|')
+                    .append(prefs.getInt("dock_glass_stroke_alpha", 34)).append('|')
+                    .append(hotseat.getWidth()).append('x').append(hotseat.getHeight())
+                    .append('@').append(hotseat.getLeft()).append(',').append(hotseat.getTop());
+            for (View icon : icons) {
+                signatureBuilder.append('|').append(System.identityHashCode(icon))
+                        .append(':').append(icon.getLeft()).append(',').append(icon.getTop())
+                        .append(':').append(icon.getWidth()).append('x').append(icon.getHeight());
+            }
+            String signature = signatureBuilder.toString();
+            boolean animateDock = !signature.equals(dockLayoutSignature);
+            dockLayoutSignature = signature;
 
             // Actually pull the four app views together and lift them onto the capsule.
             float targetLeft = hotseatCenterX - groupWidth / 2f;
@@ -2055,9 +2074,19 @@ public class FingerprintFxEntry extends XposedModule {
                 icon.setAlpha(original[2] * alpha / 100f);
                 if (floating) {
                     float targetCenterX = targetLeft + cursor + iconWidths[i] / 2f;
-                    icon.setTranslationX(original[3] + targetCenterX - originalCentersX[i]);
-                    icon.setTranslationY(original[4] + targetCenterY - originalCentersY[i]);
+                    float targetX = original[3] + targetCenterX - originalCentersX[i];
+                    float targetY = original[4] + targetCenterY - originalCentersY[i];
+                    if (animateDock) {
+                        icon.animate().cancel();
+                        icon.animate().translationX(targetX).translationY(targetY)
+                                .setDuration(360L)
+                                .setInterpolator(new OvershootInterpolator(0.72f)).start();
+                    } else {
+                        icon.setTranslationX(targetX);
+                        icon.setTranslationY(targetY);
+                    }
                 } else {
+                    icon.animate().cancel();
                     icon.setTranslationX(original[3]);
                     icon.setTranslationY(original[4]);
                     if (!tuneIcons) restoreDockIcon(icon);
@@ -2066,6 +2095,7 @@ public class FingerprintFxEntry extends XposedModule {
             }
 
             if (!floating) {
+                dockLayoutSignature = "";
                 removeDockCapsule();
                 if (!tuneIcons) {
                     for (View icon : new ArrayList<>(icons)) restoreDockIcon(icon);
@@ -2103,6 +2133,7 @@ public class FingerprintFxEntry extends XposedModule {
                 dockCapsuleView.setFocusable(false);
                 dockCapsuleView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 dockCapsuleView.setElevation(0f);
+                dockCapsuleView.setAlpha(0f);
                 android.widget.FrameLayout.LayoutParams lp =
                         new android.widget.FrameLayout.LayoutParams(barWidth, barHeight);
                 lp.gravity = Gravity.TOP | Gravity.LEFT;
@@ -2121,6 +2152,12 @@ public class FingerprintFxEntry extends XposedModule {
                 dockCapsuleView.setLayoutParams(lp);
             }
             dockCapsuleView.setBackground(capsule);
+            if (animateDock) {
+                dockCapsuleView.animate().cancel();
+                dockCapsuleView.setAlpha(0f);
+                dockCapsuleView.animate().alpha(1f).setStartDelay(260L)
+                        .setDuration(180L).start();
+            }
             // Keep the capsule behind launcher content; index zero is the background layer.
             if (dockCapsuleParent.getChildAt(0) != dockCapsuleView) {
                 dockCapsuleParent.removeView(dockCapsuleView);
