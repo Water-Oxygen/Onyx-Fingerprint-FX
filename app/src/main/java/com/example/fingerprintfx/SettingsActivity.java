@@ -452,34 +452,6 @@ public class SettingsActivity extends Activity {
         card("位置联动", "底部指纹提示启用时，与解锁光波共用同一垂直位置；关闭底部指纹后，该位置仅控制解锁光波。图标尺寸固定，不再缩放。");
     }
 
-    private void systemUiCustomizationSettings() {
-        title("控制中心主题");
-        toggle("启用控制中心主题", "开启后统一应用所选主题的磁贴配色、形状和面板底色；关闭时恢复系统默认外观", "qs_enabled", false);
-        choice("整套主题", "qs_theme", new String[]{"系统默认", "Material You", "澎湃 OS", "鸿蒙 OS", "iOS", "AMOLED", "Water Aqua"}, 0);
-        seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
-        seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
-        choice("磁贴形状", "qs_tile_shape",
-                new String[]{"系统默认", "圆角矩形", "胶囊形", "圆形"}, 0);
-        seek("磁贴圆角", "qs_tile_corner_radius", 4, 36, 18, " dp");
-        toggle("磁贴入场动画", "控制中心图块显示时播放轻量过渡动画", "qs_animation", false);
-        choice("磁贴动画样式", "qs_animation_style",
-                new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
-        seek("磁贴动画时长", "qs_animation_duration", 120, 900, 260, " ms");
-
-        title("通知中心卡片");
-        toggle("启用通知卡片调整", "调整通知卡片透明度和视觉缩放，不修改通知内容", "notification_enabled", false);
-        seek("通知卡片透明度", "notification_alpha", 20, 100, 100, "%");
-        seek("通知卡片大小", "notification_scale", 85, 115, 100, "%");
-        toggle("通知卡片入场动画", "通知卡片显示时播放轻量过渡动画", "notification_animation", false);
-        choice("通知动画样式", "notification_animation_style",
-                new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
-        seek("通知动画时长", "notification_animation_duration", 120, 900, 240, " ms");
-        card("主题说明", "选择主题后会整套重绘控制中心的视觉层：面板底色与圆角、磁贴激活/未激活配色、图标与文字色、亮度条强调色及磁贴形状。主题切换会保留磁贴点击和系统状态逻辑；切回系统默认可恢复原样式。");
-        card("主题风格", "Material You：柔和紫色与大圆角；澎湃 OS：明亮蓝色与胶囊磁贴；鸿蒙 OS：蓝白清爽布局；iOS：系统蓝与柔和灰；AMOLED：纯黑面板与紫色强调；Water Aqua：自定义青蓝色系与深海色面板。不同主题会同时协调面板、磁贴、图标、文字和亮度条色彩。");
-        card("Android 11 兼容边界", "本实现直接适配 Android 11 的 QSPanel、QuickQSPanel、QSTileView 视图树：统一更换面板背景、磁贴状态色、图标/文字颜色和亮度进度强调色，不替换系统磁贴服务。不同 crDroid / ROM 的内部布局可能不同，部分子视图可能无法匹配；实时背景模糊、任意行列数重排和资源级亮度条造型仍不属于本版支持范围。");
-        card("默认状态", "本分类所有功能默认关闭。开启后如遇到控制中心显示异常，可关闭对应开关并重启 SystemUI。");
-    }
-
     private void desktopSettings() {
         title("底部 Dock 底座");
         toggle("启用半透明 Dock 底座", "将底部 Hotseat 的背景统一为圆角半透明底座，四个应用图标仍然独立可点击", "dock_glass_enabled", false);
