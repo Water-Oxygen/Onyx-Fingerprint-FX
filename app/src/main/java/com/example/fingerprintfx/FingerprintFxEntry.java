@@ -1417,19 +1417,20 @@ public class FingerprintFxEntry extends XposedModule {
             int top = layers.getLayerInsetTop(index);
             int right = layers.getLayerInsetRight(index);
             int bottom = layers.getLayerInsetBottom(index);
-            // AOSP volume_row_seekbar.xml places its track inside an InsetDrawable.
-            // Preserve those resource-defined insets so the glass aligns exactly
-            // with the original track instead of expanding across the whole slider.
+            // AOSP volume_row_seekbar.xml may wrap its track in an InsetDrawable.
+            // Keep that exact wrapper and its resource-defined insets; replacing
+            // only its child avoids unsupported inset getter calls and preserves
+            // the original track geometry on Android 11.
+            Drawable insetTrack;
             if (originalTrack instanceof android.graphics.drawable.InsetDrawable) {
                 android.graphics.drawable.InsetDrawable oldInset =
                         (android.graphics.drawable.InsetDrawable) originalTrack;
-                left += oldInset.getInsetLeft();
-                top += oldInset.getInsetTop();
-                right += oldInset.getInsetRight();
-                bottom += oldInset.getInsetBottom();
+                oldInset.setDrawable(track);
+                insetTrack = oldInset;
+            } else {
+                insetTrack = new android.graphics.drawable.InsetDrawable(
+                        track, left, top, right, bottom);
             }
-            Drawable insetTrack = new android.graphics.drawable.InsetDrawable(
-                    track, left, top, right, bottom);
             if (!layers.setDrawableByLayerId(android.R.id.background, insetTrack)) {
                 Log.w(TAG, "Could not replace native volume track background layer");
                 return;
