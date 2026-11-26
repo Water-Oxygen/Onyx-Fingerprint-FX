@@ -235,6 +235,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
             categoryCard(grid, tileSize, "音量面板", "液态玻璃外观", "palette", 8);
+            categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -281,6 +282,9 @@ public class SettingsActivity extends Activity {
                 break;
             case 8:
                 volumeGlassSettings();
+                break;
+            case 9:
+                superIslandSettings();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -526,6 +530,17 @@ public class SettingsActivity extends Activity {
         seek("圆角半径", "status_clock_bg_radius", 0, 30, 12, " dp");
         seek("左右内边距", "status_clock_bg_padding", 0, 20, 6, " dp");
         card("兼容说明", "仅在识别到状态栏时钟资源 ID 时应用；无法准确识别则跳过。");
+    }
+
+    private void superIslandSettings() {
+        title("Water Super Island");
+        toggle("启用超级岛", "在状态栏顶部显示动态胶囊；关闭后立即移除悬浮窗口", "super_island_enabled", false);
+        toggle("媒体播放活动", "显示当前歌曲、艺人、专辑封面和播放状态", "super_island_media_enabled", true);
+        toggle("显示专辑封面", "优先显示媒体会话提供的专辑封面；无封面时显示应用图标", "super_island_artwork_enabled", true);
+        seek("胶囊宽度", "super_island_width", 160, 280, 204, " dp");
+        seek("顶部偏移", "super_island_top_offset", 0, 40, 18, " dp");
+        card("Android 11 适配", "当前第一阶段读取 SystemUI 的 NotificationMediaManager 和 MediaController，不额外申请通知读取权限。点击胶囊可展开媒体信息，点击播放按钮可控制播放/暂停。计时器、录音和普通通知活动尚未接入，不会显示无效开关。");
+        card("资源来源", "播放/暂停图标来自本次提供的 res 资源包；胶囊背景、圆角、描边和展开动画由 Water 绘制，以适配 Android 11。");
     }
 
     private void volumeGlassSettings() {

@@ -57,6 +57,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile long pendingAppTransitionEnter;
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
+    private static volatile SuperIslandOverlay superIslandOverlay;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
@@ -102,6 +103,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
                 hookVolumeDialogImpl(loader);
+                hookSuperIslandMedia(loader);
                 hookEdgeBackGesture(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
@@ -1139,6 +1141,88 @@ public class FingerprintFxEntry extends XposedModule {
             Log.i(TAG, "VolumeDialogImpl safe view hooks installed=" + count);
         } catch (Throwable error) {
             Log.w(TAG, "VolumeDialogImpl safe glass hook unavailable", error);
+        }
+    }
+
+
+    /**
+     * Observe the SystemUI media pipeline after it updates its active session.
+     * The island reads the existing MediaMetadata/MediaController; it does not
+     * register a second notification listener or request notification access.
+     */
+    private void hookSuperIslandMedia(ClassLoader loader) {
+        try {
+            Class<?> manager = loader.loadClass(
+                    "com.android.systemui.statusbar.NotificationMediaManager");
+            int count = 0;
+            for (Method method : manager.getDeclaredMethods()) {
+                String name = method.getName();
+                if (!"dispatchUpdateMediaMetaData".equals(name)
+                        && !"findAndUpdateMediaNotifications".equals(name)
+                        && !"onNotificationRemoved".equals(name)
+                        && !"clearCurrentMediaNotification".equals(name)) continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain -> {
+                            Object owner = chain.getThisObject();
+                            Object result = chain.proceed();
+                            Handler handler = mainHandler;
+                            Runnable update = () -> updateSuperIsland(owner);
+                            if (handler != null) handler.post(update);
+                            else update.run();
+                            return result;
+                        });
+                count++;
+            }
+            Log.i(TAG, "Super Island media hooks installed=" + count);
+        } catch (Throwable error) {
+            Log.w(TAG, "Super Island media hook unavailable", error);
+        }
+    }
+
+    private static void updateSuperIsland(Object manager) {
+        try {
+            android.content.SharedPreferences prefs = remotePrefs;
+            if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
+                    || !prefs.getBoolean("super_island_media_enabled", true)) {
+                if (superIslandOverlay != null) superIslandOverlay.hide();
+                return;
+            }
+            Context context = appContext;
+            if (context == null) context = findContext(manager);
+            if (context == null) return;
+            if (superIslandOverlay == null) superIslandOverlay = new SuperIslandOverlay(context);
+
+            android.media.MediaMetadata metadata = null;
+            android.media.session.MediaController controller = null;
+            Class<?> type = manager == null ? null : manager.getClass();
+            while (type != null) {
+                try {
+                    Field field = type.getDeclaredField("mMediaMetadata");
+                    field.setAccessible(true);
+                    Object value = field.get(manager);
+                    if (value instanceof android.media.MediaMetadata) {
+                        metadata = (android.media.MediaMetadata) value;
+                    }
+                } catch (NoSuchFieldException ignored) { }
+                try {
+                    Field field = type.getDeclaredField("mMediaController");
+                    field.setAccessible(true);
+                    Object value = field.get(manager);
+                    if (value instanceof android.media.session.MediaController) {
+                        controller = (android.media.session.MediaController) value;
+                    }
+                } catch (NoSuchFieldException ignored) { }
+                type = type.getSuperclass();
+            }
+            int state = android.media.session.PlaybackState.STATE_NONE;
+            if (controller != null) {
+                android.media.session.PlaybackState playback = controller.getPlaybackState();
+                if (playback != null) state = playback.getState();
+            }
+            superIslandOverlay.update(metadata, controller, state, prefs);
+        } catch (Throwable error) {
+            Log.w(TAG, "Super Island update skipped", error);
         }
     }
 

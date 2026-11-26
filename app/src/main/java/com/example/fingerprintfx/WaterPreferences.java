@@ -49,6 +49,14 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v26", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v27", false)) {
+            prefs.edit()
+                    .putBoolean("super_island_enabled", false)
+                    .putBoolean("super_island_media_enabled", true)
+                    .putBoolean("super_island_artwork_enabled", true)
+                    .putBoolean("safe_defaults_v27", true)
+                    .commit();
+        }
         if (!prefs.getBoolean("safe_defaults_v24", false)) {
             prefs.edit()
                     .putBoolean("lockscreen_enabled", false)
