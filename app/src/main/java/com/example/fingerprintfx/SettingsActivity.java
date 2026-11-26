@@ -70,7 +70,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.3-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.5-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -179,7 +179,7 @@ public class SettingsActivity extends Activity {
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.5-Dev · Build 25");
+            card("版本", "Water 1.5-Dev · Stability Update");
             return;
         }
 
@@ -223,7 +223,7 @@ public class SettingsActivity extends Activity {
                 seek("触发等待时间", "sidebar_hold_ms", 250, 1000, 380, " ms");
                 seek("主侧栏显示应用数", "sidebar_visible_apps", 3, 8, 5, " 个");
                 card("手势与外观", "侧栏已缩窄并缩小图标，采用圆角无描边样式。呼出后松手在空白区域不会关闭；点击应用才会打开，点击底部四宫格图标进入其他应用。");
-                card("其他应用", "其他应用以三列九宫格显示，每页九个，向下滑动翻页；点击左上角返回主侧栏。");
+                card("其他应用", "点击侧栏底部四宫格打开九宫格，主侧栏会保留在左侧；再次点击四宫格只关闭九宫格。九宫格每页九个应用，支持上下滑动翻页。");
                 card("应用列表与排序", "显示设备上可启动的其他应用。排序为：后台应用 → 点击次数较多的应用 → 有通知的应用 → 普通应用。通知状态只在侧栏打开时读取一次，不进行高频检测。");
                 break;
             default:
