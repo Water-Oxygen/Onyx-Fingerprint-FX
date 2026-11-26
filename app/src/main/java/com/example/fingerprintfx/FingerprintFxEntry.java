@@ -1499,7 +1499,9 @@ public class FingerprintFxEntry extends XposedModule {
         GradientDrawable panel = new GradientDrawable();
         panel.setColor(surface);
         float density = view.getResources().getDisplayMetrics().density;
-        panel.setCornerRadius((container ? 0 : 28) * density);
+        int panelRadius = prefs == null ? 28 : Math.max(0, Math.min(40,
+                prefs.getInt("qs17_panel_radius", 28)));
+        panel.setCornerRadius((container ? 0 : panelRadius) * density);
         if (!container) {
             int[] colors = quickSettingsThemeColors(theme);
             panel.setStroke(Math.max(1, (int) density),
@@ -1598,7 +1600,9 @@ public class FingerprintFxEntry extends XposedModule {
                 int theme = prefs.getInt("qs17_theme", 1);
                 int panelAlpha = prefs.getInt("qs17_panel_alpha", 92);
                 int columns = prefs.getInt("qs17_columns", 4);
-                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha + "|" + columns;
+                int panelRadius = prefs.getInt("qs17_panel_radius", 28);
+                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha
+                        + "|" + columns + "|" + panelRadius;
                 if (signature.equals(styledSystemUiViews.get(view))) return;
                 applyQsTileColumns(view, prefs, enabled);
                 applyQuickPanelTheme(view, enabled ? theme : 0);
