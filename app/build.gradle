@@ -13,8 +13,8 @@ android {
         applicationId 'com.example.fingerprintfx'
         minSdk 30
         targetSdk 30
-        versionCode 31
-        versionName '1.10-Dev'
+        versionCode 32
+        versionName '1.11-Dev'
     }
 }
 
