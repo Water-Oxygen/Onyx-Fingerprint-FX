@@ -567,7 +567,7 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("1.17-Dev · Build 38\n\n• 重做桌面 Dock：独立 DragLayer 悬浮胶囊，不再使用 Hotseat ViewOverlay 遮罩。\n• 四个 Dock 图标自动吸附、横向收拢并上移到胶囊上方，保留独立点击区域。\n• 新增底栏宽度、高度、图标间距、上下位置、圆角与高光调节。\n• 音量面板仅修改 VolumeDialogImpl.mDialogView 背景，不再遍历替换 Dialog 内容视图。\n• 不修改音量窗口触摸区域、Window flags、关闭方法和自动超时消息。\n\n注意：编译成功不等于设备实测通过；需要在目标 crDroid Android 11 上验证 Dock 图标识别与 VolumeDialog 视觉效果。")
+                .setMessage("1.20-Dev · Build 41\n\n• 重做音量液态玻璃：直接为系统音量面板本体绘制玻璃背景，逐项处理原生音量行、滑块和附属按钮，不再添加遮罩视图。\n• 修正 Dock 图标吸附：直接应用聚拢后的最终坐标，避免桌面重排动画打断吸附。\n• Dock 底栏默认缩窄并限制在屏幕宽度的 78% 内，避免出现横跨底部的大块背景。\n• 扩大 Dock 宽高、位置、间距、内边距和图标大小调节范围。\n• 所有数值调节条改为纵向卡片布局，并加长滑动区域。\n• 超级岛保留媒体活动，并支持普通通知标题、内容和应用图标。\n\n注意：编译成功不等于设备实测通过；仍需在目标 crDroid Android 11 上验证音量控件样式、Dock 图标吸附和通知显示。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
