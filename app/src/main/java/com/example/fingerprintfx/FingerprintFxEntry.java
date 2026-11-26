@@ -1397,23 +1397,16 @@ public class FingerprintFxEntry extends XposedModule {
         if (!originalVolumeChildBackgrounds.containsKey(root)) {
             originalVolumeChildBackgrounds.put(root, root.getBackground());
         }
+        // Glass belongs ONLY to the actual volume slider. Never skin the dialog,
+        // row containers, accessory buttons or surrounding SystemUI panel.
         if (root instanceof android.widget.SeekBar) {
             android.widget.SeekBar seek = (android.widget.SeekBar) root;
+            seek.setBackground(createVolumeGlassDrawable(seek, prefs, true));
             seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
-            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66ffffff));
             if (android.os.Build.VERSION.SDK_INT >= 21) {
                 seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
             }
-        } else if (root instanceof android.widget.ImageButton
-                || (root.isClickable() && root.getClass().getSimpleName().contains("Button"))) {
-            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
-            root.setPadding(dpFor(root, 7), dpFor(root, 7),
-                    dpFor(root, 7), dpFor(root, 7));
-        } else if (!isRoot && depth == 1 && root instanceof android.view.ViewGroup
-                && root.getVisibility() == View.VISIBLE) {
-            // Style only the native row containers, not every nested layout.
-            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
-            root.setClipToOutline(true);
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
@@ -1467,15 +1460,13 @@ public class FingerprintFxEntry extends XposedModule {
                 }
                 return;
             }
-            // Keep the real SystemUI hierarchy and touch targets. Glass is applied to
-            // the dialog surface, each volume row, sliders and their native buttons.
+            // Keep the outer VolumeDialog and all row/button containers completely
+            // unskinned. The only glass drawable is attached to the SeekBar itself.
             if (!originalVolumeBackgrounds.containsKey(dialog)) {
                 originalVolumeBackgrounds.put(dialog, dialog.getBackground());
             }
-            // The actual VolumeDialog root is the glass surface; do not add a
-            // separate overlay view or leave the native panel transparent.
-            dialog.setBackground(createVolumeGlassDrawable(dialog, prefs, false));
-            dialog.setClipToOutline(true);
+            dialog.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            dialog.setClipToOutline(false);
             if (rows != null) styleVolumeTree(rows, prefs, true);
             else styleVolumeTree(dialog, prefs, true);
             dialog.invalidate();
