@@ -1332,16 +1332,16 @@ public class FingerprintFxEntry extends XposedModule {
      * This safe fallback animates Workspace and Hotseat only; the ROM retains
      * control of actual app-window and SystemUI transitions.
      */
-    private static void animateLauncherTransition(Activity activity,
+    private static boolean animateLauncherTransition(Activity activity,
             android.content.SharedPreferences prefs, boolean entering) {
         try {
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
             int style = Math.max(0, Math.min(4, prefs.getInt("transition_style", 0)));
-            if (style == 0) return;
+            if (style == 0) return true;
             android.content.res.Resources resources = activity.getResources();
             String packageName = activity.getPackageName();
             View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
-            if (decor == null) return;
+            if (decor == null) return false;
             int workspaceId = resources.getIdentifier("workspace", "id", packageName);
             int hotseatId = resources.getIdentifier("hotseat", "id", packageName);
             ArrayList<View> roots = new ArrayList<>();
@@ -1351,7 +1351,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (hotseat != null && hotseat != workspace) roots.add(hotseat);
             if (roots.isEmpty()) {
                 Log.w(TAG, "Transition skipped: Launcher Workspace/Hotseat roots not found");
-                return;
+                return false;
             }
 
             float density = resources.getDisplayMetrics().density;
@@ -1379,33 +1379,34 @@ public class FingerprintFxEntry extends XposedModule {
                     break;
             }
 
+            int animatedRoots = 0;
             for (View root : roots) {
-                if (root == null || !root.isAttachedToWindow()) continue;
+                if (root == null || !root.isAttachedToWindow()
+                        || root.getWidth() <= 0 || root.getHeight() <= 0) continue;
                 root.animate().cancel();
+                animatedRoots++;
                 root.setPivotX(root.getWidth() * 0.5f);
                 root.setPivotY(root.getHeight() * 0.5f);
-                root.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 if (entering) {
                     root.setAlpha(startAlpha);
                     root.setScaleX(startScale);
                     root.setScaleY(startScale);
                     root.setTranslationY(startY);
                     root.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                            .setDuration(duration).setInterpolator(interpolator)
-                            .withEndAction(() -> root.setLayerType(View.LAYER_TYPE_NONE, null))
-                            .start();
+                            .setDuration(duration).setInterpolator(interpolator).start();
                 } else {
                     root.animate().alpha(startAlpha).scaleX(startScale).scaleY(startScale)
                             .translationY(startY).setDuration(Math.min(220L, duration))
                             .setInterpolator(new CubicBezierInterpolator(0.4f, 0f, 1f, 1f))
-                            .withEndAction(() -> root.setLayerType(View.LAYER_TYPE_NONE, null))
                             .start();
                 }
             }
             Log.i(TAG, "Launcher-side transition started: style=" + style
-                    + ", entering=" + entering + ", roots=" + roots.size());
+                    + ", entering=" + entering + ", roots=" + animatedRoots);
+            return animatedRoots > 0;
         } catch (Throwable error) {
             Log.w(TAG, "Launcher-side transition failed safely", error);
+            return false;
         }
     }
 
