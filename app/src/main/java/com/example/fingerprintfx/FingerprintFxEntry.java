@@ -112,7 +112,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
-                hookVolumeDialogImpl(loader);
+
                 hookSuperIslandMedia(loader);
                 hookSuperIslandNotifications(loader);
                 hookEdgeBackGesture(loader);
@@ -1127,37 +1127,7 @@ public class FingerprintFxEntry extends XposedModule {
      * touchable regions, handler messages, timeout scheduling or dismissal logic.
      * Android 11's own VolumeDialogImpl owns those behaviours.
      */
-    private void hookVolumeDialogImpl(ClassLoader loader) {
-        try {
-            Class<?> type = loader.loadClass("com.android.systemui.volume.VolumeDialogImpl");
-            int count = 0;
-            for (Method method : type.getDeclaredMethods()) {
-                String name = method.getName();
-                if (!"initDialog".equals(name) && !"showH".equals(name)
-                        && !"addRow".equals(name) && !"initRow".equals(name)
-                        && !"updateRowsH".equals(name)
-                        && !"updateVolumeRowSliderH".equals(name)
-                        && !"updateVolumeRowSlider".equals(name)) continue;
-                method.setAccessible(true);
-                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept(chain -> {
-                            Object owner = chain.getThisObject();
-                            Object result = chain.proceed();
-                            Runnable apply = () -> applyVolumeDialogGlass(owner);
-                            Handler handler = mainHandler;
-                            if (handler != null) {
-                                if (Looper.myLooper() == Looper.getMainLooper()) apply.run();
-                                else handler.post(apply);
-                            }
-                            return result;
-                        });
-                count++;
-            }
-            Log.i(TAG, "VolumeDialogImpl safe view hooks installed=" + count);
-        } catch (Throwable error) {
-            Log.w(TAG, "VolumeDialogImpl safe glass hook unavailable", error);
-        }
-    }
+
 
 
     /**
@@ -1363,182 +1333,11 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static final java.util.WeakHashMap<View, Drawable> originalVolumeChildBackgrounds =
-            new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<View, int[]> originalVolumeChildPaddings =
-            new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<View, Boolean> originalVolumeClipStates =
-            new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.SeekBar,
-            android.content.res.ColorStateList[]> originalVolumeSeekBarTints =
-            new java.util.WeakHashMap<>();
-
-    /**
-     * Reuse the proven Build 41 translucent gradient surface, but deliberately
-     * omit every stroke/outline. The glass fill and its soft vertical highlight
-     * remain; no extra overlay view is created.
-     */
-    private static Drawable createVolumeGlassDrawable(View target,
-            android.content.SharedPreferences prefs, boolean compact) {
-        int base = android.graphics.Color.parseColor(
-                prefs.getString("volume_glass_color", "#B820242C"));
-        int alpha = Math.max(10, Math.min(100,
-                prefs.getInt("volume_glass_alpha", 72)));
-        int fill = (base & 0x00ffffff)
-                | (Math.round(android.graphics.Color.alpha(base) * alpha / 100f) << 24);
-        float density = target.getResources().getDisplayMetrics().density;
-        float radius = Math.max(8, Math.min(64,
-                prefs.getInt("volume_glass_radius", 28))) * density;
-        boolean highlightEnabled = prefs.getBoolean("volume_glass_highlight_enabled", true);
-        int highlightStrength = Math.max(0, Math.min(100,
-                prefs.getInt("volume_glass_highlight_strength", 24)));
-        // A restrained top-edge sheen, not a perimeter stroke.
-        float sheen = highlightEnabled ? (highlightStrength / 100f) * 0.18f : 0f;
-        int top = android.graphics.Color.argb(android.graphics.Color.alpha(fill),
-                Math.round(android.graphics.Color.red(fill) * (1f - sheen) + 255f * sheen),
-                Math.round(android.graphics.Color.green(fill) * (1f - sheen) + 255f * sheen),
-                Math.round(android.graphics.Color.blue(fill) * (1f - sheen) + 255f * sheen));
-        GradientDrawable glass = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{top, fill, fill});
-        glass.setCornerRadius(compact ? Math.min(radius, dpFor(target, 22)) : radius);
-        glass.setStroke(0, android.graphics.Color.TRANSPARENT);
-        return glass;
-    }
-
-    private static int dpFor(View view, int value) {
-        return Math.round(value * view.getResources().getDisplayMetrics().density);
-    }
-
-    private static void styleVolumeTree(View root,
-            android.content.SharedPreferences prefs, boolean isRoot) {
-        styleVolumeTree(root, prefs, isRoot, 0);
-    }
-
-    private static void styleVolumeTree(View root,
-            android.content.SharedPreferences prefs, boolean isRoot, int depth) {
-        if (root == null || depth > 32) return;
-        if (!originalVolumeChildBackgrounds.containsKey(root)) {
-            originalVolumeChildBackgrounds.put(root, root.getBackground());
-            originalVolumeChildPaddings.put(root, new int[]{
-                    root.getPaddingLeft(), root.getPaddingTop(),
-                    root.getPaddingRight(), root.getPaddingBottom()});
-            originalVolumeClipStates.put(root, root.getClipToOutline());
-        }
-        if (root instanceof android.widget.SeekBar) {
-            android.widget.SeekBar seek = (android.widget.SeekBar) root;
-            if (!originalVolumeSeekBarTints.containsKey(seek)) {
-                originalVolumeSeekBarTints.put(seek, new android.content.res.ColorStateList[]{
-                        seek.getProgressTintList(), seek.getProgressBackgroundTintList(),
-                        seek.getThumbTintList()});
-            }
-            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
-            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
-            if (android.os.Build.VERSION.SDK_INT >= 21) {
-                seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
-            }
-        } else if (root instanceof android.widget.ImageButton
-                || (root.isClickable() && root.getClass().getSimpleName().contains("Button"))) {
-            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
-            int pad = dpFor(root, 7);
-            root.setPadding(pad, pad, pad, pad);
-        } else if (!isRoot && root instanceof android.view.ViewGroup
-                && root.getVisibility() == View.VISIBLE
-                && "row".equals(String.valueOf(root.getTag()))) {
-            // Style only the actual volume row. Styling every depth-1 wrapper
-            // produced nested rounded surfaces that looked like faint borders.
-            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
-            root.setClipToOutline(false);
-        }
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                styleVolumeTree(group.getChildAt(i), prefs, false, depth + 1);
-            }
-        }
-    }
-
-    private static void restoreVolumeTree(View root) {
-        if (root == null) return;
-        if (root instanceof android.widget.SeekBar) {
-            android.widget.SeekBar seek = (android.widget.SeekBar) root;
-            android.content.res.ColorStateList[] tints = originalVolumeSeekBarTints.remove(seek);
-            if (tints != null && tints.length >= 3) {
-                seek.setProgressTintList(tints[0]);
-                seek.setProgressBackgroundTintList(tints[1]);
-                if (android.os.Build.VERSION.SDK_INT >= 21) seek.setThumbTintList(tints[2]);
-            }
-        }
-        if (originalVolumeChildBackgrounds.containsKey(root)) {
-            root.setBackground(originalVolumeChildBackgrounds.remove(root));
-        }
-        int[] padding = originalVolumeChildPaddings.remove(root);
-        if (padding != null && padding.length == 4) {
-            root.setPadding(padding[0], padding[1], padding[2], padding[3]);
-        }
-        Boolean clip = originalVolumeClipStates.remove(root);
-        if (clip != null) root.setClipToOutline(clip);
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                restoreVolumeTree(group.getChildAt(i));
-            }
-        }
-    }
-
-    private static void applyVolumeDialogGlass(Object owner) {
-        try {
-            android.content.SharedPreferences prefs = remotePrefs;
-            if (owner == null || prefs == null) return;
-            View dialog = null;
-            View rows = null;
-            Class<?> type = owner.getClass();
-            while (type != null) {
-                try {
-                    Field field = type.getDeclaredField("mDialogView");
-                    field.setAccessible(true);
-                    Object value = field.get(owner);
-                    if (value instanceof View) dialog = (View) value;
-                } catch (NoSuchFieldException ignored) { }
-                try {
-                    Field field = type.getDeclaredField("mDialogRowsView");
-                    field.setAccessible(true);
-                    Object value = field.get(owner);
-                    if (value instanceof View) rows = (View) value;
-                } catch (NoSuchFieldException ignored) { }
-                type = type.getSuperclass();
-            }
-            if (dialog == null) {
-                Log.w(TAG, "VolumeDialogImpl.mDialogView not found");
-                return;
-            }
-            if (!prefs.getBoolean("volume_glass_enabled", false)) {
-                restoreVolumeTree(dialog);
-                if (originalVolumeBackgrounds.containsKey(dialog)) {
-                    dialog.setBackground(originalVolumeBackgrounds.remove(dialog));
-                }
-                return;
-            }
-            if (!originalVolumeBackgrounds.containsKey(dialog)) {
-                originalVolumeBackgrounds.put(dialog, dialog.getBackground());
-            }
-            // Preserve Build 41's dialog glass fill; its border stroke is removed.
-            dialog.setBackground(createVolumeGlassDrawable(dialog, prefs, false));
-            dialog.setClipToOutline(false);
-            if (rows != null) styleVolumeTree(rows, prefs, true);
-            else styleVolumeTree(dialog, prefs, true);
-            dialog.invalidate();
-        } catch (Throwable error) {
-            Log.w(TAG, "Volume glass styling skipped", error);
-        }
-    }
-
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
         android.content.SharedPreferences prefs = remotePrefs;
         if (prefs == null) return;
-        boolean anyCustomizationEnabled = prefs.getBoolean("volume_glass_enabled", false)
-                || prefs.getBoolean("status_clock_bg_enabled", false)
+        boolean anyCustomizationEnabled = prefs.getBoolean("status_clock_bg_enabled", false)
                 || prefs.getBoolean("status_clock_text_bold", false)
                 || prefs.getBoolean("status_clock_text_color_enabled", false)
                 || prefs.getInt("status_clock_text_size", 100) != 100
@@ -1875,43 +1674,6 @@ public class FingerprintFxEntry extends XposedModule {
             view.setClipToOutline(true);
             view.invalidateOutline();
         } catch (Throwable error) { Log.w(TAG, "Notification corner styling skipped", error); }
-    }
-
-    private static final java.util.WeakHashMap<View, Drawable> originalVolumeBackgrounds =
-            new java.util.WeakHashMap<>();
-
-    private static void applyGlassBackground(View target,
-            android.content.SharedPreferences prefs) {
-        if (target == null || prefs == null) return;
-        if (!prefs.getBoolean("volume_glass_enabled", false)) {
-            if (originalVolumeBackgrounds.containsKey(target)) {
-                target.setBackground(originalVolumeBackgrounds.remove(target));
-            }
-            return;
-        }
-        try {
-            if (!originalVolumeBackgrounds.containsKey(target)) {
-                originalVolumeBackgrounds.put(target, target.getBackground());
-            }
-            int base = android.graphics.Color.parseColor(
-                    prefs.getString("volume_glass_color", "#B820242C"));
-            int alpha = Math.max(10, Math.min(100, prefs.getInt("volume_glass_alpha", 72)));
-            int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
-            int edgeAlpha = Math.max(0, Math.min(100,
-                    prefs.getInt("volume_glass_stroke_alpha", 42)));
-            int stroke = (Math.round(255f * edgeAlpha / 100f) << 24) | 0x00ffffff;
-            float density = target.getResources().getDisplayMetrics().density;
-            float radius = Math.max(8, Math.min(40,
-                    prefs.getInt("volume_glass_radius", 24))) * density;
-            GradientDrawable glass = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{fill | 0x08000000, fill, fill});
-            glass.setCornerRadius(radius);
-            glass.setStroke(0, android.graphics.Color.TRANSPARENT);
-            target.setBackground(glass);
-            // Keep the platform's original window, touch-region and timeout behaviour intact.
-            target.invalidate();
-        } catch (Throwable error) { Log.w(TAG, "Volume glass styling skipped", error); }
     }
 
     private static View dockCapsuleView;
