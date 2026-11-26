@@ -1647,6 +1647,8 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> dockOverlays
             = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, Boolean> dockLegacyCleaned
+            = new java.util.WeakHashMap<>();
 
     private static void applyDockGlass(Activity activity) {
         try {
@@ -1658,8 +1660,21 @@ public class FingerprintFxEntry extends XposedModule {
             if (hotseat == null) return;
             android.graphics.drawable.Drawable old = dockOverlays.remove(hotseat);
             if (old != null) hotseat.getOverlay().remove(old);
-            // Keep the launcher Hotseat transparent and preserve its original
-            // dimensions/padding. The capsule is drawn only around its icon children.
+            // Clean up the oversized Hotseat background/padding from the previous implementation once.
+            if (!dockLegacyCleaned.containsKey(hotseat)) {
+                if (hotseat.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+                    int density = Math.max(1, (int) activity.getResources().getDisplayMetrics().density);
+                    int oldH = Math.max(0, prefs.getInt("dock_glass_padding_h", 4)) * density;
+                    int oldV = Math.max(0, prefs.getInt("dock_glass_padding_v", 3)) * density;
+                    hotseat.setPadding(Math.max(0, hotseat.getPaddingLeft() - oldH),
+                            Math.max(0, hotseat.getPaddingTop() - oldV),
+                            Math.max(0, hotseat.getPaddingRight() - oldH),
+                            Math.max(0, hotseat.getPaddingBottom() - oldV));
+                    hotseat.setBackground(null);
+                }
+                dockLegacyCleaned.put(hotseat, Boolean.TRUE);
+            }
+            // The separate capsule is drawn only around visible icon children.
             if (!prefs.getBoolean("dock_glass_enabled", false)) return;
             if (!(hotseat instanceof android.view.ViewGroup)) return;
             android.view.ViewGroup group = (android.view.ViewGroup) hotseat;
