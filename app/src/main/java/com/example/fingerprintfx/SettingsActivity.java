@@ -468,13 +468,13 @@ public class SettingsActivity extends Activity {
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
-        seek("底栏宽度", "dock_glass_width", 120, 360, 240, " dp");
-        seek("底栏高度", "dock_glass_height", 44, 100, 64, " dp");
-        seek("图标吸附间距", "dock_glass_icon_gap", 0, 24, 8, " dp");
-        seek("底栏上下位置", "dock_glass_offset_y", -32, 32, -10, " dp");
-        seek("底座圆角", "dock_glass_radius", 8, 60, 32, " dp");
-        seek("左右内边距", "dock_glass_padding_h", 0, 32, 8, " dp");
-        seek("上下内边距", "dock_glass_padding_v", 0, 24, 8, " dp");
+        seek("底栏宽度", "dock_glass_width", 120, 600, 280, " dp");
+        seek("底栏高度", "dock_glass_height", 40, 180, 72, " dp");
+        seek("图标吸附间距", "dock_glass_icon_gap", 0, 48, 8, " dp");
+        seek("底栏上下位置", "dock_glass_offset_y", -100, 100, -10, " dp");
+        seek("底座圆角", "dock_glass_radius", 4, 100, 32, " dp");
+        seek("左右内边距", "dock_glass_padding_h", 0, 64, 8, " dp");
+        seek("上下内边距", "dock_glass_padding_v", 0, 48, 8, " dp");
         seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
         title("桌面图标");
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
@@ -537,9 +537,10 @@ public class SettingsActivity extends Activity {
         toggle("启用超级岛", "在状态栏顶部显示动态胶囊；关闭后立即移除悬浮窗口", "super_island_enabled", false);
         toggle("媒体播放活动", "显示当前歌曲、艺人、专辑封面和播放状态", "super_island_media_enabled", true);
         toggle("显示专辑封面", "优先显示媒体会话提供的专辑封面；无封面时显示应用图标", "super_island_artwork_enabled", true);
-        seek("胶囊宽度", "super_island_width", 160, 280, 204, " dp");
-        seek("顶部偏移", "super_island_top_offset", 0, 40, 18, " dp");
-        card("Android 11 适配", "当前第一阶段读取 SystemUI 的 NotificationMediaManager 和 MediaController，不额外申请通知读取权限。点击胶囊可展开媒体信息，点击播放按钮可控制播放/暂停。计时器、录音和普通通知活动尚未接入，不会显示无效开关。");
+        toggle("普通通知活动", "显示最近收到的普通通知应用名称、标题与内容；通知被清除后同步收起", "super_island_notifications_enabled", true);
+        seek("胶囊宽度", "super_island_width", 160, 360, 240, " dp");
+        seek("顶部偏移", "super_island_top_offset", 0, 80, 18, " dp");
+        card("Android 11 适配", "超级岛优先展示正在播放的媒体活动；没有媒体活动时展示最近的普通通知。点击胶囊可展开信息。通知内容来自 SystemUI 当前通知列表，不额外申请通知读取权限。");
         card("资源来源", "播放/暂停图标来自本次提供的 res 资源包；胶囊背景、圆角、描边和展开动画由 Water 绘制，以适配 Android 11。");
     }
 
@@ -549,8 +550,8 @@ public class SettingsActivity extends Activity {
         colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
         seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
         seek("边缘高光", "volume_glass_stroke_alpha", 0, 100, 42, "%");
-        seek("圆角半径", "volume_glass_radius", 8, 40, 24, " dp");
-        card("Android 11 兼容说明", "只修改 VolumeDialogImpl.mDialogView 的背景，不修改系统音量窗口标志、触摸区域、关闭逻辑或自动消失计时。使用半透明渐变、描边和高光模拟玻璃质感，不伪称具有 Android 12+ 的实时背景模糊。");
+        seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
+        card("整体液态玻璃说明", "直接改造系统音量面板内部：每条音量控制独立玻璃底座、滑动轨道与滑块做玻璃高光、附属图标按钮做圆形玻璃按钮；不额外叠加遮罩视图，不改变系统原有触摸区域、音量控制和自动收起逻辑。Android 11 不保证系统级实时背景模糊。");
     }
 
     private void aboutPage() {
@@ -712,7 +713,8 @@ public class SettingsActivity extends Activity {
         SeekBar bar=new SeekBar(this); bar.setMax(max-min); bar.setProgress(current-min);
         bar.setProgressTintList(ColorStateList.valueOf(PRIMARY));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(SURFACE_HIGH));
-        bar.setMinHeight(dp(44));
+        bar.setMinHeight(dp(52));
+        bar.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(52)));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
             public void onStartTrackingTouch(SeekBar b){}
