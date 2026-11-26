@@ -779,6 +779,24 @@ public class FingerprintFxEntry extends XposedModule {
         } catch (Throwable error) {
             Log.w(TAG, "SystemUI attach fallback unavailable", error);
         }
+        try {
+            Method visibility = View.class.getDeclaredMethod("setVisibility", int.class);
+            visibility.setAccessible(true);
+            hook(visibility).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        if (Integer.valueOf(View.VISIBLE).equals(chain.getArg(0))) {
+                            Object target = chain.getThisObject();
+                            if (target instanceof View) {
+                                applySystemUiCustomizationTree((View) target);
+                            }
+                        }
+                        return result;
+                    });
+            Log.i(TAG, "SystemUI visibility refresh hook installed");
+        } catch (Throwable error) {
+            Log.w(TAG, "SystemUI visibility refresh hook unavailable", error);
+        }
         if (addViewHooks == 0) Log.w(TAG, "No ViewGroup.addView overload was hooked");
     }
 
