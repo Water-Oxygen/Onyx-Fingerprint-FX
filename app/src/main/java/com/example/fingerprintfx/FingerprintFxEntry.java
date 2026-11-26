@@ -1277,6 +1277,7 @@ public class FingerprintFxEntry extends XposedModule {
                             && owner instanceof Activity) {
                         launcherActivity = new WeakReference<>((Activity) owner);
                         scheduleDesktopAnimation((Activity) owner);
+                        scheduleAppTransitionEnter((Activity) owner);
                     }
                     return result;
                 });
