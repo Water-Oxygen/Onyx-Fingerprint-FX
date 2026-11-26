@@ -49,10 +49,6 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v26", true)
                     .commit();
         }
-        if (!prefs.getBoolean("safe_defaults_v29", false)) {
-            prefs.edit().putBoolean("animation_blur_enabled", false)
-                    .putBoolean("safe_defaults_v29", true).commit();
-        }
         if (!prefs.getBoolean("safe_defaults_v28", false)) {
             prefs.edit().putBoolean("unlock_mid_blur_enabled", false)
                     .putInt("unlock_mid_blur", 12)

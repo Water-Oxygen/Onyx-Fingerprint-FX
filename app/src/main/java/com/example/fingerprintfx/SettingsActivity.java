@@ -549,20 +549,24 @@ public class SettingsActivity extends Activity {
     }
 
     private void animationBlurSettings() {
-        title("动画模糊总控");
-        toggle("启用动画模糊", "总开关：关闭后所有已接入模糊渲染的动画都保持清晰；开启后再按各动画强度分别控制", "animation_blur_enabled", false);
-        card("适配说明", "总开关只控制已接入模糊渲染器的动画。Android 11 不支持 Android 12 的 RenderEffect，未完成独立渲染适配的动画不会伪装成已生效。");
+        title("动画模糊设置");
+        card("使用方式", "动画是否运行仍由各功能原本的「启用」开关控制。这里的模糊开关只是对应动画的附加效果，不会代替或覆盖原功能总开关。");
         title("解锁过渡模糊");
         toggle("启用中段模糊", "仅在解锁过渡动画约 50% 进度时启用模糊；关闭后中段画面保持清晰", "unlock_mid_blur_enabled", false);
         seek("中段模糊强度", "unlock_mid_blur", 0, 40, 12, " px");
         card("说明", "中段模糊只作用于锁屏与桌面交接阶段，不应模糊最终桌面。强度为 0 时等同于关闭模糊。");
         title("各动画模糊强度");
-        seek("指纹反馈动画", "fingerprint_blur", 0, 32, 0, " px");
-        seek("桌面图标飞入动画", "desktop_flyin_blur", 0, 32, 0, " px");
-        seek("桌面解锁过渡动画", "desktop_transition_blur", 0, 40, 12, " px");
-        seek("手势侧栏动画", "sidebar_blur", 0, 24, 0, " px");
-        seek("Super Island 动画", "super_island_blur", 0, 24, 0, " px");
-        card("兼容性提示", "Android 11 的跨窗口实时背景模糊能力受 ROM 与 Surface 实现限制。这里的强度值需要由对应动画渲染器读取；未接入的动画不会因为出现滑块就自动产生模糊。");
+        toggle("指纹反馈模糊", "附加于「启用指纹特效」功能开关；关闭后指纹动画保持清晰", "fingerprint_blur_enabled", false);
+        seek("指纹反馈动画模糊度", "fingerprint_blur", 0, 32, 0, " px");
+        toggle("桌面图标飞入模糊", "附加于桌面图标飞入动画开关", "desktop_flyin_blur_enabled", false);
+        seek("桌面图标飞入模糊度", "desktop_flyin_blur", 0, 32, 0, " px");
+        toggle("桌面解锁过渡模糊", "附加于桌面解锁过渡动画开关", "desktop_transition_blur_enabled", false);
+        seek("桌面解锁过渡模糊度", "desktop_transition_blur", 0, 40, 12, " px");
+        toggle("手势侧栏动画模糊", "附加于手势侧栏功能开关", "sidebar_blur_enabled", false);
+        seek("手势侧栏模糊度", "sidebar_blur", 0, 24, 0, " px");
+        toggle("Super Island 动画模糊", "附加于 Super Island 功能开关", "super_island_blur_enabled", false);
+        seek("Super Island 模糊度", "super_island_blur", 0, 24, 0, " px");
+        card("兼容性提示", "模糊开关与模糊强度分别控制是否应用和应用程度。Android 11 的跨窗口实时背景模糊能力受 ROM 与 Surface 实现限制；未接入渲染器的项目不会因设置项存在而自动生效。");
     }
 
     private void volumeGlassSettings() {
