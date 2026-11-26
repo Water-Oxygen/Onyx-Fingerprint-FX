@@ -31,10 +31,8 @@ import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.ProgressBar;
 import android.widget.Toast;
 import android.graphics.drawable.GradientDrawable;
-import android.view.animation.CycleInterpolator;
 
 import io.github.libxposed.api.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
@@ -52,7 +50,6 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile Context appContext;
     private static volatile Overlay overlay;
     private static volatile BottomOverlay bottomOverlay;
-    private static volatile CredentialOverlay credentialOverlay;
     private static volatile android.content.SharedPreferences launcherPrefs;
     private static volatile long lastDesktopAnimation;
     private static volatile boolean desktopAnimationPending;
@@ -102,7 +99,6 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
                 hookEdgeBackGesture(loader);
-                hookCredentialFeedback(loader);
             } else {
                 log(Log.INFO, TAG, "Visual hooks skipped because auto-disable is set");
             }
@@ -1205,7 +1201,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static void scheduleDesktopAnimation(Activity activity) {
+    private static final class BottomOverlay {
         android.content.SharedPreferences prefs = launcherPrefs;
         Handler handler = mainHandler;
         if (prefs == null || handler == null || activity == null) return;
