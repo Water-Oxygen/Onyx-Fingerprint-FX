@@ -570,7 +570,9 @@ public class SettingsActivity extends Activity {
         colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
         seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
         seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
-        card("效果说明", "保留 Build 41 的系统音量面板、音量行、滑动轨道和附属按钮玻璃效果；只删除描边，不添加额外悬浮层或遮罩。音量调节、触摸区域和自动收起逻辑保持系统原样。");
+        toggle("顶部边缘高光", "仅显示玻璃顶部柔和反光，不绘制四周描边", "volume_glass_highlight_enabled", true);
+        seek("边缘高光强度", "volume_glass_highlight_strength", 0, 100, 24, "%");
+        card("效果说明", "仅对音量面板和实际音量行应用玻璃背景，避免嵌套容器形成多重轮廓。边缘高光是顶部渐变反光，不是边框；关闭后仍保留原有透明玻璃底色。");
     }
 
     private void aboutPage() {
