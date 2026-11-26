@@ -1343,6 +1343,7 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getInt("status_clock_text_size", 100) != 100
                 || prefs.getBoolean("notification_enabled", false)
                 || prefs.getBoolean("lockscreen_enabled", false)
+                || prefs.getBoolean("hyper_clock_enabled", false)
                 || prefs.getBoolean("lockscreen_tiles_enabled", false)
                 || prefs.getBoolean("qs_enabled", false);
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
@@ -1437,7 +1438,8 @@ public class FingerprintFxEntry extends XposedModule {
                 style = prefs.getInt("notification_animation_style", 0);
                 kind = "notification";
             } else {
-                enabled = prefs.getBoolean("lockscreen_enabled", false);
+                enabled = prefs.getBoolean("lockscreen_enabled", false)
+                        || (lockscreenClock && prefs.getBoolean("hyper_clock_enabled", false));
                 boolean clock = lockscreenClock;
                 alphaPercent = prefs.getInt(clock ? "lockscreen_clock_alpha" : "lockscreen_shortcut_alpha", 100);
                 scalePercent = prefs.getInt(clock ? "lockscreen_clock_scale" : "lockscreen_shortcut_scale", 100);
@@ -1455,7 +1457,15 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_clock_bg_enabled", false) : false)
                     + "|" + (lockscreenClock ? prefs.getString("lockscreen_clock_bg_color", "#80333333") : "")
                     + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_bg_alpha", 45) : 45)
-                    + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_bg_radius", 20) : 20);
+                    + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_bg_radius", 20) : 20)
+                    + "|" + (lockscreenClock ? prefs.getBoolean("hyper_clock_enabled", false) : false)
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_style", 0) : 0)
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_font_uri", "") : "")
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_size", 100) : 100)
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_weight", 650) : 650)
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_spacing", 0) : 0)
+                    + "|" + (lockscreenClock ? prefs.getBoolean("hyper_clock_multicolor", false) : false)
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_color", "#FFFFFFFF") : "");
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
             if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
@@ -1560,6 +1570,8 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                 }
             }
+            HyperOsClockStyler.apply(root, prefs,
+                    enabled && prefs.getBoolean("hyper_clock_enabled", false));
         } catch (Throwable error) {
             Log.w(TAG, "Lockscreen clock styling skipped", error);
         }
