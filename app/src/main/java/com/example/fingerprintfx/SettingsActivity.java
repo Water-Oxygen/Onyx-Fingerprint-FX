@@ -102,7 +102,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 新增 Android 17 风格控制中心布局配置入口。\n\n注意：锁屏时钟外观、QS 面板与磁贴样式、Dock 四图标悬浮底座和图标微调已接入；磁贴重排与任意列数仍未开放。")
+                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 完全移除控制中心面板主题、磁贴主题及对应 Hook。\n• 快捷磁贴仅保留大小与透明度微调。\n\n注意：控制中心配色、背景和磁贴形状均交由系统原生管理。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -231,7 +231,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
             categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
-            categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
+            categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
             categoryCard(grid, tileSize, "音量面板", "液态玻璃外观", "palette", 8);
@@ -505,21 +505,8 @@ public class SettingsActivity extends Activity {
     }
 
     private void systemUiCustomizationSettings() {
-        title("控制中心面板");
-        toggle("启用控制中心面板外观", "调整 QS 面板背景与配色；关闭后恢复系统原样", "qs17_enabled", false);
-        choice("面板主题", "qs17_theme",
-                new String[]{"系统默认", "Material You", "Pixel Blue", "HyperOS Blue", "iOS", "AMOLED", "Water Aqua"}, 1);
-        seek("面板透明度", "qs17_panel_alpha", 20, 100, 92, "%");
-        seek("面板圆角", "qs17_panel_radius", 0, 40, 28, " dp");
-        seek("每行磁贴数量", "qs17_columns", 2, 6, 4, " 个");
-
-        title("快捷磁贴");
-        toggle("启用磁贴样式调整", "修改快捷开关磁贴的颜色、形状、透明度与大小", "qs_enabled", false);
-        choice("磁贴主题", "qs_theme",
-                new String[]{"系统默认", "Material You", "Pixel Blue", "HyperOS Blue", "iOS", "AMOLED", "Water Aqua"}, 0);
-        choice("磁贴形状", "qs_tile_shape",
-                new String[]{"系统默认", "圆角矩形", "胶囊", "圆形"}, 0);
-        seek("磁贴圆角", "qs_tile_corner_radius", 4, 36, 18, " dp");
+        title("快捷磁贴基础调整");
+        toggle("启用快捷磁贴微调", "仅调整快捷磁贴大小与透明度；不修改控制中心面板主题、磁贴主题、颜色或形状", "qs_enabled", false);
         seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
         seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
 
@@ -528,7 +515,7 @@ public class SettingsActivity extends Activity {
         seek("通知卡片透明度", "notification_alpha", 20, 100, 100, "%");
         seek("通知卡片大小", "notification_scale", 80, 120, 100, "%");
 
-        card("适配说明", "已接入当前 SystemUI DEX 中的 QSContainerImpl、QSPanel、QSTileView 与 TileLayout 相关视图识别。面板背景和磁贴外观可直接修改；磁贴排序、任意列数重排暂不显示为可用选项，避免保存了设置却没有实际效果。");
+        card("控制中心说明", "面板主题和磁贴主题功能及对应 Hook 已移除，控制中心面板与磁贴颜色、背景和形状完全交由系统管理。快捷磁贴仅保留可选的大小与透明度微调。");
     }
 
     private void statusClockSettings() {
