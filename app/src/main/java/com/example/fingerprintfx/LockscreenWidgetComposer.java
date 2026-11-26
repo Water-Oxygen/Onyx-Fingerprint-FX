@@ -1,0 +1,164 @@
+package com.example.fingerprintfx;
+
+import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.WeakHashMap;
+
+/** Reversible custom widgets hosted inside the ROM's keyguard clock/status container. */
+final class LockscreenWidgetComposer {
+    private static final Map<ViewGroup, FrameLayout> LAYERS =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<String, Typeface> FONTS =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    private LockscreenWidgetComposer() {}
+
+    static void apply(View view, SharedPreferences prefs) {
+        if (!(view instanceof ViewGroup) || prefs == null) return;
+        String cls = view.getClass().getName();
+        if (!cls.contains("KeyguardStatusView") && !cls.contains("KeyguardClockSwitch")) return;
+        ViewGroup host = (ViewGroup) view;
+        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
+            FrameLayout old = LAYERS.remove(host);
+            if (old != null) try { host.removeView(old); } catch (Throwable ignored) {}
+            return;
+        }
+        FrameLayout layer = LAYERS.get(host);
+        if (layer == null || layer.getParent() != host) {
+            if (layer != null && layer.getParent() instanceof ViewGroup)
+                ((ViewGroup) layer.getParent()).removeView(layer);
+            layer = new FrameLayout(host.getContext());
+            layer.setClipChildren(false);
+            layer.setClipToPadding(false);
+            layer.setClickable(false);
+            layer.setFocusable(false);
+            layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
+            LAYERS.put(host, layer);
+        }
+        final FrameLayout target = layer;
+        final String raw = prefs.getString("lockscreen_widget_layout", "[]");
+        host.post(() -> rebuild(host, target, raw, prefs));
+    }
+
+    private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
+                                SharedPreferences prefs) {
+        if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+        layer.removeAllViews();
+        int sw=host.getWidth(), sh=host.getHeight();
+        JSONArray array;
+        try { array=new JSONArray(raw); } catch(Throwable e) { return; }
+        for(int i=0;i<Math.min(array.length(),24);i++) {
+            JSONObject o=array.optJSONObject(i);
+            if(o==null || !o.optBoolean("enabled",true)) continue;
+            String type=o.optString("type","text");
+            String value=o.optString("text","Water");
+            int x=clamp(o.optInt("x",8),0,100), y=clamp(o.optInt("y",8),0,100);
+            int w=clamp(o.optInt("w",84),4,100), h=clamp(o.optInt("h",16),4,100);
+            int color=color(o.optString("color","#FFFFFFFF"),Color.WHITE);
+            int bg=color(o.optString("background","#00000000"),Color.TRANSPARENT);
+            int size=clamp(o.optInt("size",28),8,120);
+            int alpha=clamp(o.optInt("alpha",100),0,100);
+            int radius=clamp(o.optInt("radius",18),0,80);
+            int style=clamp(o.optInt("style",0),0,4);
+            View v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs);
+            if(v==null) continue;
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
+                    Math.max(1,sw*w/100),Math.max(1,sh*h/100));
+            lp.leftMargin=Math.max(0,(sw-lp.width)*x/100);
+            lp.topMargin=Math.max(0,(sh-lp.height)*y/100);
+            layer.addView(v,lp);
+        }
+        layer.bringToFront();
+    }
+
+    private static View make(ViewGroup host,String type,String value,int color,int bg,
+            int size,int alpha,int radius,int style,JSONObject o,SharedPreferences prefs) {
+        if("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
+        TextView t;
+        if("clock".equals(type)) {
+            TextClock c=new TextClock(host.getContext());
+            String[] formats={"HH:mm","h:mm","HH\\nmm","HH:mm:ss","h:mm a"};
+            c.setFormat12Hour(formats[style]); c.setFormat24Hour(formats[style]);
+            t=c;
+        } else if("date".equals(type)) {
+            TextClock c=new TextClock(host.getContext());
+            String f=o.optString("format","EEEE, MMM d");
+            c.setFormat12Hour(f); c.setFormat24Hour(f); t=c;
+        } else {
+            t=new TextView(host.getContext()); t.setText(value);
+            if(style==1)t.setTypeface(Typeface.create("sans-serif-light",0));
+            if(style==2)t.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
+            if(style==3)t.setTypeface(Typeface.create("serif",0));
+            if(style==4)t.setTypeface(Typeface.create("monospace",0));
+        }
+        t.setTextColor(color); t.setTextSize(size); t.setAlpha(alpha/100f);
+        t.setIncludeFontPadding(false); t.setGravity(o.optInt("gravity",Gravity.CENTER));
+        t.setMaxLines(o.optInt("maxLines",2));
+        if("pill".equals(type)||"button".equals(type)||bg!=Color.TRANSPARENT) {
+            GradientDrawable d=new GradientDrawable();
+            d.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+            d.setCornerRadius(dp(host,radius));
+            if(o.optBoolean("stroke",false))
+                d.setStroke(dp(host,1),color(o.optString("strokeColor","#66FFFFFF"),0x66ffffff));
+            t.setBackground(d); t.setPadding(dp(host,8),dp(host,3),dp(host,8),dp(host,3));
+        }
+        if(o.optBoolean("shadow",false))t.setShadowLayer(dp(host,3),0,dp(host,1),0x88000000);
+        Typeface custom=font(host,prefs.getString("hyper_clock_font_uri",""));
+        if(custom!=null&&o.optBoolean("useCustomFont",true))
+            t.setTypeface(Typeface.create(custom,clamp(o.optInt("weight",500),100,900),false));
+        return t;
+    }
+
+    private static Typeface font(View host,String raw) {
+        if(raw==null||raw.isEmpty())return null;
+        Typeface cached=FONTS.get(raw); if(cached!=null)return cached;
+        File f=new File(host.getContext().getCacheDir(),"oxygen-widget-font-"+raw.hashCode());
+        try {
+            if(!f.isFile()||f.length()==0) {
+                try(InputStream in=host.getContext().getContentResolver().openInputStream(Uri.parse(raw));
+                    FileOutputStream out=new FileOutputStream(f)) {
+                    if(in==null)return null; byte[] b=new byte[8192]; int n;
+                    while((n=in.read(b))>0)out.write(b,0,n);
+                }
+            }
+            Typeface tf=Typeface.createFromFile(f); FONTS.put(raw,tf); return tf;
+        } catch(Throwable ignored){return null;}
+    }
+
+    private static final class Ring extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int c,b,a,s;
+        Ring(android.content.Context x,int color,int bg,int alpha,int style){
+            super(x);c=color;b=bg;a=alpha;s=style;setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.42f;
+            p.setAlpha(Math.round(a*2.55f));
+            if(b!=Color.TRANSPARENT){p.setColor(b);p.setStyle(Paint.Style.FILL);canvas.drawCircle(x,y,r,p);}
+            p.setColor(c);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*(s==1?.1f:.045f)));
+            canvas.drawCircle(x,y,r,p);
+            if(s==2||s==3)canvas.drawCircle(x,y,r*.72f,p);
+            if(s==4){p.setStrokeWidth(Math.max(1,r*.08f));canvas.drawArc(x-r,y-r,x+r,y+r,205,110,false,p);}
+        }
+    }
+    private static int color(String s,int fallback){try{return Color.parseColor(s);}catch(Throwable e){return fallback;}}
+    private static int clamp(int n,int a,int b){return Math.max(a,Math.min(b,n));}
+    private static int dp(View v,int n){return Math.round(n*v.getResources().getDisplayMetrics().density);}
+}
