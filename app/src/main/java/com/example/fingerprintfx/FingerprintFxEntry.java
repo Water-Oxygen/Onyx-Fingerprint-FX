@@ -445,6 +445,10 @@ public class FingerprintFxEntry extends XposedModule {
         private WindowManager.LayoutParams params;
         private boolean attached;
         private boolean dismissing;
+        // Generation tokens prevent stale animation end-actions from removing a
+        // panel that has already been reopened.
+        private int panelGeneration;
+        private int otherGeneration;
         private boolean left;
         private boolean showingOtherApps;
         private int selected = -1;
@@ -515,6 +519,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private void attachPanel(int width, int height) {
+            final int generation = ++panelGeneration;
             android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
             panelHeight = height;
             topOnScreen = Math.max(dp(12), (metrics.heightPixels - panelHeight) / 2);
@@ -680,6 +685,7 @@ public class FingerprintFxEntry extends XposedModule {
             otherParams.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
             otherParams.x = dp(58);
             otherParams.y = topOnScreen;
+            final int generation = ++otherGeneration;
             try {
                 manager.addView(otherPanel, otherParams);
                 otherAttached = true;
@@ -712,12 +718,14 @@ public class FingerprintFxEntry extends XposedModule {
 
         private void closeOtherApps() {
             if (!otherAttached || otherPanel == null) return;
+            final int generation = ++otherGeneration;
             otherPanel.animate().cancel();
             otherPanel.animate().alpha(0f).scaleX(0.97f).scaleY(0.98f)
                     .setDuration(150L).setInterpolator(new DecelerateInterpolator())
                     .withEndAction(() -> {
+                        if (generation != otherGeneration || !otherAttached) return;
                         try {
-                            if (otherPanel.getParent() != null) manager.removeView(otherPanel);
+                            if (otherPanel.getParent() != null) manager.removeViewImmediate(otherPanel);
                         } catch (Throwable error) {
                             Log.w(TAG, "Could not close other-apps grid", error);
                         }
@@ -851,8 +859,8 @@ public class FingerprintFxEntry extends XposedModule {
                 scrollView.scrollBy(0, Math.round(rawY - lastTouchY));
             }
             lastTouchY = rawY;
-            float localY = rawY - topOnScreen;
-            int index = Math.round((localY - dp(3)) / Math.max(1, rowHeight));
+            float localY = rawY - topOnScreen + scrollView.getScrollY();
+            int index = (int) ((localY - dp(3)) / Math.max(1, rowHeight));
             if (index < 0 || index >= Math.min(visibleAppCount, apps.size())) index = -1;
             selected = index;
         }
@@ -860,7 +868,7 @@ public class FingerprintFxEntry extends XposedModule {
         void finishGestureAt(float rawX, float rawY) {
             // Releasing over empty space deliberately leaves the rail open.
             if (!containsMainPanelPoint(rawX, rawY)) return;
-            float localY = rawY - topOnScreen - dp(3);
+            float localY = rawY - topOnScreen - dp(3) + scrollView.getScrollY();
             int index = (int) (localY / Math.max(1, rowHeight));
             if (index >= 0 && index < Math.min(visibleAppCount, apps.size())) {
                 launchFullscreen(apps.get(index));
@@ -869,25 +877,33 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private void launchFullscreen(SidebarApp app) {
+            if (app == null || app.intent == null) return;
             final Intent launch = new Intent(app.intent);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            try {
-                context.startActivity(launch);
-            } catch (Throwable error) {
-                Log.w(TAG, "Android rejected app launch request: " + app.packageName, error);
-                Toast.makeText(context, "无法打开应用：" + app.label, Toast.LENGTH_LONG).show();
-                return;
-            }
-            // A successful startActivity call must never be reported as a launch failure.
-            if (remotePrefs != null) {
-                String key = "sidebar_clicks_" + app.packageName;
-                int oldCount = remotePrefs.getInt(key, 0);
-                remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
-            }
-            Log.i(TAG, "Android accepted app launch request from sidebar: " + app.packageName);
-            dismissAnimated();
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            // Tear down both SystemUI-owned windows synchronously before asking
+            // ActivityTaskManager to switch apps. Do not leave a ViewPropertyAnimator
+            // end-action running across the SystemUI window/focus transition.
+            dismiss();
+            Handler handler = new Handler(Looper.getMainLooper());
+            handler.postDelayed(() -> {
+                try {
+                    context.startActivity(launch);
+                    if (remotePrefs != null) {
+                        String key = "sidebar_clicks_" + app.packageName;
+                        int oldCount = remotePrefs.getInt(key, 0);
+                        remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
+                    }
+                    Log.i(TAG, "Android accepted app launch request from sidebar: " + app.packageName);
+                } catch (Throwable error) {
+                    Log.e(TAG, "Android rejected app launch request: " + app.packageName, error);
+                    try {
+                        Toast.makeText(context, "无法打开应用：" + app.label, Toast.LENGTH_LONG).show();
+                    } catch (Throwable toastError) {
+                        Log.w(TAG, "Could not show app launch error", toastError);
+                    }
+                }
+            }, 80L);
         }
 
         boolean isAttached() {
@@ -906,8 +922,9 @@ public class FingerprintFxEntry extends XposedModule {
                     .translationX(left ? -dp(12) : dp(12))
                     .setDuration(180L).setInterpolator(new DecelerateInterpolator())
                     .withEndAction(() -> {
+                        if (generation != panelGeneration || !dismissing) return;
                         try {
-                            if (panel.getParent() != null) manager.removeView(panel);
+                            if (panel.getParent() != null) manager.removeViewImmediate(panel);
                         } catch (Throwable error) {
                             Log.w(TAG, "Could not remove dismissed sidebar", error);
                         }
@@ -917,21 +934,30 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void dismiss() {
-            if (otherAttached && otherPanel != null) {
+            // Invalidate pending animation callbacks before removing either window.
+            panelGeneration++;
+            otherGeneration++;
+            if (otherPanel != null) {
                 try {
                     otherPanel.animate().cancel();
-                    if (otherPanel.getParent() != null) manager.removeView(otherPanel);
-                } catch (Throwable ignored) { }
+                    if (otherPanel.getParent() != null) manager.removeViewImmediate(otherPanel);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Immediate grid cleanup failed", error);
+                }
             }
             otherAttached = false;
-            if (attached) {
+            if (panel != null) {
                 try {
                     panel.animate().cancel();
-                    manager.removeView(panel);
-                } catch (Throwable ignored) { }
+                    if (panel.getParent() != null) manager.removeViewImmediate(panel);
+                } catch (Throwable error) {
+                    Log.w(TAG, "Immediate sidebar cleanup failed", error);
+                }
             }
             attached = false;
             dismissing = false;
+            lastTouchY = -1f;
+            selected = -1;
         }
 
         private static final class SidebarApp {
@@ -976,71 +1002,55 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private void hookSystemUiCustomization(ClassLoader loader) {
-        int addViewHooks = 0;
-        try {
-            for (Method method : android.view.ViewGroup.class.getDeclaredMethods()) {
-                Class<?>[] parameters = method.getParameterTypes();
-                if (!"addView".equals(method.getName()) || parameters.length == 0
-                        || !View.class.isAssignableFrom(parameters[0])) continue;
-                method.setAccessible(true);
-                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept(chain -> {
-                            Object result = chain.proceed();
-                            Object child = chain.getArg(0);
-                            if (child instanceof View) applySystemUiCustomizationTree((View) child);
-                            return result;
-                        });
-                addViewHooks++;
-            }
-            Log.i(TAG, "SystemUI ViewGroup.addView hooks installed=" + addViewHooks);
-        } catch (Throwable error) {
-            Log.w(TAG, "SystemUI addView hook installation failed", error);
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
+                && !prefs.getBoolean("notification_enabled", false))) {
+            Log.i(TAG, "SystemUI view styling hooks skipped: visual styling is disabled");
+            return;
         }
-
-        // Fallback only: many concrete SystemUI views override onAttachedToWindow,
-        // so addView interception is the primary path for their actual instances.
         try {
-            Method attached = View.class.getDeclaredMethod("onAttachedToWindow");
-            attached.setAccessible(true);
-            hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+            // Hook only the canonical addView overload. Hooking every overload plus
+            // setVisibility/onAttachedToWindow caused repeated full-tree scans in hot
+            // SystemUI paths and could amplify work during app/window transitions.
+            Method addView = android.view.ViewGroup.class.getDeclaredMethod(
+                    "addView", View.class, int.class, android.view.ViewGroup.LayoutParams.class);
+            addView.setAccessible(true);
+            hook(addView).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain -> {
                         Object result = chain.proceed();
-                        Object target = chain.getThisObject();
-                        if (target instanceof View) applySystemUiCustomizationTree((View) target);
+                        Object child = chain.getArg(0);
+                        if (child instanceof View) applySystemUiCustomizationTree((View) child);
                         return result;
                     });
-            Log.i(TAG, "SystemUI attach fallback hook installed");
+            Log.i(TAG, "SystemUI canonical ViewGroup.addView hook installed");
         } catch (Throwable error) {
-            Log.w(TAG, "SystemUI attach fallback unavailable", error);
+            Log.w(TAG, "SystemUI view styling hook unavailable", error);
         }
-        try {
-            Method visibility = View.class.getDeclaredMethod("setVisibility", int.class);
-            visibility.setAccessible(true);
-            hook(visibility).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        if (Integer.valueOf(View.VISIBLE).equals(chain.getArg(0))) {
-                            Object target = chain.getThisObject();
-                            if (target instanceof View) {
-                                applySystemUiCustomizationTree((View) target);
-                            }
-                        }
-                        return result;
-                    });
-            Log.i(TAG, "SystemUI visibility refresh hook installed");
-        } catch (Throwable error) {
-            Log.w(TAG, "SystemUI visibility refresh hook unavailable", error);
-        }
-        if (addViewHooks == 0) Log.w(TAG, "No ViewGroup.addView overload was hooked");
     }
 
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
-        applySystemUiCustomization(root);
-        if (root instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                applySystemUiCustomizationTree(group.getChildAt(i));
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
+                && !prefs.getBoolean("notification_enabled", false))) return;
+
+        // Iterative and bounded traversal avoids recursion depth issues and caps
+        // the cost of a large container being inserted into SystemUI.
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        int visited = 0;
+        final int maxViews = 384;
+        for (int index = 0; index < pending.size() && visited < maxViews; index++) {
+            View current = pending.get(index);
+            if (current == null) continue;
+            visited++;
+            applySystemUiCustomization(current);
+            if (current instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) current;
+                int childCount = group.getChildCount();
+                for (int child = 0; child < childCount && pending.size() < maxViews; child++) {
+                    pending.add(group.getChildAt(child));
+                }
             }
         }
     }
