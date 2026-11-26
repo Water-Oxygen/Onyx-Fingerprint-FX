@@ -468,18 +468,18 @@ public class SettingsActivity extends Activity {
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
-        seek("底栏宽度", "dock_glass_width", 120, 600, 280, " dp");
-        seek("底栏高度", "dock_glass_height", 40, 180, 72, " dp");
-        seek("图标吸附间距", "dock_glass_icon_gap", 0, 48, 8, " dp");
-        seek("底栏上下位置", "dock_glass_offset_y", -100, 100, -10, " dp");
+        seek("底栏宽度", "dock_glass_width", 80, 800, 180, " dp");
+        seek("底栏高度", "dock_glass_height", 32, 240, 64, " dp");
+        seek("图标吸附间距", "dock_glass_icon_gap", 0, 80, 8, " dp");
+        seek("底栏上下位置", "dock_glass_offset_y", -200, 200, -10, " dp");
         seek("底座圆角", "dock_glass_radius", 4, 100, 32, " dp");
-        seek("左右内边距", "dock_glass_padding_h", 0, 64, 8, " dp");
-        seek("上下内边距", "dock_glass_padding_v", 0, 48, 8, " dp");
+        seek("左右内边距", "dock_glass_padding_h", 0, 96, 8, " dp");
+        seek("上下内边距", "dock_glass_padding_v", 0, 80, 8, " dp");
         seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
         title("桌面图标");
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
-        seek("Dock 图标大小", "desktop_icon_scale", 80, 120, 100, "%");
-        seek("Dock 图标透明度", "desktop_icon_alpha", 40, 100, 100, "%");
+        seek("Dock 图标大小", "desktop_icon_scale", 50, 180, 100, "%");
+        seek("Dock 图标透明度", "desktop_icon_alpha", 10, 100, 100, "%");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
         card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
     }
@@ -706,15 +706,18 @@ public class SettingsActivity extends Activity {
 
     private void seek(String heading, String key, int min, int max, int def, String suffix) {
         LinearLayout box=settingBox();
+        box.setOrientation(LinearLayout.VERTICAL);
         TextView h=new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
         TextView value=new TextView(this); value.setTextColor(PRIMARY); value.setTextSize(13);
         int current=prefs.getInt(key,def);
+        current=Math.max(min,Math.min(max,current));
         value.setText(current+suffix);
         SeekBar bar=new SeekBar(this); bar.setMax(max-min); bar.setProgress(current-min);
         bar.setProgressTintList(ColorStateList.valueOf(PRIMARY));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(SURFACE_HIGH));
-        bar.setMinHeight(dp(52));
-        bar.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(52)));
+        bar.setMinHeight(dp(64));
+        bar.setPadding(dp(2),dp(8),dp(2),dp(8));
+        bar.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(68)));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
             public void onStartTrackingTouch(SeekBar b){}
