@@ -1655,8 +1655,9 @@ public class FingerprintFxEntry extends XposedModule {
         if (root == null || prefs == null) return;
         try {
             if (!enabled) {
-                Drawable original = originalLockscreenClockBackgrounds.remove(root);
-                if (original != null) root.setBackground(original);
+                if (originalLockscreenClockBackgrounds.containsKey(root)) {
+                    root.setBackground(originalLockscreenClockBackgrounds.remove(root));
+                }
             } else if (prefs.getBoolean("lockscreen_clock_bg_enabled", false)) {
                 if (!originalLockscreenClockBackgrounds.containsKey(root)) {
                     originalLockscreenClockBackgrounds.put(root, root.getBackground());
@@ -1672,6 +1673,8 @@ public class FingerprintFxEntry extends XposedModule {
                 bg.setCornerRadius(Math.max(0, Math.min(40,
                         prefs.getInt("lockscreen_clock_bg_radius", 20))) * density);
                 root.setBackground(bg);
+            } else if (originalLockscreenClockBackgrounds.containsKey(root)) {
+                root.setBackground(originalLockscreenClockBackgrounds.remove(root));
             }
             if (!(root instanceof android.view.ViewGroup)) return;
             ArrayList<View> stack = new ArrayList<>();
