@@ -1536,7 +1536,8 @@ public class FingerprintFxEntry extends XposedModule {
             if (quickPanel) {
                 boolean enabled = prefs.getBoolean("qs17_enabled", false);
                 int theme = prefs.getInt("qs17_theme", 1);
-                String signature = "qs-panel|" + enabled + "|" + theme;
+                int panelAlpha = prefs.getInt("qs17_panel_alpha", 92);
+                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha;
                 if (signature.equals(styledSystemUiViews.get(view))) return;
                 applyQuickPanelTheme(view, enabled ? theme : 0);
                 styledSystemUiViews.put(view, signature);
@@ -1598,7 +1599,14 @@ public class FingerprintFxEntry extends XposedModule {
             }
             String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
                     + "|" + animate + "|" + duration + "|" + style
-                    + "|" + qsTheme + "|" + qsShape + "|" + qsRadius;
+                    + "|" + qsTheme + "|" + qsShape + "|" + qsRadius
+                    + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_size", 100) : 100)
+                    + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_clock_color_enabled", false) : false)
+                    + "|" + (lockscreenClock ? prefs.getString("lockscreen_clock_color", "#FFFFFFFF") : "")
+                    + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_clock_bg_enabled", false) : false)
+                    + "|" + (lockscreenClock ? prefs.getString("lockscreen_clock_bg_color", "#80333333") : "")
+                    + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_bg_alpha", 45) : 45)
+                    + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_bg_radius", 20) : 20);
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
             if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
