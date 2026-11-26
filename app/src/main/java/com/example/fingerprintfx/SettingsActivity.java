@@ -51,6 +51,7 @@ public class SettingsActivity extends Activity {
     private int settingsSection = -1;
     private static final int REQUEST_EXPORT_CONFIG = 7101;
     private static final int REQUEST_IMPORT_CONFIG = 7102;
+    private static final int REQUEST_CLOCK_FONT = 7103;
     private static final String PREF_LAST_CHANGELOG_VERSION = "last_changelog_version_code";
 
     @Override protected void onResume() {
@@ -411,8 +412,42 @@ public class SettingsActivity extends Activity {
         addBox(box);
     }
 
+    private void importClockFont(Uri uri) {
+        if (uri == null) return;
+        try {
+            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Throwable ignored) { }
+        try {
+            grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            prefs.edit().putString("hyper_clock_font_uri", uri.toString()).apply();
+            OxygenApplication.syncPreferences(this);
+            Toast.makeText(this, "字体已导入；若 SystemUI 尚未刷新，请重启一次 SystemUI", Toast.LENGTH_LONG).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "字体授权失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void chooseClockFont() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(intent, REQUEST_CLOCK_FONT);
+    }
+
     private void lockScreenSettings() {
-        title("锁屏界面");
+        title("HyperOS 风格锁屏时钟");
+        toggle("启用 HyperOS 时钟引擎", "启用后接管可识别的锁屏时钟文字样式；关闭即可恢复系统原样", "hyper_clock_enabled", false);
+        choice("时钟风格", "hyper_clock_style", new String[]{"Classic · 经典", "Rhombus · 菱形", "Magazine · 杂志"}, 0);
+        actionCard("导入自定义字体", "从手机文件选择器导入 TTF / OTF 字体；授权给 SystemUI 使用", () -> chooseClockFont());
+        card("当前字体", prefs.getString("hyper_clock_font_uri", "").isEmpty() ? "系统默认字体" : "已选择自定义字体（点击上方可重新导入）");
+        seek("时钟字号", "hyper_clock_size", 70, 160, 100, "%");
+        seek("字体字重", "hyper_clock_weight", 100, 900, 650, "");
+        seek("字间距", "hyper_clock_spacing", -80, 200, 0, "‰");
+        toggle("多彩数字", "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
+        colorSetting("时钟主颜色", "hyper_clock_color", "#FFFFFFFF");
+        card("风格说明", "Classic：简洁时间与日期；Rhombus：突出大号数字并支持多彩数字；Magazine：采用杂志封面式左对齐排版。效果会受 ROM 原有锁屏时钟布局限制。");
+        title("原有锁屏界面设置");
         toggle("启用锁屏视觉设置", "只调整锁屏时钟与底部快捷入口的显示效果，不改变系统锁屏验证", "lockscreen_enabled", false);
         seek("时钟透明度", "lockscreen_clock_alpha", 20, 100, 100, "%");
         seek("时钟缩放", "lockscreen_clock_scale", 75, 125, 100, "%");
@@ -604,6 +639,7 @@ public class SettingsActivity extends Activity {
         Uri uri = data.getData();
         if (requestCode == REQUEST_EXPORT_CONFIG) exportConfig(uri);
         else if (requestCode == REQUEST_IMPORT_CONFIG) importConfig(uri);
+        else if (requestCode == REQUEST_CLOCK_FONT) importClockFont(uri);
     }
 
     private void exportConfig(Uri uri) {
