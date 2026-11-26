@@ -565,10 +565,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void volumeGlassSettings() {
-        title("音量滑块透明度");
-        toggle("启用音量滑块透明度", "只调整系统音量滑块本身的整体不透明度；默认关闭", "volume_glass_enabled", false);
-        seek("滑块不透明度", "volume_glass_alpha", 0, 100, 72, "%");
-        card("效果说明", "100% 为完全不透明，0% 为完全透明。只作用于音量滑块，不修改外围容器、音量图标和附属按钮；不替换系统原生滑块图层，保留原有音量调节和拖动行为。关闭开关后会恢复系统原始透明度。");
+        title("透明无边框音量面板");
+        toggle("启用透明无边框", "移除音量行外围背景，让音量面板保持透明；保留系统原生滑块和按钮", "volume_glass_enabled", false);
+        card("效果说明", "只清除音量行容器和音量面板的背景，不绘制玻璃、不叠加遮罩、不添加边框。音量滑块、图标、附属按钮均使用系统原生外观，音量调节和拖动逻辑不做修改。关闭后恢复原始背景。");
     }
 
     private void aboutPage() {
