@@ -913,6 +913,7 @@ public class FingerprintFxEntry extends XposedModule {
         void dismissAnimated() {
             if (otherAttached) closeOtherApps();
             if (!attached || dismissing) return;
+            final int generation = panelGeneration;
             dismissing = true;
             panel.animate().cancel();
             for (int i = 0; i < rows.getChildCount(); i++) {
