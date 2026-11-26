@@ -842,7 +842,7 @@ public class FingerprintFxEntry extends XposedModule {
                                 : remotePrefs.getInt("sidebar_clicks_" + packageName, 0);
                         SidebarApp app = new SidebarApp(packageName, label, icon, launch,
                                 clicks, notifiedPackages.contains(packageName));
-                        if (backgroundPackages.contains(packageName)) backgroundApps.add(app);
+                        if (backgroundOrder.containsKey(packageName)) backgroundApps.add(app);
                         else if (clicks > 0) frequentApps.add(app);
                         else if (app.hasNotification) notifiedApps.add(app);
                         else ordinaryApps.add(app);
