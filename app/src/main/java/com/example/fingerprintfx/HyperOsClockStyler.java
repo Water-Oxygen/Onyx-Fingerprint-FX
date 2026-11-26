@@ -54,6 +54,18 @@ final class HyperOsClockStyler {
             ArrayList<TextView> texts = collectTextViews(root);
             if (texts.isEmpty()) return;
             texts.sort(Comparator.comparingDouble(TextView::getTextSize).reversed());
+            ArrayList<TextView> clockTexts = new ArrayList<>();
+            for (TextView candidate : texts) {
+                try {
+                    int id = candidate.getId();
+                    if (id != View.NO_ID) {
+                        String idName = candidate.getResources().getResourceEntryName(id).toLowerCase(java.util.Locale.ROOT);
+                        if (idName.contains("clock") || idName.contains("time") || idName.contains("date")) clockTexts.add(candidate);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            if (!clockTexts.isEmpty()) texts = clockTexts;
+            else if (texts.size() > 2) texts = new ArrayList<>(texts.subList(0, 2));
             Typeface custom = enabled ? loadFont(root, prefs.getString("hyper_clock_font_uri", "")) : null;
             int style = enabled ? clamp(prefs.getInt("hyper_clock_style", 0), 0, 2) : 0;
             int rhombusLayout = enabled ? clamp(prefs.getInt("hyper_clock_rhombus_layout", 0), 0, 9) : 0;
@@ -117,12 +129,9 @@ final class HyperOsClockStyler {
                 }
             }
 
-            if (root instanceof ViewGroup) {
-                if (enabled && style == 2) {
-                    applySignature((ViewGroup) root, prefs, custom, weight);
-                } else {
-                    removeSignature((ViewGroup) root);
-                }
+            if (root instanceof ViewGroup && root.getClass().getName().contains("KeyguardStatusView")) {
+                if (enabled && style == 2) applySignature((ViewGroup) root, prefs, custom, weight);
+                else removeSignature((ViewGroup) root);
             }
         } catch (Throwable error) {
             Log.w(TAG, "Clock style update skipped safely", error);
@@ -172,7 +181,6 @@ final class HyperOsClockStyler {
                 position % 3 == 1 ? View.TEXT_ALIGNMENT_CENTER : View.TEXT_ALIGNMENT_VIEW_END);
         TextView target = signature;
         root.post(() -> {
-            if (target.getParent() == null && target.getOverlay() == null) return;
             int width = Math.max(1, root.getWidth());
             int height = Math.max(1, root.getHeight());
             int horizontal = Math.max(1, width - root.getPaddingLeft() - root.getPaddingRight());
