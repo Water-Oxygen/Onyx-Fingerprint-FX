@@ -492,7 +492,7 @@ public class SettingsActivity extends Activity {
         choice("数字排版预设（10 种）", "hyper_clock_rhombus_layout",
                 new String[]{"01 · 紧凑", "02 · 轻盈", "03 · 超大", "04 · 宽松", "05 · 凝聚",
                         "06 · 平衡", "07 · 窄体", "08 · 强调", "09 · 现代", "10 · 经典"}, 0);
-        toggle("多彩数字",, "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
+        toggle("多彩数字", "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
         colorSetting("时钟主颜色", "hyper_clock_color", "#FFFFFFFF");
         toggle("启用时钟渐变", "为主时钟文字应用双色渐变；与多彩数字互斥", "hyper_clock_gradient_enabled", false);
         colorSetting("渐变起始颜色", "hyper_clock_gradient_start", "#FF78D8FF");
