@@ -1365,153 +1365,40 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static final java.util.WeakHashMap<View, Drawable> originalVolumeChildBackgrounds =
             new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.SeekBar, Drawable>
-            originalVolumeProgressDrawables = new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<android.widget.SeekBar, Float>
-            originalVolumeSeekBarAlphas = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, int[]> originalVolumeChildPaddings =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, Boolean> originalVolumeClipStates =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.SeekBar,
+            android.content.res.ColorStateList[]> originalVolumeSeekBarTints =
+            new java.util.WeakHashMap<>();
 
     /**
-     * A track-only glass drawable. It paints translucent depth, a soft upper
-     * reflection and restrained edge highlights inside the native track bounds.
-     * It deliberately does not draw a surrounding container or button surface.
+     * Reuse the proven Build 41 translucent gradient surface, but deliberately
+     * omit every stroke/outline. The glass fill and its soft vertical highlight
+     * remain; no extra overlay view is created.
      */
-    private static final class VolumeGlassDrawable extends Drawable {
-        private final android.graphics.Paint paint =
-                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final int baseColor;
-        private final int strokeColor;
-        private final float requestedRadius;
-        private final float density;
-        private final android.graphics.RectF rect = new android.graphics.RectF();
-        private final android.graphics.Path clipPath = new android.graphics.Path();
-        private android.graphics.ColorFilter colorFilter;
-
-        VolumeGlassDrawable(int baseColor, int strokeAlpha, float radius, float density) {
-            this.baseColor = baseColor;
-            this.strokeColor = (Math.max(0, Math.min(255, strokeAlpha)) << 24) | 0x00ffffff;
-            this.requestedRadius = radius;
-            this.density = Math.max(0.5f, density);
-        }
-
-        private int withAlpha(int color, int alpha) {
-            return (color & 0x00ffffff) | (Math.max(0, Math.min(255, alpha)) << 24);
-        }
-
-        @Override public void draw(android.graphics.Canvas canvas) {
-            android.graphics.Rect bounds = getBounds();
-            if (bounds.isEmpty()) return;
-            rect.set(bounds.left + 0.5f, bounds.top + 0.5f,
-                    bounds.right - 0.5f, bounds.bottom - 0.5f);
-            float radius = Math.min(requestedRadius,
-                    Math.min(rect.width(), rect.height()) * 0.5f);
-            if (rect.width() <= 0f || rect.height() <= 0f) return;
-
-            int alpha = android.graphics.Color.alpha(baseColor);
-            int rgb = baseColor & 0x00ffffff;
-            float[] positions = new float[]{0f, 0.48f, 1f};
-            int[] fillColors = new int[]{
-                    withAlpha(rgb, Math.min(255, Math.round(alpha * 0.92f))),
-                    withAlpha(rgb, Math.round(alpha * 0.62f)),
-                    withAlpha(rgb, Math.round(alpha * 0.78f))
-            };
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setShader(new android.graphics.LinearGradient(
-                    rect.left, rect.top, rect.left, rect.bottom,
-                    fillColors, positions, android.graphics.Shader.TileMode.CLAMP));
-            paint.setColorFilter(colorFilter);
-            canvas.drawRoundRect(rect, radius, radius, paint);
-            paint.setShader(null);
-
-            int save = canvas.save();
-            clipPath.reset();
-            clipPath.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW);
-            canvas.clipPath(clipPath);
-
-            // Broad, low-opacity reflection gives the track a glass-like surface
-            // without creating a second pill or an outer border.
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setShader(new android.graphics.LinearGradient(
-                    rect.left, rect.top, rect.left, rect.top + Math.max(1f, rect.height() * 0.58f),
-                    new int[]{0x36ffffff, 0x12ffffff, 0x00ffffff},
-                    new float[]{0f, 0.42f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, radius, radius, paint);
-            paint.setShader(null);
-
-            // A small side reflection adds a liquid highlight while remaining
-            // clipped to the exact native seekbar track bounds.
-            paint.setShader(new android.graphics.LinearGradient(
-                    rect.left, rect.top, rect.right, rect.top,
-                    new int[]{0x18ffffff, 0x00ffffff, 0x0affffff},
-                    new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(rect, radius, radius, paint);
-            paint.setShader(null);
-
-            paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(0.7f,
-                    getResourcesDensity() * 0.65f));
-            paint.setColor(strokeColor);
-            canvas.drawRoundRect(rect, radius, radius, paint);
-
-            paint.setStrokeWidth(Math.max(0.7f, getResourcesDensity() * 0.55f));
-            paint.setColor(0x24ffffff);
-            float inset = Math.max(1f, getResourcesDensity());
-            if (rect.height() > inset * 2f) {
-                canvas.drawLine(rect.left + radius * 0.72f, rect.top + inset,
-                        rect.right - radius * 0.72f, rect.top + inset, paint);
-            }
-            canvas.restoreToCount(save);
-            paint.setShader(null);
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setColorFilter(null);
-        }
-
-        private float getResourcesDensity() {
-            return density;
-        }
-
-        @Override protected void onBoundsChange(android.graphics.Rect bounds) {
-            super.onBoundsChange(bounds);
-        }
-        @Override public void setAlpha(int alpha) {
-            paint.setAlpha(Math.max(0, Math.min(255, alpha)));
-            invalidateSelf();
-        }
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
-            colorFilter = filter;
-            paint.setColorFilter(filter);
-            invalidateSelf();
-        }
-        @Override public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
-        }
-    }
-
     private static Drawable createVolumeGlassDrawable(View target,
             android.content.SharedPreferences prefs, boolean compact) {
         int base = android.graphics.Color.parseColor(
                 prefs.getString("volume_glass_color", "#B820242C"));
-        int alphaPercent = Math.max(10, Math.min(100,
+        int alpha = Math.max(10, Math.min(100,
                 prefs.getInt("volume_glass_alpha", 72)));
         int fill = (base & 0x00ffffff)
-                | (Math.round(android.graphics.Color.alpha(base) * alphaPercent / 100f) << 24);
-        int edgePercent = Math.max(0, Math.min(100,
-                prefs.getInt("volume_glass_stroke_alpha", 42)));
-        int edgeAlpha = Math.round(255f * edgePercent / 100f);
+                | (Math.round(android.graphics.Color.alpha(base) * alpha / 100f) << 24);
         float density = target.getResources().getDisplayMetrics().density;
         float radius = Math.max(8, Math.min(64,
                 prefs.getInt("volume_glass_radius", 28))) * density;
-        return new VolumeGlassDrawable(fill, edgeAlpha,
-                compact ? Math.min(radius, dpFor(target, 22)) : radius, density);
+        GradientDrawable glass = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{fill | 0x10000000, fill, fill});
+        glass.setCornerRadius(compact ? Math.min(radius, dpFor(target, 22)) : radius);
+        // Intentionally no setStroke(): this is the border-removal point.
+        return glass;
     }
 
     private static int dpFor(View view, int value) {
         return Math.round(value * view.getResources().getDisplayMetrics().density);
-    }
-
-    private static void applyVolumeGlassToSeekBar(android.widget.SeekBar seek,
-            android.content.SharedPreferences prefs) {
-        // Intentionally leave the native SeekBar and its progress drawable untouched.
-        // The requested appearance is a transparent, borderless volume row only.
     }
 
     private static void styleVolumeTree(View root,
@@ -1522,22 +1409,35 @@ public class FingerprintFxEntry extends XposedModule {
     private static void styleVolumeTree(View root,
             android.content.SharedPreferences prefs, boolean isRoot, int depth) {
         if (root == null || depth > 32) return;
-
-        // The row layout supplied with this ROM marks each volume row's outer
-        // FrameLayout with android:tag="row". Remove only that container surface;
-        // keep icon/accessory-button backgrounds native and never add glass to them.
-        Object tag = root.getTag();
-        if ("row".equals(tag)) {
-            if (!originalVolumeChildBackgrounds.containsKey(root)) {
-                originalVolumeChildBackgrounds.put(root, root.getBackground());
-            }
-            root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        if (!originalVolumeChildBackgrounds.containsKey(root)) {
+            originalVolumeChildBackgrounds.put(root, root.getBackground());
+            originalVolumeChildPaddings.put(root, new int[]{
+                    root.getPaddingLeft(), root.getPaddingTop(),
+                    root.getPaddingRight(), root.getPaddingBottom()});
+            originalVolumeClipStates.put(root, root.getClipToOutline());
         }
-
-        // The glass is applied only to the actual SeekBar's clipped progress
-        // track. Parent row backgrounds are kept transparent, not glass-skinned.
         if (root instanceof android.widget.SeekBar) {
-            applyVolumeGlassToSeekBar((android.widget.SeekBar) root, prefs);
+            android.widget.SeekBar seek = (android.widget.SeekBar) root;
+            if (!originalVolumeSeekBarTints.containsKey(seek)) {
+                originalVolumeSeekBarTints.put(seek, new android.content.res.ColorStateList[]{
+                        seek.getProgressTintList(), seek.getProgressBackgroundTintList(),
+                        seek.getThumbTintList()});
+            }
+            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
+            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
+            }
+        } else if (root instanceof android.widget.ImageButton
+                || (root.isClickable() && root.getClass().getSimpleName().contains("Button"))) {
+            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
+            int pad = dpFor(root, 7);
+            root.setPadding(pad, pad, pad, pad);
+        } else if (!isRoot && depth == 1 && root instanceof android.view.ViewGroup
+                && root.getVisibility() == View.VISIBLE) {
+            // Keep Build 41's native row-level glass fill, without its outline.
+            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
+            root.setClipToOutline(true);
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
@@ -1551,20 +1451,27 @@ public class FingerprintFxEntry extends XposedModule {
         if (root == null) return;
         if (root instanceof android.widget.SeekBar) {
             android.widget.SeekBar seek = (android.widget.SeekBar) root;
-            if (originalVolumeSeekBarAlphas.containsKey(seek)) {
-                Float alpha = originalVolumeSeekBarAlphas.remove(seek);
-                if (alpha != null) seek.setAlpha(alpha);
-            }
-            if (originalVolumeProgressDrawables.containsKey(seek)) {
-                seek.setProgressDrawable(originalVolumeProgressDrawables.remove(seek));
+            android.content.res.ColorStateList[] tints = originalVolumeSeekBarTints.remove(seek);
+            if (tints != null && tints.length >= 3) {
+                seek.setProgressTintList(tints[0]);
+                seek.setProgressBackgroundTintList(tints[1]);
+                if (android.os.Build.VERSION.SDK_INT >= 21) seek.setThumbTintList(tints[2]);
             }
         }
         if (originalVolumeChildBackgrounds.containsKey(root)) {
             root.setBackground(originalVolumeChildBackgrounds.remove(root));
         }
+        int[] padding = originalVolumeChildPaddings.remove(root);
+        if (padding != null && padding.length == 4) {
+            root.setPadding(padding[0], padding[1], padding[2], padding[3]);
+        }
+        Boolean clip = originalVolumeClipStates.remove(root);
+        if (clip != null) root.setClipToOutline(clip);
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
-            for (int i = 0; i < group.getChildCount(); i++) restoreVolumeTree(group.getChildAt(i));
+            for (int i = 0; i < group.getChildCount(); i++) {
+                restoreVolumeTree(group.getChildAt(i));
+            }
         }
     }
 
@@ -1601,17 +1508,14 @@ public class FingerprintFxEntry extends XposedModule {
                 }
                 return;
             }
-            // Keep the outer VolumeDialog and all row/button containers completely
-            // unskinned. The only glass drawable is attached to the SeekBar itself.
             if (!originalVolumeBackgrounds.containsKey(dialog)) {
                 originalVolumeBackgrounds.put(dialog, dialog.getBackground());
             }
-            dialog.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-            dialog.setClipToOutline(false);
-            // mDialogView is the whole dialog; mDialogRowsView is the exact
-            // AOSP row host. Prefer the latter so media-output and accessory
-            // controls are never accidentally treated as volume sliders.
-            styleVolumeTree(rows != null ? rows : dialog, prefs, true);
+            // Preserve Build 41's dialog glass fill; its border stroke is removed.
+            dialog.setBackground(createVolumeGlassDrawable(dialog, prefs, false));
+            dialog.setClipToOutline(true);
+            if (rows != null) styleVolumeTree(rows, prefs, true);
+            else styleVolumeTree(dialog, prefs, true);
             dialog.invalidate();
         } catch (Throwable error) {
             Log.w(TAG, "Volume glass styling skipped", error);
