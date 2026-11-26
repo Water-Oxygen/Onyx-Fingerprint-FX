@@ -19,6 +19,8 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.text.TextUtils;
+import android.os.Handler;
+import android.os.Looper;
 
 /**
  * Compact SystemUI media island. It uses the active SystemUI media session and
@@ -50,6 +52,13 @@ final class SuperIslandOverlay {
     private String notificationText = "";
     private Drawable notificationIcon;
     private TextView notificationBody;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable notificationAutoHide = () -> {
+        if (notificationMode) {
+            notificationMode = false;
+            hide();
+        }
+    };
 
     SuperIslandOverlay(Context context) {
         this.context = context;
@@ -70,6 +79,8 @@ final class SuperIslandOverlay {
             hide();
             return;
         }
+        // A real media-session update supersedes a transient notification card.
+        mainHandler.removeCallbacks(notificationAutoHide);
         notificationMode = false;
         if (panel == null) buildPanel();
         bindMetadata();
@@ -81,6 +92,7 @@ final class SuperIslandOverlay {
         if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
                 || !prefs.getBoolean("super_island_notifications_enabled", true)
                 || TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return;
+        mainHandler.removeCallbacks(notificationAutoHide);
         preferences = prefs;
         notificationMode = true;
         notificationApp = TextUtils.isEmpty(appName) ? "通知" : appName;
@@ -98,10 +110,17 @@ final class SuperIslandOverlay {
         playPause.setVisibility(View.GONE);
         panel.getChildAt(1).setVisibility(View.GONE);
         show();
+        // Hide only the visual capsule after 3 seconds. The source notification
+        // remains untouched in Android's notification shade.
+        mainHandler.postDelayed(notificationAutoHide, 3000L);
     }
 
     void clearNotification() {
-        if (notificationMode) hide();
+        mainHandler.removeCallbacks(notificationAutoHide);
+        if (notificationMode) {
+            notificationMode = false;
+            hide();
+        }
     }
 
     private boolean isActiveState(int state) {
@@ -335,6 +354,7 @@ final class SuperIslandOverlay {
     }
 
     void hide() {
+        mainHandler.removeCallbacks(notificationAutoHide);
         if (panel != null && attached && windowManager != null) {
             try { windowManager.removeView(panel); }
             catch (Throwable ignored) { }
