@@ -522,7 +522,7 @@ public class SettingsActivity extends Activity {
             });
         }
         card("时钟样式", "数字时钟支持 24 小时、12 小时、上下分行、秒钟和 AM/PM 等排版；文字控件支持系统字体或已导入字体。胶囊按钮目前是视觉控件，不会在锁屏状态执行启动应用等操作。");
-        card("兼容性边界", "当前控件画布挂载在 ROM 的 KeyguardStatusView / KeyguardClockSwitch 容器内，不是全屏自由画布。若 ROM 没有这些标准容器或其尺寸异常，控件会安全跳过；不能把未验证的 ROM 兼容性说成百分之百。");
+        card("兼容性边界", "优先挂载在 SystemUI 的 NotificationPanelView 全屏容器；若 ROM 不提供该容器，则回退到 KeyguardStatusView。X/Y 与宽高按容器百分比计算。若 ROM 的视图结构不同，控件会安全跳过；不能把未验证的 ROM 兼容性说成百分之百。");
     }
 
     private void editWidget(int index, JSONObject original) {
