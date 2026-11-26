@@ -70,7 +70,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.5-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        TextView version = new TextView(this); version.setText("1.6-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -169,8 +169,8 @@ public class SettingsActivity extends Activity {
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
             int tileSize = dp(158);
-            categoryCard(grid, tileSize, "锁屏与指纹", "密码、图案、指纹反馈与呼吸动画", "fingerprint", 0);
-            categoryCard(grid, tileSize, "桌面动画", "任何方式解锁后的图标飞入", "apps", 1);
+            categoryCard(grid, tileSize, "锁屏与指纹", "锁屏视觉、快捷磁贴与指纹反馈", "fingerprint", 0);
+            categoryCard(grid, tileSize, "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
             categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
             categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
@@ -202,7 +202,7 @@ public class SettingsActivity extends Activity {
                 animationSettings();
                 break;
             case 1:
-                title("桌面动画");
+                title("桌面设置");
                 desktopSettings();
                 break;
             case 2:
@@ -307,11 +307,25 @@ public class SettingsActivity extends Activity {
     }
 
     private void lockScreenSettings() {
-        toggle("启用锁屏反馈", "在系统锁屏验证结果出现时显示顶部提示", "credential_enabled", false);
-        toggle("验证失败提示", "密码或图案错误时显示红色提示、× 和摇晃", "credential_failure", false);
-        toggle("验证成功提示", "认证成功时显示蓝色欢迎提示和旋转指示", "credential_success", false);
-        seek("提示显示时长", "credential_duration", 650, 1800, 1100, " ms");
-        card("认证安全", "Water 只监听系统已经给出的验证结果并绘制提示，不读取密码、PIN 或图案内容，也不参与认证过程。");
+        title("锁屏界面");
+        toggle("启用锁屏视觉设置", "只调整锁屏时钟与底部快捷入口的显示效果，不改变系统锁屏验证", "lockscreen_enabled", false);
+        seek("时钟透明度", "lockscreen_clock_alpha", 20, 100, 100, "%");
+        seek("时钟缩放", "lockscreen_clock_scale", 75, 125, 100, "%");
+        seek("底部快捷入口透明度", "lockscreen_shortcut_alpha", 20, 100, 100, "%");
+        seek("底部快捷入口大小", "lockscreen_shortcut_scale", 75, 125, 100, "%");
+        toggle("锁屏元素入场动画", "锁屏时钟与快捷入口出现时播放轻量淡入", "lockscreen_animation", false);
+        seek("锁屏动画时长", "lockscreen_duration", 120, 900, 280, " ms");
+        card("兼容性", "通过 SystemUI 的 Keyguard 时钟与底部快捷入口视图进行外观调整。不同 ROM 的视图结构可能不同，未匹配到的部分会保持系统原样。");
+
+        title("快捷设置磁贴");
+        toggle("启用锁屏快捷磁贴样式", "调整系统快速设置磁贴；设备允许在锁屏下拉控制中心时也会应用", "lockscreen_tiles_enabled", false);
+        seek("磁贴透明度", "lockscreen_tile_alpha", 20, 100, 100, "%");
+        seek("磁贴大小", "lockscreen_tile_scale", 75, 125, 100, "%");
+        toggle("磁贴入场动画", "磁贴加入控制中心时播放轻量过渡", "lockscreen_tile_animation", false);
+        choice("磁贴入场样式", "lockscreen_tile_style",
+                new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
+        seek("磁贴动画时长", "lockscreen_tile_duration", 120, 900, 260, " ms");
+        card("说明", "磁贴由 Android SystemUI 管理。Water 只修改可识别磁贴的透明度、缩放与入场效果，不新增系统原本不存在的快捷开关，也不会更改磁贴功能权限。");
     }
 
     private void fingerprintSettings() {
@@ -357,22 +371,32 @@ public class SettingsActivity extends Activity {
     }
 
     private void desktopSettings() {
-        toggle("启用桌面动画", "任何方式解锁后进入桌面时触发", "desktop_enabled", false);
-        choice("图标飞入风格", "desktop_style",
-                new String[]{"HyperOS 柔性弹入", "鸿蒙流畅渐显", "轻盈缩放"}, 0);
-        seek("动画时长", "desktop_duration", 180, 900, 420, " ms");
-        seek("动画幅度", "desktop_distance", 8, 48, 24, " dp");
-        seek("入场起始缩放", "desktop_start_scale", 35, 90, 55, "%");
-        toggle("错开图标入场", "图标按顺序轻微错开出现", "desktop_stagger", false);
-        seek("图标错开间隔", "desktop_stagger_delay", 0, 60, 24, " ms");
-        card("桌面兼容性", "需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程。只有解锁后桌面真正显示时才触发；解锁后进入应用不会播放桌面动画。");
-        card("动画说明", "SystemUI 记录锁屏消失事件，Launcher3 恢复显示时读取事件并等待图标完成布局，再播放飞入动画。支持指纹、密码、图案及其他系统认证方式。");
+        toggle("启用桌面入场动画", "解锁并真正返回桌面时播放；进入其他应用不会触发", "desktop_enabled", false);
+        choice("动画类型", "desktop_style",
+                new String[]{"中心飞入", "淡入缩放", "底部上浮", "轻柔缩放"}, 0);
+        seek("动画时长", "desktop_duration", 120, 1600, 480, " ms");
+        seek("飞入距离", "desktop_distance", 0, 96, 24, " dp");
+        seek("起始缩放", "desktop_start_scale", 30, 100, 60, "%");
+        seek("起始透明度", "desktop_start_alpha", 0, 100, 0, "%");
+        seek("最终透明度", "desktop_alpha", 10, 100, 100, "%");
+        toggle("错开图标入场", "按图标顺序依次播放，关闭时所有图标同步", "desktop_stagger", true);
+        seek("图标错开间隔", "desktop_stagger_delay", 0, 100, 22, " ms");
+
+        title("动画曲线");
+        choice("曲线预设", "desktop_curve",
+                new String[]{"线性", "减速", "标准缓入缓出", "加速", "回弹", "弹跳", "自定义三次贝塞尔"}, 1);
+        card("自定义曲线", "仅选择“自定义三次贝塞尔”时使用下面四个控制点。X/Y 数值范围为 0–100%，可微调动画开始、中段和结束的速度感。");
+        seek("控制点 1 · X", "desktop_curve_x1", 0, 100, 20, "%");
+        seek("控制点 1 · Y", "desktop_curve_y1", 0, 100, 0, "%");
+        seek("控制点 2 · X", "desktop_curve_x2", 0, 100, 20, "%");
+        seek("控制点 2 · Y", "desktop_curve_y2", 0, 100, 100, "%");
+        card("重构说明", "新引擎使用有界视图扫描、统一动画参数和可选插值器。需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程；不同桌面图标类名不匹配时会跳过，不会强制修改其他界面。");
     }
 
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "Water 1.5-Dev · Build 26");
+        card("版本", "Water 1.6-Dev · Build 27");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
