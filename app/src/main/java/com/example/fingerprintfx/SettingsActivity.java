@@ -280,9 +280,6 @@ public class SettingsActivity extends Activity {
             case 7:
                 statusClockSettings();
                 break;
-            case 8:
-                volumeGlassSettings();
-                break;
             case 9:
                 superIslandSettings();
                 break;
@@ -562,17 +559,6 @@ public class SettingsActivity extends Activity {
         seek("顶部偏移", "super_island_top_offset", 0, 80, 18, " dp");
         card("Android 11 适配", "超级岛优先展示正在播放的媒体活动；没有媒体活动时展示最近的普通通知。点击胶囊可展开信息。通知内容来自 SystemUI 当前通知列表，不额外申请通知读取权限。");
         card("资源来源", "播放/暂停图标来自本次提供的 res 资源包；胶囊背景、圆角、描边和展开动画由 Water 绘制，以适配 Android 11。");
-    }
-
-    private void volumeGlassSettings() {
-        title("液态玻璃音量面板");
-        toggle("启用液态玻璃音量面板", "沿用 Build 41 的半透明渐变玻璃效果，移除所有外边框与描边", "volume_glass_enabled", false);
-        colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
-        seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
-        seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
-        toggle("顶部边缘高光", "仅显示玻璃顶部柔和反光，不绘制四周描边", "volume_glass_highlight_enabled", true);
-        seek("边缘高光强度", "volume_glass_highlight_strength", 0, 100, 24, "%");
-        card("效果说明", "仅对音量面板和实际音量行应用玻璃背景，避免嵌套容器形成多重轮廓。边缘高光是顶部渐变反光，不是边框；关闭后仍保留原有透明玻璃底色。");
     }
 
     private void aboutPage() {
