@@ -131,10 +131,3 @@ jobs:
             APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
           files: app/build/outputs/apk/debug/*.apk
 
-      - name: Upload HyperOS lock-screen clock RRO
-        uses: actions/upload-artifact@v4
-        with:
-          name: Oxygen-HyperOS-LockClock-RRO-Magisk
-          path: build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip
-          if-no-files-found: error
-          retention-days: 14
