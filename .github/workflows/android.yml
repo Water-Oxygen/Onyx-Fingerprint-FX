@@ -1,4 +1,4 @@
-name: Build Water 2.0 Release APK
+name: Build Water 2.0.1 Release APK
 
 on:
   push:
@@ -98,23 +98,23 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.0-Release-API102
+          name: Water-2.0.1-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
       - name: Publish GitHub Pre-release
-        if: github.ref == 'refs/heads/water-1.7-dev' && github.event.head_commit.message == 'Release Water 2.0'
+        if: github.ref == 'refs/heads/water-1.7-dev' && github.event.head_commit.message == 'Restore desktop unlock fly-in animation'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: Water 2.0 Release
+          tag_name: v2.0.1
+          name: Water 2.0.1 Release
           prerelease: false
           make_latest: true
           generate_release_notes: true
           body: |
-            ## Water 2.0 Release
+            ## Water 2.0.1 Release
 
-            此版本为 Water 2.0 正式发布版，由 water-1.7-dev 分支的 GitHub Actions 构建。
+            此版本为 Water 2.0.1 正式发布版，由 water-1.7-dev 分支的 GitHub Actions 构建。
             APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
           files: app/build/outputs/apk/debug/*.apk
