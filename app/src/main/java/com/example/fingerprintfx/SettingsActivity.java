@@ -482,6 +482,12 @@ public class SettingsActivity extends Activity {
         seek("字体字重", "hyper_clock_weight", 100, 900, 650, "");
         seek("字间距", "hyper_clock_spacing", -80, 200, 0, "‰");
         colorSetting("日期与辅助文字颜色", "hyper_clock_date_color", "#CCFFFFFF");
+        toggle("显示日期", "显示或隐藏锁屏时钟下方可识别的日期文字", "hyper_clock_show_date", true);
+        actionCard("恢复系统默认字体", "清除已导入字体，重新使用系统字体", () -> {
+            prefs.edit().remove("hyper_clock_font_uri").apply();
+            OxygenApplication.syncPreferences(this);
+            showPage(1);
+        });
         title("Rhombus 菱形时钟");
         choice("数字排版预设（10 种）", "hyper_clock_rhombus_layout",
                 new String[]{"01 · 紧凑", "02 · 轻盈", "03 · 超大", "04 · 宽松", "05 · 凝聚",
