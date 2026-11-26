@@ -59,6 +59,10 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile android.content.SharedPreferences remotePrefs;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, android.view.ViewOutlineProvider> originalQsOutlines =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Boolean> originalQsClip =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1131,6 +1135,43 @@ public class FingerprintFxEntry extends XposedModule {
         return false;
     }
 
+    private static void applyQuickTileShape(View view, int shape, int radiusDp) {
+        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
+        if (shape <= 0) {
+            android.view.ViewOutlineProvider original = originalQsOutlines.remove(view);
+            Boolean clip = originalQsClip.remove(view);
+            if (original != null || clip != null) {
+                view.setOutlineProvider(original);
+                view.setClipToOutline(Boolean.TRUE.equals(clip));
+            }
+            return;
+        }
+        if (!originalQsOutlines.containsKey(view)) {
+            originalQsOutlines.put(view, view.getOutlineProvider());
+            originalQsClip.put(view, view.getClipToOutline());
+        }
+        final int mode = Math.max(1, Math.min(3, shape));
+        final float radius = Math.max(4, Math.min(36, radiusDp))
+                * view.getResources().getDisplayMetrics().density;
+        view.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View target, android.graphics.Outline outline) {
+                int width = target.getWidth();
+                int height = target.getHeight();
+                if (width <= 0 || height <= 0) {
+                    outline.setEmpty();
+                } else if (mode == 3) {
+                    outline.setOval(0, 0, width, height);
+                } else {
+                    float corner = mode == 2 ? Math.min(width, height) * 0.5f
+                            : Math.min(radius, Math.min(width, height) * 0.5f);
+                    outline.setRoundRect(0, 0, width, height, corner);
+                }
+            }
+        });
+        view.setClipToOutline(true);
+        view.invalidate();
+    }
+
     private static void applySystemUiCustomization(View view) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
@@ -1187,8 +1228,12 @@ public class FingerprintFxEntry extends XposedModule {
                 duration = prefs.getInt("lockscreen_duration", 280);
                 kind = clock ? "lockscreen-clock" : "lockscreen-shortcuts";
             }
+            int qsShape = quickTile && !lockscreenTiles
+                    ? prefs.getInt("qs_tile_shape", 0) : 0;
+            int qsRadius = prefs.getInt("qs_tile_corner_radius", 18);
             String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
-                    + "|" + animate + "|" + duration + "|" + style;
+                    + "|" + animate + "|" + duration + "|" + style
+                    + "|" + qsShape + "|" + qsRadius;
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
             if (!enabled) {
@@ -1199,11 +1244,13 @@ public class FingerprintFxEntry extends XposedModule {
                     view.setScaleY(1f);
                     view.setTranslationY(0f);
                 }
+                if (quickTile) applyQuickTileShape(view, 0, qsRadius);
                 styledSystemUiViews.put(view, signature);
                 return;
             }
             float targetAlpha = Math.max(0.15f, Math.min(1f, alphaPercent / 100f));
             float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
+            if (quickTile) applyQuickTileShape(view, qsShape, qsRadius);
             if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
             if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
             view.animate().cancel();
