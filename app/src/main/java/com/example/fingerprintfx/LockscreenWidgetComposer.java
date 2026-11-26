@@ -34,7 +34,16 @@ final class LockscreenWidgetComposer {
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
         String cls = view.getClass().getName();
-        if (!cls.contains("KeyguardStatusView")) return;
+        boolean fullScreenPanel = cls.contains("NotificationPanelView");
+        boolean statusFallback = cls.contains("KeyguardStatusView");
+        if (!fullScreenPanel && !statusFallback) return;
+        if (statusFallback) {
+            synchronized (LAYERS) {
+                for (ViewGroup existing : LAYERS.keySet()) {
+                    if (existing != null && existing.getClass().getName().contains("NotificationPanelView")) return;
+                }
+            }
+        }
         ViewGroup host = (ViewGroup) view;
         if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
             FrameLayout old = LAYERS.remove(host);
