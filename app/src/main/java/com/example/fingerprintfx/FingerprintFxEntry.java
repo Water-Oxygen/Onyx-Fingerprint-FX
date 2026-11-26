@@ -1593,12 +1593,9 @@ public class FingerprintFxEntry extends XposedModule {
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
                     || hasViewType(view, "KeyguardStatusView");
             boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
-            boolean volumePanel = isVolumePanelView(view);
+            // VolumeDialog is styled only through its exact mDialogView field hook.
+            // Never paint arbitrary VolumeRow/child views from the generic window scan.
             boolean statusClock = view instanceof TextView && isStatusClockView(view);
-            if (volumePanel) {
-                applyGlassBackground(view, prefs);
-                return;
-            }
             if (statusClock) {
                 applyStatusClockBackground((TextView) view, prefs);
                 return;
@@ -1798,30 +1795,6 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static void applyDesktopIconTuning(View icon,
-            android.content.SharedPreferences prefs) {
-        if (icon == null || prefs == null) return;
-        if (!prefs.getBoolean("desktop_icon_tuning_enabled", false)) {
-            float[] original = originalDockIconTransforms.remove(icon);
-            if (original != null) {
-                icon.setScaleX(original[0]);
-                icon.setScaleY(original[1]);
-                icon.setAlpha(original[2]);
-            }
-            return;
-        }
-        if (!originalDockIconTransforms.containsKey(icon)) {
-            originalDockIconTransforms.put(icon,
-                    new float[]{icon.getScaleX(), icon.getScaleY(), icon.getAlpha()});
-        }
-        float[] original = originalDockIconTransforms.get(icon);
-        int scale = Math.max(80, Math.min(120, prefs.getInt("desktop_icon_scale", 100)));
-        int alpha = Math.max(40, Math.min(100, prefs.getInt("desktop_icon_alpha", 100)));
-        icon.setScaleX(original[0] * scale / 100f);
-        icon.setScaleY(original[1] * scale / 100f);
-        icon.setAlpha(original[2] * alpha / 100f);
-    }
-
     private static boolean isVolumePanelView(View view) {
         if (view == null) return false;
         if (hasViewType(view, "VolumeDialog")) return true;
@@ -1949,6 +1922,13 @@ public class FingerprintFxEntry extends XposedModule {
         dockCapsuleParent = null;
     }
 
+    private static void restoreAllDockIcons() {
+        synchronized (originalDockIconTransforms) {
+            ArrayList<View> tracked = new ArrayList<>(originalDockIconTransforms.keySet());
+            for (View icon : tracked) restoreDockIcon(icon);
+        }
+    }
+
     private static android.view.ViewGroup findLauncherDragLayer(View hotseat) {
         android.view.ViewParent parent = hotseat == null ? null : hotseat.getParent();
         while (parent instanceof android.view.ViewGroup) {
@@ -1991,7 +1971,14 @@ public class FingerprintFxEntry extends XposedModule {
             boolean tuneIcons = prefs.getBoolean("desktop_icon_tuning_enabled", false);
             if (icons.isEmpty()) {
                 removeDockCapsule();
+                restoreAllDockIcons();
                 return;
+            }
+
+            android.view.ViewGroup dragLayer = floating ? findLauncherDragLayer(hotseat) : null;
+            if (floating && dragLayer == null) {
+                Log.w(TAG, "Launcher DragLayer not found; dock icons will remain in their original positions");
+                floating = false;
             }
 
             // Restore any icons which left the active four-icon dock selection.
@@ -2086,9 +2073,7 @@ public class FingerprintFxEntry extends XposedModule {
                 return;
             }
 
-            android.view.ViewGroup dragLayer = findLauncherDragLayer(hotseat);
             if (dragLayer == null) {
-                Log.w(TAG, "Launcher DragLayer not found; refusing to draw a fake Hotseat overlay");
                 removeDockCapsule();
                 return;
             }
@@ -2136,7 +2121,6 @@ public class FingerprintFxEntry extends XposedModule {
                 dockCapsuleView.setLayoutParams(lp);
             }
             dockCapsuleView.setBackground(capsule);
-            dockCapsuleView.bringToFront();
             // Keep the capsule behind launcher content; index zero is the background layer.
             if (dockCapsuleParent.getChildAt(0) != dockCapsuleView) {
                 dockCapsuleParent.removeView(dockCapsuleView);
