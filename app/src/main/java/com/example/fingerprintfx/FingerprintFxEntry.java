@@ -1192,8 +1192,9 @@ public class FingerprintFxEntry extends XposedModule {
             int duration;
             int style = 0;
             String kind;
+            boolean lockscreenTiles = quickTile
+                    && prefs.getBoolean("lockscreen_tiles_enabled", false);
             if (quickTile) {
-                boolean lockscreenTiles = prefs.getBoolean("lockscreen_tiles_enabled", false);
                 enabled = prefs.getBoolean("qs_enabled", false) || lockscreenTiles;
                 alphaPercent = lockscreenTiles
                         ? prefs.getInt("lockscreen_tile_alpha", 100)
