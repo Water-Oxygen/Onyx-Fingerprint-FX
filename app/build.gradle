@@ -9,12 +9,27 @@ android {
     namespace 'com.example.fingerprintfx'
     compileSdk 36
 
+    signingConfigs {
+        debug {
+            storeFile file("${System.getProperty('user.home')}/.android/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+    }
+
     defaultConfig {
         applicationId 'com.example.fingerprintfx'
         minSdk 30
         targetSdk 30
-        versionCode 46
-        versionName '2.0.3'
+        versionCode 47
+        versionName '2.0.4'
     }
 }
 
