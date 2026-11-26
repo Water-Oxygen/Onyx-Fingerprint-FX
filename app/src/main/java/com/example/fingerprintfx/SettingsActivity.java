@@ -464,6 +464,20 @@ public class SettingsActivity extends Activity {
     }
 
     private void desktopSettings() {
+        title("解锁后桌面飞入动画");
+        toggle("启用解锁后图标飞入", "每次解锁完成后，让桌面与 Dock 图标从屏幕下方向各自位置飞入；不改变桌面网格和应用点击区域", "desktop_enabled", false);
+        choice("飞入样式", "desktop_style",
+                new String[]{"AOSP 自下而上", "轻微上浮", "底部中心扩散", "标准飞入", "HyperOS 弹性", "HarmonyOS 聚合"}, 0);
+        seek("动画时长", "desktop_duration", 120, 1600, 480, " ms");
+        seek("起始飞入距离", "desktop_distance", 0, 160, 48, " dp");
+        seek("图标起始缩放", "desktop_start_scale", 30, 100, 60, "%");
+        seek("图标最终透明度", "desktop_alpha", 10, 100, 100, "%");
+        toggle("逐行错开飞入", "按桌面图标所在行依次进入，形成从下到上的节奏", "desktop_stagger", false);
+        seek("行间延迟", "desktop_stagger_delay", 0, 100, 22, " ms");
+        choice("动画曲线", "desktop_curve",
+                new String[]{"线性", "减速", "加减速", "加速", "回弹", "弹跳", "自定义贝塞尔"}, 1);
+        card("动画说明", "仅在解锁后对 Launcher3 已布局的桌面图标与 Dock 图标播放飞入动画。默认关闭，打开后生效；不会重新启用已砍掉的应用切换或其他桌面动画。");
+
         title("底部 Dock 底座");
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
