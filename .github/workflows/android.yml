@@ -1,8 +1,8 @@
-name: Build Water 1.6 Dev APK
+name: Build Water 1.7 Dev APK
 
 on:
   push:
-    branches: [ main, modern-libxposed-api102, water-1.6-dev ]
+    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev ]
   workflow_dispatch:
 
 concurrency:
@@ -98,7 +98,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-1.1-Release-API102
+          name: Water-1.7-Dev-Build-28-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
