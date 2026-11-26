@@ -519,7 +519,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private void attachPanel(int width, int height) {
-            final int generation = ++panelGeneration;
+            panelGeneration++;
             android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
             panelHeight = height;
             topOnScreen = Math.max(dp(12), (metrics.heightPixels - panelHeight) / 2);
@@ -685,7 +685,7 @@ public class FingerprintFxEntry extends XposedModule {
             otherParams.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
             otherParams.x = dp(58);
             otherParams.y = topOnScreen;
-            final int generation = ++otherGeneration;
+            otherGeneration++;
             try {
                 manager.addView(otherPanel, otherParams);
                 otherAttached = true;
@@ -950,6 +950,10 @@ public class FingerprintFxEntry extends XposedModule {
             if (panel != null) {
                 try {
                     panel.animate().cancel();
+                    for (int i = 0; i < rows.getChildCount(); i++) {
+                        rows.getChildAt(i).animate().cancel();
+                    }
+                    if (folderRow != null) folderRow.animate().cancel();
                     if (panel.getParent() != null) manager.removeViewImmediate(panel);
                 } catch (Throwable error) {
                     Log.w(TAG, "Immediate sidebar cleanup failed", error);
