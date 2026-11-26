@@ -464,15 +464,20 @@ public class SettingsActivity extends Activity {
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
-        seek("底座圆角", "dock_glass_radius", 8, 48, 28, " dp");
-        seek("左右内边距", "dock_glass_padding_h", 0, 20, 4, " dp");
-        seek("上下内边距", "dock_glass_padding_v", 0, 16, 3, " dp");
+        seek("底栏宽度", "dock_glass_width", 120, 360, 240, " dp");
+        seek("底栏高度", "dock_glass_height", 44, 100, 64, " dp");
+        seek("图标吸附间距", "dock_glass_icon_gap", 0, 24, 8, " dp");
+        seek("底栏上下位置", "dock_glass_offset_y", -32, 32, -10, " dp");
+        seek("底座圆角", "dock_glass_radius", 8, 60, 32, " dp");
+        seek("左右内边距", "dock_glass_padding_h", 0, 32, 8, " dp");
+        seek("上下内边距", "dock_glass_padding_v", 0, 24, 8, " dp");
+        seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
         title("桌面图标");
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
         seek("Dock 图标大小", "desktop_icon_scale", 80, 120, 100, "%");
         seek("Dock 图标透明度", "desktop_icon_alpha", 40, 100, 100, "%");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
-        card("兼容说明", "只修改 Launcher3 的 hotseat 背景，不移动图标、不改变网格、不修改应用点击逻辑。");
+        card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
     }
 
     private void colorSetting(String heading, String key, String fallback) {
@@ -543,7 +548,7 @@ public class SettingsActivity extends Activity {
         seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
         seek("边缘高光", "volume_glass_stroke_alpha", 0, 100, 42, "%");
         seek("圆角半径", "volume_glass_radius", 8, 40, 24, " dp");
-        card("Android 11 兼容说明", "先采用半透明渐变、描边和高光模拟玻璃质感，不伪称具有 Android 12+ 的实时背景模糊。");
+        card("Android 11 兼容说明", "只修改 VolumeDialogImpl.mDialogView 的背景，不修改系统音量窗口标志、触摸区域、关闭逻辑或自动消失计时。使用半透明渐变、描边和高光模拟玻璃质感，不伪称具有 Android 12+ 的实时背景模糊。");
     }
 
     private void aboutPage() {
