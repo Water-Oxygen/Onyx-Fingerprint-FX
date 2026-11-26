@@ -80,9 +80,9 @@ jobs:
       - name: Validate HyperOS clock source is included
         run: |
           set -e
-          grep -q 'HyperOsClockStyler.apply' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'hyper_clock_signature_position' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'hyper_clock_gradient_enabled' app/src/main/java/com/example/fingerprintfx/HyperOsClockStyler.java
+          grep -q 'LockscreenWidgetComposer.apply' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'lockscreen_widget_layout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'TextClock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'versionName .2.1-Release.' app/build.gradle
 
       - name: Build Water 2.1-Release APK
