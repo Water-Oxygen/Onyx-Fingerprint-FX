@@ -1221,17 +1221,16 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static final class BottomOverlay {
+    private static void scheduleDesktopAnimation(Activity activity) {
         android.content.SharedPreferences prefs = launcherPrefs;
         Handler handler = mainHandler;
         if (prefs == null || handler == null || activity == null) return;
-        // Launcher may receive focus just before SystemUI writes the unlock timestamp.
-        // Re-read it briefly after focus/resume instead of relying on one race-prone read.
-        long[] delays = new long[]{100L, 240L, 450L, 750L, 1100L, 1600L, 2300L};
+        long[] delays = new long[]{100L, 260L, 520L, 900L, 1400L};
         for (long delay : delays) {
             handler.postDelayed(() -> {
-                if (activity.isFinishing() || activity.isDestroyed()) return;
-                scheduleDesktopAnimation(activity, prefs.getLong("last_screen_unlock", 0L));
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    scheduleDesktopAnimation(activity, prefs.getLong("last_screen_unlock", 0L));
+                }
             }, delay);
         }
     }
@@ -1248,11 +1247,10 @@ public class FingerprintFxEntry extends XposedModule {
             Handler handler = mainHandler;
             if (handler == null) return;
             desktopAnimationPending = true;
-            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 260L);
-            Log.i(TAG, "Unlock-to-desktop event received; waiting for Launcher layout");
+            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 220L);
         } catch (Throwable error) {
             desktopAnimationPending = false;
-            Log.w(TAG, "Could not schedule desktop unlock animation", error);
+            Log.w(TAG, "Could not schedule desktop animation", error);
         }
     }
 
@@ -1263,166 +1261,9 @@ public class FingerprintFxEntry extends XposedModule {
                     || prefs.getBoolean("auto_disabled", false)) return;
             long stamp = System.currentTimeMillis();
             prefs.edit().putLong("last_screen_unlock", stamp).commit();
-            Log.i(TAG, "Recorded screen unlock completion for all authentication methods; stamp=" + stamp);
+            Log.i(TAG, "Desktop unlock event recorded: " + stamp);
         } catch (Throwable error) {
-            Log.w(TAG, "Could not record screen unlock completion", error);
-        }
-    }
-
-    private void hookCredentialFeedback(ClassLoader loader) {
-        hookCredentialMethod(loader, "com.android.keyguard.KeyguardPatternView",
-                "onPatternChecked", "图案错误");
-        hookCredentialMethod(loader, "com.android.keyguard.KeyguardPatternViewController",
-                "onPatternChecked", "图案错误");
-        hookCredentialMethod(loader, "com.android.keyguard.KeyguardAbsKeyInputView",
-                "onPasswordChecked", "密码错误");
-        hookCredentialMethod(loader, "com.android.keyguard.KeyguardAbsKeyInputViewController",
-                "onPasswordChecked", "密码错误");
-    }
-
-    private void hookCredentialMethod(ClassLoader loader, String className,
-            String methodName, String failureLabel) {
-        try {
-            Class<?> type = loader.loadClass(className);
-            int count = 0;
-            for (Method method : type.getDeclaredMethods()) {
-                if (!methodName.equals(method.getName())) continue;
-                boolean hasBoolean = false;
-                for (Class<?> parameter : method.getParameterTypes()) {
-                    if (parameter == boolean.class || parameter == Boolean.class) hasBoolean = true;
-                }
-                if (!hasBoolean) continue;
-                method.setAccessible(true);
-                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        boolean matched = true;
-                        boolean found = false;
-                        for (Object arg : chain.getArgs()) {
-                            if (arg instanceof Boolean) {
-                                matched = (Boolean) arg;
-                                found = true;
-                                break;
-                            }
-                        }
-                        if (found) {
-                            Handler handler = mainHandler;
-                            Object owner = chain.getThisObject();
-                            boolean success = matched;
-                            if (handler != null) handler.post(() ->
-                                    showCredentialFeedback(owner, success, failureLabel));
-                        }
-                        return result;
-                    });
-                count++;
-            }
-            Log.i(TAG, "Credential feedback hooks installed for " + className + "=" + count);
-        } catch (Throwable error) {
-            Log.w(TAG, "Credential feedback hook unavailable for " + className, error);
-        }
-    }
-
-    private static void showCredentialFeedback(Object owner, boolean success, String failureLabel) {
-        try {
-            android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs == null || !prefs.getBoolean("credential_enabled", false)
-                    || (success && !prefs.getBoolean("credential_success", false))
-                    || (!success && !prefs.getBoolean("credential_failure", false))) return;
-            Context context = findContext(owner);
-            if (context == null) context = appContext;
-            if (context == null) return;
-            if (credentialOverlay == null) credentialOverlay = new CredentialOverlay(context);
-            credentialOverlay.show(success, failureLabel,
-                    prefs == null ? 1100 : prefs.getInt("credential_duration", 1100));
-        } catch (Throwable error) {
-            Log.w(TAG, "Credential result overlay unavailable", error);
-        }
-    }
-
-    private static final class CredentialOverlay {
-        private final Context context;
-        private final WindowManager manager;
-        private final LinearLayout panel;
-        private final TextView symbol;
-        private final TextView message;
-        private final ProgressBar spinner;
-        private boolean attached;
-        private Runnable hideRunnable;
-
-        CredentialOverlay(Context context) {
-            this.context = context;
-            manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-            panel = new LinearLayout(context);
-            panel.setGravity(Gravity.CENTER_VERTICAL);
-            panel.setOrientation(LinearLayout.HORIZONTAL);
-            panel.setPadding(dp(context, 20), dp(context, 14), dp(context, 20), dp(context, 14));
-            panel.setElevation(dp(context, 12));
-            symbol = new TextView(context);
-            symbol.setTextSize(30);
-            symbol.setTypeface(null, android.graphics.Typeface.BOLD);
-            symbol.setGravity(Gravity.CENTER);
-            panel.addView(symbol, new LinearLayout.LayoutParams(dp(context, 42), dp(context, 42)));
-            message = new TextView(context);
-            message.setTextSize(16);
-            message.setTypeface(null, android.graphics.Typeface.BOLD);
-            message.setPadding(dp(context, 10), 0, dp(context, 10), 0);
-            panel.addView(message, new LinearLayout.LayoutParams(0, -2, 1f));
-            spinner = new ProgressBar(context);
-            spinner.setIndeterminate(true);
-            panel.addView(spinner, new LinearLayout.LayoutParams(dp(context, 26), dp(context, 26)));
-        }
-
-        void show(boolean success, String failureLabel, int duration) {
-            if (manager == null) return;
-            int color = success ? 0xff1976d2 : 0xffc62828;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xfaffffff);
-            bg.setCornerRadius(dp(context, 22));
-            bg.setStroke(dp(context, 1), color);
-            panel.setBackground(bg);
-            symbol.setText(success ? "✓" : "×");
-            symbol.setTextColor(color);
-            message.setText(success ? "欢迎回来" : failureLabel);
-            message.setTextColor(color);
-            spinner.setVisibility(success ? View.VISIBLE : View.GONE);
-            if (!attached) {
-                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                        Math.min(context.getResources().getDisplayMetrics().widthPixels - dp(context, 36),
-                                dp(context, 360)), WindowManager.LayoutParams.WRAP_CONTENT,
-                        WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
-                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                        PixelFormat.TRANSLUCENT);
-                lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-                lp.y = dp(context, 62);
-                try { manager.addView(panel, lp); attached = true; }
-                catch (Throwable error) { Log.w(TAG, "Cannot attach credential result panel", error); return; }
-            }
-            if (hideRunnable != null) {
-                panel.removeCallbacks(hideRunnable);
-                hideRunnable = null;
-            }
-            panel.animate().cancel();
-            panel.setTranslationX(0f);
-            panel.setAlpha(0f);
-            panel.setVisibility(View.VISIBLE);
-            panel.animate().alpha(1f).setDuration(150L).start();
-            if (!success) {
-                panel.animate().translationX(dp(context, 10))
-                        .setInterpolator(new CycleInterpolator(3f)).setDuration(420L).start();
-            }
-            hideRunnable = () -> {
-                hideRunnable = null;
-                panel.animate().alpha(0f).setDuration(180L)
-                        .withEndAction(() -> panel.setVisibility(View.GONE)).start();
-            };
-            panel.postDelayed(hideRunnable, Math.max(650, Math.min(1800, duration)));
-        }
-
-        private static int dp(Context context, float value) {
-            return Math.round(value * context.getResources().getDisplayMetrics().density);
+            Log.w(TAG, "Could not record desktop unlock event", error);
         }
     }
 
@@ -1436,94 +1277,149 @@ public class FingerprintFxEntry extends XposedModule {
             if (animateDesktopIcons(activity, prefs)) {
                 lastDesktopAnimation = stamp;
                 desktopAnimationPending = false;
-                Log.i(TAG, "Desktop unlock animation completed for fingerprint event " + stamp);
+                Log.i(TAG, "Desktop animation completed; event=" + stamp);
                 return;
             }
-            // Launcher workspace pages and icon views may be populated asynchronously
-            // after the first frame following unlock. Keep retrying across that layout window.
-            if (attempt < 18) {
+            if (attempt < 16) {
                 Handler handler = mainHandler;
                 if (handler != null) {
-                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 150L);
+                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 140L);
                     return;
                 }
             }
             desktopAnimationPending = false;
-            Log.w(TAG, "No laid-out Launcher icon views found after unlock; animation skipped");
+            Log.w(TAG, "No eligible Launcher icons found; animation skipped");
         } catch (Throwable error) {
             desktopAnimationPending = false;
-            Log.w(TAG, "Desktop unlock animation scheduling failed safely", error);
+            Log.w(TAG, "Desktop animation pipeline failed safely", error);
         }
     }
 
-    private static boolean animateDesktopIcons(Activity activity, android.content.SharedPreferences prefs) {
+    private static boolean animateDesktopIcons(Activity activity,
+            android.content.SharedPreferences prefs) {
         try {
-            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
-            View decor = activity.getWindow().getDecorView();
-            java.util.ArrayList<View> icons = new java.util.ArrayList<>();
-            collectLauncherIcons(decor, icons);
-            int duration = Math.max(180, Math.min(900, prefs.getInt("desktop_duration", 420)));
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                    || !prefs.getBoolean("desktop_enabled", false)) return false;
+            ArrayList<View> icons = new ArrayList<>();
+            collectLauncherIcons(activity.getWindow().getDecorView(), icons);
+            int duration = Math.max(120, Math.min(1600, prefs.getInt("desktop_duration", 480)));
             float density = activity.getResources().getDisplayMetrics().density;
-            float bottomX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
-            float bottomY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
-            float amplitude = Math.max(8, Math.min(48, prefs.getInt("desktop_distance", 24))) / 24f;
-            int style = prefs.getInt("desktop_style", 0);
-            boolean stagger = prefs.getBoolean("desktop_stagger", false);
-            float startScale = Math.max(35, Math.min(90, prefs.getInt("desktop_start_scale", 55))) / 100f;
-            int staggerDelay = Math.max(0, Math.min(60, prefs.getInt("desktop_stagger_delay", 24)));
-            int index = 0;
+            float centerX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
+            float centerY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
+            float distance = Math.max(0, Math.min(96, prefs.getInt("desktop_distance", 24))) * density;
+            float startScale = Math.max(30, Math.min(100, prefs.getInt("desktop_start_scale", 60))) / 100f;
+            float startAlpha = Math.max(0, Math.min(100, prefs.getInt("desktop_start_alpha", 0))) / 100f;
+            float targetAlpha = Math.max(10, Math.min(100, prefs.getInt("desktop_alpha", 100))) / 100f;
+            int style = Math.max(0, Math.min(3, prefs.getInt("desktop_style", 0)));
+            int stagger = Math.max(0, Math.min(100, prefs.getInt("desktop_stagger_delay", 22)));
+            boolean staggerEnabled = prefs.getBoolean("desktop_stagger", true);
+            android.animation.TimeInterpolator curve = desktopInterpolator(prefs);
+            int animated = 0;
             for (View icon : icons) {
-                if (icon.getVisibility() != View.VISIBLE || icon.getWidth() == 0 || icon.getHeight() == 0) continue;
-                int[] location = new int[2];
-                icon.getLocationOnScreen(location);
-                float iconX = location[0] + icon.getWidth() * 0.5f;
-                float iconY = location[1] + icon.getHeight() * 0.5f;
+                if (icon == null || icon.getVisibility() != View.VISIBLE
+                        || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
+                int[] xy = new int[2];
+                icon.getLocationOnScreen(xy);
+                float x = xy[0] + icon.getWidth() * 0.5f;
+                float y = xy[1] + icon.getHeight() * 0.5f;
                 icon.animate().cancel();
-                icon.setAlpha(0f);
+                icon.setAlpha(startAlpha);
                 icon.setScaleX(startScale);
                 icon.setScaleY(startScale);
-                icon.setTranslationX((bottomX - iconX) * amplitude);
-                icon.setTranslationY((bottomY - iconY) * amplitude);
-                ViewPropertyAnimatorCompat.start(icon, duration,
-                        stagger ? Math.min(600L, (long) index * staggerDelay) : 0L, style);
-                index++;
+                if (style == 0 || style == 2) {
+                    float dx = centerX - x, dy = centerY - y;
+                    float norm = Math.max(1f, Math.abs(dx) + Math.abs(dy));
+                    icon.setTranslationX(dx * (distance / norm));
+                    icon.setTranslationY(Math.min(distance * 2f, Math.max(8f * density, dy)));
+                } else {
+                    icon.setTranslationX(0f);
+                    icon.setTranslationY(style == 1 ? 12f * density : 0f);
+                }
+                long delay = staggerEnabled ? Math.min(900L, (long) animated * stagger) : 0L;
+                icon.animate().alpha(targetAlpha).scaleX(1f).scaleY(1f)
+                        .translationX(0f).translationY(0f)
+                        .setDuration(duration).setStartDelay(delay).setInterpolator(curve).start();
+                animated++;
             }
-            if (index > 0) {
-                Log.i(TAG, "Desktop icon fly-in started for " + index + " icons; style="
-                        + style + ", duration=" + duration + "ms, stagger=" + stagger);
-            } else {
-                Log.w(TAG, "Launcher hierarchy scanned but no visible, laid-out app icon views matched");
-            }
-            return index > 0;
+            Log.i(TAG, "Desktop animation started: icons=" + animated + ", curve="
+                    + prefs.getInt("desktop_curve", 1) + ", alpha=" + targetAlpha);
+            return animated > 0;
         } catch (Throwable error) {
             Log.w(TAG, "Desktop icon animation failed safely", error);
             return false;
         }
     }
 
-    private static final class ViewPropertyAnimatorCompat {
-        static void start(View view, int duration, long delay, int style) {
-            android.view.ViewPropertyAnimator animator = view.animate()
-                    .alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
-                    .setDuration(duration).setStartDelay(delay);
-            if (style == 1) animator.setInterpolator(new DecelerateInterpolator(1.8f));
-            else if (style == 2) animator.setInterpolator(new AccelerateDecelerateInterpolator());
-            else animator.setInterpolator(new OvershootInterpolator(1.08f));
-            animator.start();
+    private static android.animation.TimeInterpolator desktopInterpolator(
+            android.content.SharedPreferences prefs) {
+        int curve = Math.max(0, Math.min(6, prefs.getInt("desktop_curve", 1)));
+        switch (curve) {
+            case 0: return new android.view.animation.LinearInterpolator();
+            case 1: return new DecelerateInterpolator(1.6f);
+            case 2: return new AccelerateDecelerateInterpolator();
+            case 3: return new android.view.animation.AccelerateInterpolator(1.5f);
+            case 4: return new OvershootInterpolator(0.8f);
+            case 5: return new android.view.animation.BounceInterpolator();
+            default:
+                return new CubicBezierInterpolator(
+                        prefs.getInt("desktop_curve_x1", 20) / 100f,
+                        prefs.getInt("desktop_curve_y1", 0) / 100f,
+                        prefs.getInt("desktop_curve_x2", 20) / 100f,
+                        prefs.getInt("desktop_curve_y2", 100) / 100f);
         }
     }
 
-    private static void collectLauncherIcons(View view, java.util.List<View> output) {
-        if (view == null) return;
-        String name = view.getClass().getName();
-        if (name.contains("BubbleTextView") || name.endsWith(".FolderIcon")
-                || name.endsWith(".PredictedAppIcon")) {
-            output.add(view);
-            return;
+    private static final class CubicBezierInterpolator implements android.animation.TimeInterpolator {
+        private final float x1, y1, x2, y2;
+        CubicBezierInterpolator(float x1, float y1, float x2, float y2) {
+            this.x1 = clamp(x1); this.y1 = clamp(y1);
+            this.x2 = clamp(x2); this.y2 = clamp(y2);
         }
-        if (view instanceof android.view.ViewGroup) {
-            android.view.ViewGroup group = (android.view.ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) collectLauncherIcons(group.getChildAt(i), output);
+        private static float clamp(float value) { return Math.max(0f, Math.min(1f, value)); }
+        private float sample(float t, float a, float b) {
+            float u = 1f - t;
+            return 3f * u * u * t * a + 3f * u * t * t * b + t * t * t;
+        }
+        private float slope(float t, float a, float b) {
+            return 3f * (1f - t) * (1f - t) * a
+                    + 6f * (1f - t) * t * (b - a) + 3f * t * t * (1f - b);
+        }
+        @Override public float getInterpolation(float input) {
+            float x = clamp(input), t = x;
+            for (int i = 0; i < 6; i++) {
+                float error = sample(t, x1, x2) - x;
+                float derivative = slope(t, x1, x2);
+                if (Math.abs(error) < 0.001f || Math.abs(derivative) < 0.001f) break;
+                t = clamp(t - error / derivative);
+            }
+            float low = 0f, high = 1f;
+            for (int i = 0; i < 8 && Math.abs(sample(t, x1, x2) - x) > 0.001f; i++) {
+                t = (low + high) * 0.5f;
+                if (sample(t, x1, x2) < x) low = t; else high = t;
+            }
+            return sample(t, y1, y2);
+        }
+    }
+
+    private static void collectLauncherIcons(View root, java.util.List<View> output) {
+        if (root == null || output.size() >= 512) return;
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        for (int index = 0; index < pending.size() && output.size() < 512; index++) {
+            View view = pending.get(index);
+            if (view == null) continue;
+            String name = view.getClass().getName();
+            if (name.contains("BubbleTextView") || name.endsWith(".FolderIcon")
+                    || name.endsWith(".PredictedAppIcon")) {
+                output.add(view);
+                continue;
+            }
+            if (view instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) view;
+                for (int i = 0; i < group.getChildCount() && pending.size() < 512; i++) {
+                    pending.add(group.getChildAt(i));
+                }
+            }
         }
     }
 
