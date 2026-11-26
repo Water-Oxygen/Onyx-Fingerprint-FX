@@ -1379,14 +1379,16 @@ public class FingerprintFxEntry extends XposedModule {
         private final int baseColor;
         private final int strokeColor;
         private final float requestedRadius;
+        private final float density;
         private final android.graphics.RectF rect = new android.graphics.RectF();
         private final android.graphics.Path clipPath = new android.graphics.Path();
         private android.graphics.ColorFilter colorFilter;
 
-        VolumeGlassDrawable(int baseColor, int strokeAlpha, float radius) {
+        VolumeGlassDrawable(int baseColor, int strokeAlpha, float radius, float density) {
             this.baseColor = baseColor;
             this.strokeColor = (Math.max(0, Math.min(255, strokeAlpha)) << 24) | 0x00ffffff;
             this.requestedRadius = radius;
+            this.density = Math.max(0.5f, density);
         }
 
         private int withAlpha(int color, int alpha) {
@@ -1462,7 +1464,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private float getResourcesDensity() {
-            return 1f;
+            return density;
         }
 
         @Override protected void onBoundsChange(android.graphics.Rect bounds) {
@@ -1497,7 +1499,7 @@ public class FingerprintFxEntry extends XposedModule {
         float radius = Math.max(8, Math.min(64,
                 prefs.getInt("volume_glass_radius", 28))) * density;
         return new VolumeGlassDrawable(fill, edgeAlpha,
-                compact ? Math.min(radius, dpFor(target, 22)) : radius);
+                compact ? Math.min(radius, dpFor(target, 22)) : radius, density);
     }
 
     private static int dpFor(View view, int value) {
