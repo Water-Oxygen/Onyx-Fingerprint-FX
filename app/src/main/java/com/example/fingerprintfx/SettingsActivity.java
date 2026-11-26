@@ -6,6 +6,7 @@ import android.os.Build;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -472,37 +473,98 @@ public class SettingsActivity extends Activity {
         startActivityForResult(intent, REQUEST_CLOCK_FONT);
     }
 
-    private void lockScreenSettings() {
-        title("HyperOS 风格锁屏时钟");
-        toggle("启用 HyperOS 时钟引擎", "启用后接管可识别的锁屏时钟文字样式；关闭即可恢复系统原样", "hyper_clock_enabled", false);
-        choice("时钟风格", "hyper_clock_style", new String[]{"Classic · 经典", "Rhombus · 菱形", "Magazine · 杂志"}, 0);
-        actionCard("导入自定义字体", "从手机文件选择器导入 TTF / OTF 字体；授权给 SystemUI 使用", () -> chooseClockFont());
-        card("当前字体", prefs.getString("hyper_clock_font_uri", "").isEmpty() ? "系统默认字体" : "已选择自定义字体（点击上方可重新导入）");
-        seek("时钟字号", "hyper_clock_size", 70, 160, 100, "%");
-        seek("字体字重", "hyper_clock_weight", 100, 900, 650, "");
-        seek("字间距", "hyper_clock_spacing", -80, 200, 0, "‰");
-        colorSetting("日期与辅助文字颜色", "hyper_clock_date_color", "#CCFFFFFF");
-        toggle("显示日期", "显示或隐藏锁屏时钟下方可识别的日期文字", "hyper_clock_show_date", true);
-        actionCard("恢复系统默认字体", "清除已导入字体，重新使用系统字体", () -> {
-            prefs.edit().putString("hyper_clock_font_uri", "").apply();
-            OxygenApplication.syncPreferences(this);
-            showPage(1);
+    private JSONArray readWidgetLayout() {
+        try { return new JSONArray(prefs.getString("lockscreen_widget_layout", "[]")); }
+        catch (Throwable ignored) { return new JSONArray(); }
+    }
+
+    private void saveWidgetLayout(JSONArray array) {
+        prefs.edit().putString("lockscreen_widget_layout", array.toString()).apply();
+        OxygenApplication.syncPreferences(this);
+    }
+
+    private void customWidgetSettings() {
+        title("独立控件画布");
+        toggle("启用自定义锁屏控件", "在系统锁屏时钟容器上方绘制独立控件；关闭后自动移除并恢复原样", "lockscreen_widgets_enabled", false);
+        card("控件能力", "每个控件独立设置横纵位置、宽高、字号、颜色、背景、透明度和样式。坐标与尺寸使用百分比，随容器尺寸变化。控件层不替代系统认证，也不会创建可执行的锁屏快捷操作。");
+        actionCard("＋ 添加控件", "数字时钟、日期、文字签名、胶囊按钮样式、装饰圆环", () -> {
+            String[] names={"数字时钟","日期","文字签名","胶囊按钮样式","装饰圆环"};
+            new AlertDialog.Builder(this).setTitle("选择控件类型").setItems(names,(d,which)->{
+                String[] types={"clock","date","text","pill","ring"};
+                JSONObject item=new JSONObject();
+                try {
+                    item.put("type",types[which]); item.put("text",which==2?"Your signature":which==3?"快捷标签":"Water");
+                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*16);
+                    item.put("w",which==4?24:84); item.put("h",which==4?24:16);
+                    item.put("size",which==0?42:which==1?16:18);
+                    item.put("color","#FFFFFFFF"); item.put("background",which==3?"#66333333":"#00000000");
+                    item.put("alpha",100); item.put("radius",18); item.put("style",0);
+                    JSONArray array=readWidgetLayout(); array.put(item); saveWidgetLayout(array);
+                    editWidget(array.length()-1,item);
+                } catch(Throwable error){ Toast.makeText(this,"创建控件失败",Toast.LENGTH_LONG).show(); }
+            }).show();
         });
-        title("Rhombus 菱形时钟");
-        choice("数字排版预设（10 种）", "hyper_clock_rhombus_layout",
-                new String[]{"01 · 紧凑", "02 · 轻盈", "03 · 超大", "04 · 宽松", "05 · 凝聚",
-                        "06 · 平衡", "07 · 窄体", "08 · 强调", "09 · 现代", "10 · 经典"}, 0);
-        toggle("多彩数字", "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
-        colorSetting("时钟主颜色", "hyper_clock_color", "#FFFFFFFF");
-        toggle("启用时钟渐变", "为主时钟文字应用双色渐变；与多彩数字互斥", "hyper_clock_gradient_enabled", false);
-        colorSetting("渐变起始颜色", "hyper_clock_gradient_start", "#FF78D8FF");
-        colorSetting("渐变结束颜色", "hyper_clock_gradient_end", "#FFA99BFF");
-        title("Magazine 杂志时钟");
-        signatureSetting();
-        choice("签名位置（6 种）", "hyper_clock_signature_position",
-                new String[]{"左上", "居中上方", "右上", "左下", "居中下方", "右下"}, 4);
-        colorSetting("签名颜色", "hyper_clock_signature_color", "#CCFFFFFF");
-        card("风格说明", "Classic：简洁时间与日期；Rhombus：突出大号数字并支持多彩数字；Magazine：采用杂志封面式左对齐排版。效果会受 ROM 原有锁屏时钟布局限制。");
+        JSONArray array=readWidgetLayout();
+        if(array.length()==0) card("还没有控件","点击“添加控件”开始搭建自己的锁屏布局。");
+        for(int i=0;i<array.length();i++){
+            JSONObject item=array.optJSONObject(i); if(item==null)continue;
+            final int index=i;
+            String type=item.optString("type","text");
+            String[] labels={"clock","date","text","pill","button","ring"};
+            String[] titles={"数字时钟","日期","文字签名","胶囊按钮样式","按钮样式","装饰圆环"};
+            String label=type;
+            for(int n=0;n<labels.length;n++)if(labels[n].equals(type))label=titles[n];
+            actionCard(label+" · "+item.optString("text",""),"位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"%  ·  尺寸 "+item.optInt("w",80)+"% × "+item.optInt("h",16)+"%  ·  点击编辑",()->editWidget(index,item));
+            actionCard("删除控件 "+(index+1),"从自定义布局中移除此控件",()->{
+                JSONArray current=readWidgetLayout(); JSONArray next=new JSONArray();
+                for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
+                saveWidgetLayout(next); showPage(1);
+            });
+        }
+        card("时钟样式", "数字时钟支持 24 小时、12 小时、上下分行、秒钟和 AM/PM 等排版；文字控件支持系统字体或已导入字体。胶囊按钮目前是视觉控件，不会在锁屏状态执行启动应用等操作。");
+        card("兼容性边界", "当前控件画布挂载在 ROM 的 KeyguardStatusView / KeyguardClockSwitch 容器内，不是全屏自由画布。若 ROM 没有这些标准容器或其尺寸异常，控件会安全跳过；不能把未验证的 ROM 兼容性说成百分之百。");
+    }
+
+    private void editWidget(int index, JSONObject original) {
+        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(16),dp(8),dp(16),dp(8));
+        ScrollView scroll=new ScrollView(this); scroll.addView(form);
+        java.util.LinkedHashMap<String,EditText> fields=new java.util.LinkedHashMap<>();
+        String[][] specs={
+            {"text","文字 / 签名","Water"},{"x","横向位置 %","8"},{"y","纵向位置 %","8"},
+            {"w","宽度 %","84"},{"h","高度 %","16"},{"size","字号 dp","28"},
+            {"color","文字颜色 #AARRGGBB","#FFFFFFFF"},{"background","背景颜色 #AARRGGBB","#00000000"},
+            {"alpha","透明度 0-100","100"},{"radius","圆角 dp","18"},{"style","样式编号 0-4","0"}
+        };
+        for(String[] spec:specs){
+            TextView label=new TextView(this); label.setText(spec[1]); label.setTextColor(ON_SURFACE); label.setTextSize(13); form.addView(label);
+            EditText input=new EditText(this); input.setSingleLine(true); input.setText(original.optString(spec[0],spec[2])); input.setTextColor(ON_SURFACE);
+            form.addView(input,new LinearLayout.LayoutParams(-1,dp(48))); fields.put(spec[0],input);
+        }
+        new AlertDialog.Builder(this).setTitle("编辑锁屏控件").setView(scroll)
+            .setNegativeButton("取消",null).setNeutralButton("删除",(d,w)->{
+                JSONArray current=readWidgetLayout(), next=new JSONArray();
+                for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
+                saveWidgetLayout(next); showPage(1);
+            }).setPositiveButton("保存",(d,w)->{
+                try{
+                    JSONObject updated=new JSONObject(original.toString());
+                    updated.put("text",fields.get("text").getText().toString());
+                    String[] numeric={"x","y","w","h","size","alpha","radius","style"};
+                    for(String key:numeric)updated.put(key,Integer.parseInt(fields.get(key).getText().toString().trim()));
+                    String color=fields.get("color").getText().toString().trim();
+                    String background=fields.get("background").getText().toString().trim();
+                    Color.parseColor(color); Color.parseColor(background);
+                    updated.put("color",color); updated.put("background",background);
+                    JSONArray current=readWidgetLayout(), next=new JSONArray();
+                    for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
+                    saveWidgetLayout(next); showPage(1);
+                }catch(Throwable error){Toast.makeText(this,"保存失败：请检查数字范围和颜色格式",Toast.LENGTH_LONG).show();}
+            }).show();
+    }
+
+    private void lockScreenSettings() {
+        customWidgetSettings();
         title("原有锁屏界面设置");
         toggle("启用锁屏视觉设置", "只调整锁屏时钟与底部快捷入口的显示效果，不改变系统锁屏验证", "lockscreen_enabled", false);
         seek("时钟透明度", "lockscreen_clock_alpha", 20, 100, 100, "%");
