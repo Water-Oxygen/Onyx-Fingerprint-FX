@@ -29,6 +29,8 @@ final class LockscreenWidgetComposer {
             java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private LockscreenWidgetComposer() {}
 
+    static boolean hasAnyLayer() { return !LAYERS.isEmpty(); }
+
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
         String cls = view.getClass().getName();
