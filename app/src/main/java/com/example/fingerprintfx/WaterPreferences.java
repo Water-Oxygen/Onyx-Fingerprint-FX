@@ -49,6 +49,16 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v26", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v28", false)) {
+            prefs.edit().putBoolean("unlock_mid_blur_enabled", false)
+                    .putInt("unlock_mid_blur", 12)
+                    .putInt("fingerprint_blur", 0)
+                    .putInt("desktop_flyin_blur", 0)
+                    .putInt("desktop_transition_blur", 12)
+                    .putInt("sidebar_blur", 0)
+                    .putInt("super_island_blur", 0)
+                    .putBoolean("safe_defaults_v28", true).commit();
+        }
         if (!prefs.getBoolean("safe_defaults_v27", false)) {
             prefs.edit()
                     .putBoolean("super_island_enabled", false)
