@@ -34,7 +34,7 @@ final class LockscreenWidgetComposer {
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
         String cls = view.getClass().getName();
-        if (!cls.contains("KeyguardStatusView") && !cls.contains("KeyguardClockSwitch")) return;
+        if (!cls.contains("KeyguardStatusView")) return;
         ViewGroup host = (ViewGroup) view;
         if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
             FrameLayout old = LAYERS.remove(host);
