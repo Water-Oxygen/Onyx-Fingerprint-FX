@@ -549,6 +549,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void animationBlurSettings() {
+        title("动画模糊总控");
+        toggle("启用动画模糊", "总开关：关闭后所有已接入模糊渲染的动画都保持清晰；开启后再按各动画强度分别控制", "animation_blur_enabled", false);
+        card("适配说明", "总开关只控制已接入模糊渲染器的动画。Android 11 不支持 Android 12 的 RenderEffect，未完成独立渲染适配的动画不会伪装成已生效。");
         title("解锁过渡模糊");
         toggle("启用中段模糊", "仅在解锁过渡动画约 50% 进度时启用模糊；关闭后中段画面保持清晰", "unlock_mid_blur_enabled", false);
         seek("中段模糊强度", "unlock_mid_blur", 0, 40, 12, " px");
