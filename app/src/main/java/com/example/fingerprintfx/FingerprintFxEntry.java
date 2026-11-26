@@ -473,7 +473,10 @@ public class FingerprintFxEntry extends XposedModule {
             panel.setOnTouchListener((v, event) -> {
                 if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
                     if (isOtherPanelPoint(event.getRawX(), event.getRawY())) return true;
-                    dismissAnimated();
+                    // Outside taps are delivered to the underlying app as well;
+                    // remove the SystemUI window immediately to avoid overlapping
+                    // its delayed removal with the app-launch transition.
+                    dismiss();
                     return true;
                 }
                 return false;
@@ -625,7 +628,7 @@ public class FingerprintFxEntry extends XposedModule {
                 otherPanel.setOnTouchListener((v, event) -> {
                     if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
                         if (containsMainPanelPoint(event.getRawX(), event.getRawY())) return true;
-                        dismissAnimated();
+                        dismiss();
                         return true;
                     }
                     return false;
