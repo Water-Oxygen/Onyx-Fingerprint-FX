@@ -3,6 +3,7 @@ package com.example.fingerprintfx;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -20,7 +21,7 @@ public class FxView extends View {
     private boolean showText = false;
     private float progress;
     private int duration = 920, alpha = 78, size = 88, position = 2, style = 0;
-    private int colorTheme = 0, glow = 65, textSize = 10, motionCurve = 1;
+    private int colorTheme = 0, glow = 65, textSize = 10, motionCurve = 1, blurRadius = 0;
     private ValueAnimator animator;
 
     public FxView(Context context) {
@@ -33,7 +34,7 @@ public class FxView extends View {
 
     public void configure(int durationMs, int opacity, int scale, int placement,
                           boolean text, int effectStyle, int palette, int glowStrength,
-                          int labelSize, int curve) {
+                          int labelSize, int curve, int blur) {
         duration = Math.max(300, Math.min(1800, durationMs));
         alpha = Math.max(10, Math.min(100, opacity));
         size = Math.max(45, Math.min(120, scale));
@@ -44,6 +45,7 @@ public class FxView extends View {
         glow = Math.max(0, Math.min(100, glowStrength));
         textSize = Math.max(8, Math.min(16, labelSize));
         motionCurve = Math.max(0, Math.min(2, curve));
+        blurRadius = Math.max(0, Math.min(32, blur));
     }
 
     public void animateEffect() {
@@ -105,12 +107,15 @@ public class FxView extends View {
 
         // Soft two-tone bloom: a luminous center fading naturally into the lock screen.
         paint.setStyle(Paint.Style.FILL);
+        paint.setMaskFilter(blurRadius > 0
+                ? new BlurMaskFilter(blurRadius * scale, BlurMaskFilter.Blur.NORMAL) : null);
         paint.setShader(new RadialGradient(cx, cy, (92f + 28f * bloom) * scale,
                 new int[]{withAlpha(primary, 74f * opacity * glowFactor),
                         withAlpha(secondary, 24f * opacity * glowFactor), 0x00000000},
                 new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
         canvas.drawCircle(cx, cy, (92f + 28f * bloom) * scale, paint);
         paint.setShader(null);
+        paint.setMaskFilter(null);
 
         // A quiet center glow and a thin outer pulse, avoiding the old flat badge look.
         paint.setStyle(Paint.Style.FILL);
