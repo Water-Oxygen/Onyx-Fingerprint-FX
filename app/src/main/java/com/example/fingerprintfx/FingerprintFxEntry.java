@@ -46,6 +46,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static final String TAG = "Water";
     private static final String MODULE = "com.example.fingerprintfx";
     private static volatile WeakReference<Activity> launcherActivity = new WeakReference<>(null);
+    private static volatile android.content.BroadcastReceiver launcherUnlockReceiver;
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
@@ -752,13 +753,22 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 ActivityManager activityManager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-                Set<String> backgroundPackages = new java.util.LinkedHashSet<>();
+                java.util.Map<String, Integer> backgroundOrder = new java.util.LinkedHashMap<>();
                 if (activityManager != null) {
                     try {
                         List<ActivityManager.RunningTaskInfo> running =
                                 activityManager.getRunningTasks(64);
-                        boolean first = true;
-                        for (ActivityManager.RunningTaskInfo task : running) {
+                        boolean launcherIsTop = false;
+                        if (running != null && !running.isEmpty()) {
+                            ActivityManager.RunningTaskInfo top = running.get(0);
+                            ComponentName topComponent = top.topActivity != null
+                                    ? top.topActivity : top.baseActivity;
+                            launcherIsTop = topComponent != null
+                                    && "com.android.launcher3".equals(topComponent.getPackageName());
+                        }
+                        boolean skippedForegroundApp = launcherIsTop;
+                        int recentRank = 0;
+                        if (running != null) for (ActivityManager.RunningTaskInfo task : running) {
                             ComponentName component = task.topActivity != null
                                     ? task.topActivity : task.baseActivity;
                             if (component == null) continue;
@@ -766,8 +776,13 @@ public class FingerprintFxEntry extends XposedModule {
                             if (pkg == null || pkg.equals(MODULE)
                                     || pkg.equals("com.android.systemui")
                                     || pkg.equals("com.android.launcher3")) continue;
-                            if (first) first = false;
-                            else backgroundPackages.add(pkg);
+                            if (!skippedForegroundApp) {
+                                skippedForegroundApp = true;
+                                continue;
+                            }
+                            if (!backgroundOrder.containsKey(pkg)) {
+                                backgroundOrder.put(pkg, recentRank++);
+                            }
                         }
                     } catch (Throwable runningError) {
                         Log.w(TAG, "Background task priority unavailable", runningError);
@@ -810,8 +825,15 @@ public class FingerprintFxEntry extends XposedModule {
                             || packageName.equals("com.android.systemui")
                             || packageName.equals("com.android.launcher3")
                             || !seen.add(packageName)) continue;
-                    Intent launch = packageManager.getLaunchIntentForPackage(packageName);
-                    if (launch == null) continue;
+                    // Build an explicit Android-11 launcher intent from the exact
+                    // ResolveInfo entry. getLaunchIntentForPackage() can return null or
+                    // a different activity on ROMs with multiple launcher aliases.
+                    Intent launch = new Intent(Intent.ACTION_MAIN);
+                    launch.addCategory(Intent.CATEGORY_LAUNCHER);
+                    launch.setComponent(new ComponentName(packageName, info.activityInfo.name));
+                    launch.setPackage(packageName);
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                     try {
                         Drawable icon = packageManager.getApplicationIcon(packageName);
                         CharSequence appLabel = info.loadLabel(packageManager);
@@ -828,6 +850,11 @@ public class FingerprintFxEntry extends XposedModule {
                 }
                 java.util.Comparator<SidebarApp> byLabel =
                         (a, b) -> a.label.compareToIgnoreCase(b.label);
+                java.util.Collections.sort(backgroundApps, (a, b) ->
+                        Integer.compare(backgroundOrder.containsKey(a.packageName)
+                                        ? backgroundOrder.get(a.packageName) : Integer.MAX_VALUE,
+                                backgroundOrder.containsKey(b.packageName)
+                                        ? backgroundOrder.get(b.packageName) : Integer.MAX_VALUE));
                 java.util.Collections.sort(frequentApps, (a, b) -> {
                     int byCount = Integer.compare(b.clickCount, a.clickCount);
                     return byCount != 0 ? byCount : byLabel.compare(a, b);
@@ -876,33 +903,63 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private void launchFullscreen(SidebarApp app) {
-            if (app == null || app.intent == null) return;
+            if (app == null || app.intent == null || app.intent.getComponent() == null) return;
             final Intent launch = new Intent(app.intent);
+            launch.setAction(Intent.ACTION_MAIN);
+            launch.addCategory(Intent.CATEGORY_LAUNCHER);
+            launch.setComponent(new ComponentName(app.packageName,
+                    app.intent.getComponent().getClassName()));
+            launch.setPackage(app.packageName);
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-            // Tear down both SystemUI-owned windows synchronously before asking
-            // ActivityTaskManager to switch apps. Do not leave a ViewPropertyAnimator
-            // end-action running across the SystemUI window/focus transition.
+            // Remove SystemUI-owned windows before starting an explicit launcher activity.
             dismiss();
-            Handler handler = new Handler(Looper.getMainLooper());
+            Handler handler = mainHandler != null ? mainHandler : new Handler(Looper.getMainLooper());
             handler.postDelayed(() -> {
+                Throwable launchError = null;
                 try {
                     context.startActivity(launch);
-                    if (remotePrefs != null) {
-                        String key = "sidebar_clicks_" + app.packageName;
-                        int oldCount = remotePrefs.getInt(key, 0);
-                        remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
-                    }
-                    Log.i(TAG, "Android accepted app launch request from sidebar: " + app.packageName);
+                    recordSidebarLaunch(app);
+                    Log.i(TAG, "Sidebar launch accepted: " + launch.getComponent());
+                    return;
                 } catch (Throwable error) {
-                    Log.e(TAG, "Android rejected app launch request: " + app.packageName, error);
+                    launchError = error;
+                    Log.w(TAG, "Direct explicit launch failed; trying PendingIntent: "
+                            + launch.getComponent(), error);
+                }
+                try {
+                    android.app.PendingIntent pending = android.app.PendingIntent.getActivity(
+                            context, app.packageName.hashCode(), launch,
+                            android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                                    | android.app.PendingIntent.FLAG_IMMUTABLE);
+                    pending.send();
+                    recordSidebarLaunch(app);
+                    Log.i(TAG, "Sidebar PendingIntent launch accepted: " + launch.getComponent());
+                    return;
+                } catch (Throwable pendingError) {
+                    if (launchError != null) pendingError.addSuppressed(launchError);
+                    Log.e(TAG, "Both launch paths failed for " + launch.getComponent(), pendingError);
                     try {
-                        Toast.makeText(context, "无法打开应用：" + app.label, Toast.LENGTH_LONG).show();
+                        Toast.makeText(context, "无法打开：" + app.label + "（"
+                                + pendingError.getClass().getSimpleName() + "）",
+                                Toast.LENGTH_LONG).show();
                     } catch (Throwable toastError) {
                         Log.w(TAG, "Could not show app launch error", toastError);
                     }
                 }
-            }, 80L);
+            }, 48L);
+        }
+
+        private void recordSidebarLaunch(SidebarApp app) {
+            try {
+                if (remotePrefs == null || app == null) return;
+                String key = "sidebar_clicks_" + app.packageName;
+                int oldCount = remotePrefs.getInt(key, 0);
+                remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not persist sidebar launch count for "
+                        + (app == null ? "unknown" : app.packageName), error);
+            }
         }
 
         boolean isAttached() {
@@ -1619,10 +1676,10 @@ public class FingerprintFxEntry extends XposedModule {
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
                             if ("com.android.systemui".equals(packageName)) {
-                                // Do not attach a full-screen hidden window during every
-                                // SystemUI start. Overlay.show() creates it lazily only
-                                // when the user has explicitly enabled fingerprint effects.
+                                // Create the fingerprint overlay lazily, only when requested.
                                 if (overlay == null) overlay = new Overlay(appContext);
+                            } else if ("com.android.launcher3".equals(packageName)) {
+                                registerLauncherUnlockReceiver(appContext);
                             }
                             context.sendBroadcast(new Intent("com.example.fingerprintfx.PROCESS_STARTED")
                                     .setPackage(MODULE)
@@ -1639,6 +1696,50 @@ public class FingerprintFxEntry extends XposedModule {
             installedHooks += count;
         } catch (Throwable error) {
             log(Log.ERROR, TAG, "Application.attach hook failed for " + packageName, error);
+        }
+    }
+
+    /**
+     * ACTION_USER_PRESENT is delivered after keyguard dismissal. Launcher3 commonly
+     * remains resumed underneath Keyguard, so onResume/onWindowFocusChanged alone
+     * are not reliable unlock signals.
+     */
+    private static void registerLauncherUnlockReceiver(Context context) {
+        if (context == null || launcherUnlockReceiver != null) return;
+        synchronized (FingerprintFxEntry.class) {
+            if (launcherUnlockReceiver != null) return;
+            try {
+                android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(Context receiverContext, Intent intent) {
+                        if (intent == null || !Intent.ACTION_USER_PRESENT.equals(intent.getAction())) return;
+                        Handler handler = mainHandler;
+                        if (handler == null) return;
+                        handler.postDelayed(() -> {
+                            try {
+                                WeakReference<Activity> reference = launcherActivity;
+                                Activity activity = reference == null ? null : reference.get();
+                                android.content.SharedPreferences prefs = launcherPrefs;
+                                if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                                        || prefs == null || !prefs.getBoolean("desktop_enabled", false)
+                                        || prefs.getBoolean("auto_disabled", false)) {
+                                    Log.i(TAG, "Unlock broadcast received; desktop animation is unavailable or disabled");
+                                    return;
+                                }
+                                long stamp = Math.max(System.currentTimeMillis(), lastDesktopAnimation + 1L);
+                                Log.i(TAG, "Launcher received ACTION_USER_PRESENT; scheduling workspace reveal");
+                                scheduleDesktopAnimation(activity, stamp);
+                            } catch (Throwable error) {
+                                Log.w(TAG, "Could not start desktop animation after user-present broadcast", error);
+                            }
+                        }, 320L);
+                    }
+                };
+                context.registerReceiver(receiver, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT));
+                launcherUnlockReceiver = receiver;
+                Log.i(TAG, "Launcher ACTION_USER_PRESENT receiver registered");
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not register Launcher unlock receiver", error);
+            }
         }
     }
 
