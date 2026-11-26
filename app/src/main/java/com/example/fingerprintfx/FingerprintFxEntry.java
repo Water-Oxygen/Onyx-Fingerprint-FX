@@ -585,7 +585,9 @@ public class FingerprintFxEntry extends XposedModule {
             } else if (localY < edgeZone) {
                 scrollView.scrollBy(0, -dp(8));
             }
-            int contentY = Math.round(localY - panel.getPaddingTop() + scrollView.getScrollY());
+            float clampedY = Math.max(edgeZone,
+                    Math.min(panelHeight - edgeZone, localY));
+            int contentY = Math.round(clampedY - panel.getPaddingTop() + scrollView.getScrollY());
             int index = contentY / Math.max(1, rowHeight);
             if (index < 0 || index >= apps.size()) index = -1;
             if (selected == index) return;
