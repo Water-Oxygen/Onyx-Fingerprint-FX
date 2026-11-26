@@ -1196,6 +1196,8 @@ public class FingerprintFxEntry extends XposedModule {
             case 4: return dark ? new int[]{0xff64aaff, 0xff3a3a3c, 0x22007aff}
                     : new int[]{0xff007aff, 0xffe5e5ea, 0x22007aff};
             case 5: return new int[]{0xffbb86fc, 0xff171717, 0x33bb86fc};
+            case 6: return dark ? new int[]{0xff7ce7f4, 0xff17323a, 0x3332cddd}
+                    : new int[]{0xff087e8b, 0xffdff7f7, 0x2200878f};
             default: return null;
         }
     }
@@ -1210,6 +1212,7 @@ public class FingerprintFxEntry extends XposedModule {
             case 3: return dark ? 0xff171b24 : 0xfff1f3f8;
             case 4: return dark ? 0xff1c1c1e : 0xfff2f2f7;
             case 5: return 0xff000000;
+            case 6: return dark ? 0xff102329 : 0xffe8f8f8;
             default: return android.graphics.Color.TRANSPARENT;
         }
     }
@@ -1406,7 +1409,8 @@ public class FingerprintFxEntry extends XposedModule {
             case 4: return 2;
             case 1:
             case 3:
-            case 5: return 1;
+            case 5:
+            case 6: return 1;
             default: return 0;
         }
     }
@@ -1418,6 +1422,7 @@ public class FingerprintFxEntry extends XposedModule {
             case 3: return 18;
             case 4: return 22;
             case 5: return 14;
+            case 6: return 26;
             default: return 18;
         }
     }
