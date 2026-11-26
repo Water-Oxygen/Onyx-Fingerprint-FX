@@ -565,13 +565,10 @@ public class SettingsActivity extends Activity {
     }
 
     private void volumeGlassSettings() {
-        title("液态玻璃音量面板");
-        toggle("启用液态玻璃音量面板", "为系统音量面板添加半透明玻璃质感；默认关闭", "volume_glass_enabled", false);
-        colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
-        seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
-        // 音量面板描边已移除；保留旧配置键兼容已有设置。
-        seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
-        card("液态玻璃说明", "只为音量滑条本身添加圆角半透明玻璃底色；彻底移除包围音量面板的外层边框，不给整块面板、音量行容器或附属按钮添加背景，也不叠加遮罩视图。系统原有触摸区域、音量控制和自动收起逻辑保持不变。Android 11 不保证系统级实时背景模糊。");
+        title("音量滑块透明度");
+        toggle("启用音量滑块透明度", "只调整系统音量滑块本身的整体不透明度；默认关闭", "volume_glass_enabled", false);
+        seek("滑块不透明度", "volume_glass_alpha", 0, 100, 72, "%");
+        card("效果说明", "100% 为完全不透明，0% 为完全透明。只作用于音量滑块，不修改外围容器、音量图标和附属按钮；不替换系统原生滑块图层，保留原有音量调节和拖动行为。关闭开关后会恢复系统原始透明度。");
     }
 
     private void aboutPage() {
