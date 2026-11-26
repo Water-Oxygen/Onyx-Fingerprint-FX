@@ -102,7 +102,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 完全移除控制中心面板主题、磁贴主题及对应 Hook。\n• 快捷磁贴仅保留大小与透明度微调。\n\n注意：控制中心配色、背景和磁贴形状均交由系统原生管理。")
+                    .setMessage("本次更新内容：\n\n• 新增状态栏时钟字号、粗细与文字颜色设置。\n• 新增通知卡片圆角半径调整。\n• 保留 Dock、音量面板、锁屏与 Super Island 的现有自定义。\n\n注意：不同 Android 11 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -518,6 +518,7 @@ public class SettingsActivity extends Activity {
         toggle("启用通知卡片外观调整", "调整通知卡片的透明度与整体大小", "notification_enabled", false);
         seek("通知卡片透明度", "notification_alpha", 20, 100, 100, "%");
         seek("通知卡片大小", "notification_scale", 80, 120, 100, "%");
+        seek("通知卡片圆角", "notification_radius", 0, 48, 24, " dp");
 
         card("控制中心说明", "面板主题和磁贴主题功能及对应 Hook 已移除，控制中心面板与磁贴颜色、背景和形状完全交由系统管理。快捷磁贴仅保留可选的大小与透明度微调。");
     }
@@ -529,7 +530,12 @@ public class SettingsActivity extends Activity {
         seek("背景透明度", "status_clock_bg_alpha", 10, 100, 55, "%");
         seek("圆角半径", "status_clock_bg_radius", 0, 30, 12, " dp");
         seek("左右内边距", "status_clock_bg_padding", 0, 20, 6, " dp");
-        card("兼容说明", "仅在识别到状态栏时钟资源 ID 时应用；无法准确识别则跳过。");
+        title("时钟文字样式");
+        seek("时钟字号", "status_clock_text_size", 75, 125, 100, "%");
+        toggle("时钟文字加粗", "加粗状态栏时间文字；关闭后恢复系统默认字重", "status_clock_text_bold", false);
+        toggle("自定义时钟文字颜色", "单独设置状态栏时间文字颜色", "status_clock_text_color_enabled", false);
+        colorSetting("时钟文字颜色", "status_clock_text_color", "#FFFFFFFF");
+        card("兼容说明", "仅在识别到状态栏时钟资源 ID 时应用；无法准确识别则跳过。字号、字重和文字颜色独立于背景开关。");
     }
 
     private void superIslandSettings() {
