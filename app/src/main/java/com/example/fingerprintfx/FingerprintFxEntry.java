@@ -1359,7 +1359,11 @@ public class FingerprintFxEntry extends XposedModule {
             if (activity == null || activity.isFinishing() || activity.isDestroyed()
                     || !prefs.getBoolean("desktop_enabled", false)) return false;
             ArrayList<View> icons = new ArrayList<>();
-            collectLauncherIcons(activity.getWindow().getDecorView(), icons);
+            // Android 11 AOSP Launcher3 keeps workspace pages inside Workspace ->
+            // CellLayout -> ShortcutAndWidgetContainer, with a separate Hotseat.
+            // Resolve those canonical roots first instead of guessing from the decor tree.
+            collectAospWorkspaceIcons(activity, icons);
+            if (icons.isEmpty()) collectLauncherIcons(activity.getWindow().getDecorView(), icons);
             int duration = Math.max(120, Math.min(1600, prefs.getInt("desktop_duration", 480)));
             float density = activity.getResources().getDisplayMetrics().density;
             float centerX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
@@ -1459,6 +1463,40 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static void collectAospWorkspaceIcons(Activity activity, java.util.List<View> output) {
+        if (activity == null || activity.getWindow() == null) return;
+        try {
+            View decor = activity.getWindow().getDecorView();
+            String packageName = activity.getPackageName();
+            android.content.res.Resources resources = activity.getResources();
+            int workspaceId = resources.getIdentifier("workspace", "id", packageName);
+            int hotseatId = resources.getIdentifier("hotseat", "id", packageName);
+            View workspace = workspaceId == 0 ? null : decor.findViewById(workspaceId);
+            View hotseat = hotseatId == 0 ? null : decor.findViewById(hotseatId);
+            if (workspace != null) collectLauncherIcons(workspace, output);
+            if (hotseat != null && hotseat != workspace) collectLauncherIcons(hotseat, output);
+            Log.i(TAG, "AOSP Launcher3 roots: workspace=" + (workspace != null)
+                    + ", hotseat=" + (hotseat != null) + ", icons=" + output.size());
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not resolve AOSP Workspace/Hotseat roots", error);
+        }
+    }
+
+    private static boolean isLauncherIconView(View view) {
+        Class<?> type = view == null ? null : view.getClass();
+        while (type != null) {
+            String name = type.getName();
+            String simple = type.getSimpleName();
+            if (name.contains("BubbleTextView") || simple.contains("BubbleTextView")
+                    || simple.equals("FolderIcon") || simple.equals("PredictedAppIcon")
+                    || simple.contains("AppIconView") || simple.contains("ShortcutIconView")) {
+                return true;
+            }
+            type = type.getSuperclass();
+        }
+        return false;
+    }
+
     private static void collectLauncherIcons(View root, java.util.List<View> output) {
         if (root == null || output.size() >= 512) return;
         ArrayList<View> pending = new ArrayList<>();
@@ -1466,9 +1504,7 @@ public class FingerprintFxEntry extends XposedModule {
         for (int index = 0; index < pending.size() && output.size() < 512; index++) {
             View view = pending.get(index);
             if (view == null) continue;
-            String name = view.getClass().getName();
-            if (name.contains("BubbleTextView") || name.endsWith(".FolderIcon")
-                    || name.endsWith(".PredictedAppIcon")) {
+            if (isLauncherIconView(view)) {
                 output.add(view);
                 continue;
             }
