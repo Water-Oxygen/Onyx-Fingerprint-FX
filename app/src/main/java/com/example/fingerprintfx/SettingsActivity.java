@@ -76,7 +76,6 @@ public class SettingsActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             int versionCode = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
-            String versionName = info.versionName == null ? "新版本" : info.versionName;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
                     .setMessage("本次更新内容：\n\n• 新增中文版本更新日志：每次更新后首次打开时显示，同一版本只提示一次。\n• 新增配置备份与恢复：可将当前设置导出为文件，也可从备份文件恢复。\n• 调整页面布局：版本号仅在“关于”页面显示。\n• 状态页面改为显示设备基本信息与模块作用域状态。\n• 优化设置保存与跨进程同步。")
