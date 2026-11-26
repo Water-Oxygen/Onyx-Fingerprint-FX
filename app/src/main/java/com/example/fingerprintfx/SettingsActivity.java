@@ -415,6 +415,13 @@ public class SettingsActivity extends Activity {
         toggle("启用锁屏视觉设置", "只调整锁屏时钟与底部快捷入口的显示效果，不改变系统锁屏验证", "lockscreen_enabled", false);
         seek("时钟透明度", "lockscreen_clock_alpha", 20, 100, 100, "%");
         seek("时钟缩放", "lockscreen_clock_scale", 75, 125, 100, "%");
+        seek("锁屏时钟文字大小", "lockscreen_clock_size", 75, 140, 100, "%");
+        toggle("自定义锁屏时钟颜色", "修改锁屏时间与日期文字颜色", "lockscreen_clock_color_enabled", false);
+        colorSetting("锁屏时钟文字颜色", "lockscreen_clock_color", "#FFFFFFFF");
+        toggle("锁屏时钟背景", "为时钟区域添加圆角半透明背景", "lockscreen_clock_bg_enabled", false);
+        colorSetting("时钟背景颜色", "lockscreen_clock_bg_color", "#80333333");
+        seek("时钟背景透明度", "lockscreen_clock_bg_alpha", 10, 100, 45, "%");
+        seek("时钟背景圆角", "lockscreen_clock_bg_radius", 0, 40, 20, " dp");
         seek("底部快捷入口透明度", "lockscreen_shortcut_alpha", 20, 100, 100, "%");
         seek("底部快捷入口大小", "lockscreen_shortcut_scale", 75, 125, 100, "%");
         toggle("锁屏元素入场动画", "锁屏时钟与快捷入口出现时播放轻量淡入", "lockscreen_animation", false);
@@ -460,6 +467,10 @@ public class SettingsActivity extends Activity {
         seek("底座圆角", "dock_glass_radius", 8, 48, 28, " dp");
         seek("左右内边距", "dock_glass_padding_h", 0, 20, 4, " dp");
         seek("上下内边距", "dock_glass_padding_v", 0, 16, 3, " dp");
+        title("桌面图标");
+        toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
+        seek("Dock 图标大小", "desktop_icon_scale", 80, 120, 100, "%");
+        seek("Dock 图标透明度", "desktop_icon_alpha", 40, 100, 100, "%");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
         card("兼容说明", "只修改 Launcher3 的 hotseat 背景，不移动图标、不改变网格、不修改应用点击逻辑。");
     }
@@ -489,14 +500,28 @@ public class SettingsActivity extends Activity {
     }
 
     private void systemUiCustomizationSettings() {
-        title("Android 17 风格控制中心");
-        card("布局策略", "先提供 Android 17 风格布局配置入口。Android 11 的 QS 内部控制器与新版结构不同，不能直接替换系统布局资源；布局顺序与磁贴网格需要按 crDroid 实际资源结构逐项适配。");
-        toggle("启用新版控制中心外观", "旧主题预设已停用；本开关暂不强制重排原生 QS", "qs17_enabled", false);
-        choice("面板内容顺序", "qs17_order", new String[]{"亮度 → 快捷开关 → 媒体", "快捷开关 → 亮度 → 媒体", "媒体 → 亮度 → 快捷开关", "亮度 → 媒体 → 快捷开关", "快捷开关 → 媒体 → 亮度", "媒体 → 快捷开关 → 亮度"}, 0);
-        seek("每行磁贴数量偏好", "qs17_columns", 2, 6, 4, " 个");
-        seek("磁贴圆角", "qs17_tile_radius", 8, 36, 20, " dp");
-        seek("磁贴间距", "qs17_tile_spacing", 0, 16, 6, " dp");
-        card("兼容说明", "布局选项先保存配置，未确认 crDroid Android 11 实际布局节点前不会强行应用，以免再次导致 SystemUI 崩溃。");
+        title("控制中心面板");
+        toggle("启用控制中心面板外观", "调整 QS 面板背景与配色；关闭后恢复系统原样", "qs17_enabled", false);
+        choice("面板主题", "qs17_theme",
+                new String[]{"系统默认", "Material You", "Pixel Blue", "HyperOS Blue", "iOS", "AMOLED", "Water Aqua"}, 1);
+        seek("面板透明度", "qs17_panel_alpha", 20, 100, 92, "%");
+
+        title("快捷磁贴");
+        toggle("启用磁贴样式调整", "修改快捷开关磁贴的颜色、形状、透明度与大小", "qs_enabled", false);
+        choice("磁贴主题", "qs_theme",
+                new String[]{"系统默认", "Material You", "Pixel Blue", "HyperOS Blue", "iOS", "AMOLED", "Water Aqua"}, 0);
+        choice("磁贴形状", "qs_tile_shape",
+                new String[]{"系统默认", "圆角矩形", "胶囊", "圆形"}, 0);
+        seek("磁贴圆角", "qs_tile_corner_radius", 4, 36, 18, " dp");
+        seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
+        seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
+
+        title("通知卡片");
+        toggle("启用通知卡片外观调整", "调整通知卡片的透明度与整体大小", "notification_enabled", false);
+        seek("通知卡片透明度", "notification_alpha", 20, 100, 100, "%");
+        seek("通知卡片大小", "notification_scale", 80, 120, 100, "%");
+
+        card("适配说明", "已接入当前 SystemUI DEX 中的 QSContainerImpl、QSPanel、QSTileView 与 TileLayout 相关视图识别。面板背景和磁贴外观可直接修改；磁贴排序、任意列数重排暂不显示为可用选项，避免保存了设置却没有实际效果。");
     }
 
     private void statusClockSettings() {
