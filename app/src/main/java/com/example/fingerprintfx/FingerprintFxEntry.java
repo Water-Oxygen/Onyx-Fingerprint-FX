@@ -59,6 +59,9 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
     private static volatile SuperIslandOverlay superIslandOverlay;
+    private static final java.util.Map<View, Boolean> observedSystemUiRoots =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     // Preserve original view properties so opt-in styling can be safely reverted.
@@ -101,6 +104,22 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 remotePrefs = getRemotePreferences("fingerprint_fx");
                 WaterPreferences.ensureSafeDefaults(remotePrefs);
+                if (remotePrefsListener == null) {
+                    remotePrefsListener = (shared, key) -> {
+                        Handler handler = mainHandler;
+                        if (handler == null) return;
+                        handler.post(() -> {
+                            ArrayList<View> roots;
+                            synchronized (observedSystemUiRoots) {
+                                roots = new ArrayList<>(observedSystemUiRoots.keySet());
+                            }
+                            for (View root : roots) {
+                                if (root != null) applySystemUiCustomizationTree(root);
+                            }
+                        });
+                    };
+                    remotePrefs.registerOnSharedPreferenceChangeListener(remotePrefsListener);
+                }
             } catch (Throwable error) {
                 log(Log.WARN, TAG, "Remote preferences unavailable; using safe defaults: " + error);
             }
@@ -1335,6 +1354,7 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
+        observedSystemUiRoots.put(root, Boolean.TRUE);
         android.content.SharedPreferences prefs = remotePrefs;
         if (prefs == null) return;
         boolean anyCustomizationEnabled = prefs.getBoolean("status_clock_bg_enabled", false)
@@ -1465,7 +1485,15 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_weight", 650) : 650)
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_spacing", 0) : 0)
                     + "|" + (lockscreenClock ? prefs.getBoolean("hyper_clock_multicolor", false) : false)
-                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_color", "#FFFFFFFF") : "");
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_color", "#FFFFFFFF") : "")
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_date_color", "#CCFFFFFF") : "")
+                    + "|" + (lockscreenClock ? prefs.getBoolean("hyper_clock_gradient_enabled", false) : false)
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_gradient_start", "#FF78D8FF") : "")
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_gradient_end", "#FFA99BFF") : "")
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_rhombus_layout", 0) : 0)
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature", "") : "")
+                    + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature_color", "#CCFFFFFF") : "")
+                    + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_signature_position", 4) : 4);
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
             if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
