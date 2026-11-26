@@ -1367,6 +1367,8 @@ public class FingerprintFxEntry extends XposedModule {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<android.widget.SeekBar, Drawable>
             originalVolumeProgressDrawables = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.widget.SeekBar, Float>
+            originalVolumeSeekBarAlphas = new java.util.WeakHashMap<>();
 
     /**
      * A track-only glass drawable. It paints translucent depth, a soft upper
@@ -1509,77 +1511,20 @@ public class FingerprintFxEntry extends XposedModule {
     private static void applyVolumeGlassToSeekBar(android.widget.SeekBar seek,
             android.content.SharedPreferences prefs) {
         try {
-            if (!originalVolumeProgressDrawables.containsKey(seek)) {
-                originalVolumeProgressDrawables.put(seek, seek.getProgressDrawable());
+            if (!originalVolumeSeekBarAlphas.containsKey(seek)) {
+                originalVolumeSeekBarAlphas.put(seek, seek.getAlpha());
             }
-            Drawable original = originalVolumeProgressDrawables.get(seek);
-            if (original == null) {
-                Log.w(TAG, "Volume SeekBar has no progress drawable; id="
-                        + seek.getId());
-                return;
-            }
-            Drawable.ConstantState state = original.getConstantState();
-            Drawable working = state != null
-                    ? state.newDrawable(seek.getResources()).mutate() : original.mutate();
-            if (!(working instanceof android.graphics.drawable.LayerDrawable)) {
-                Log.w(TAG, "Volume SeekBar progress drawable is not a LayerDrawable: "
-                        + working.getClass().getName());
-                return;
-            }
-
-            android.graphics.drawable.LayerDrawable layers =
-                    (android.graphics.drawable.LayerDrawable) working;
-
-            // The supplied Android 11 resource volume_dialog_seekbar.xml has ONE
-            // layer and its ID is android.R.id.progress (0x0102000d), not
-            // android.R.id.background. Its child is a ClipDrawable. Looking up
-            // android.R.id.background made the old implementation return early
-            // every time, so no glass was ever drawn.
-            int layerIndex = layers.findIndexByLayerId(android.R.id.progress);
-            int layerId = android.R.id.progress;
-            if (layerIndex < 0) {
-                // Keep compatibility with ROMs that use a conventional seekbar
-                // background layer instead of AOSP's clipped progress-only track.
-                layerIndex = layers.findIndexByLayerId(android.R.id.background);
-                layerId = android.R.id.background;
-            }
-            if (layerIndex < 0) {
-                Log.w(TAG, "No supported volume track layer; layerCount="
-                        + layers.getNumberOfLayers() + " seekId=" + seek.getId());
-                return;
-            }
-
-            Drawable layer = layers.getDrawable(layerIndex);
-            Drawable glass = createVolumeGlassDrawable(seek, prefs, true);
-            Drawable wrapper = layer;
-            int unwrapCount = 0;
-            while (wrapper instanceof android.graphics.drawable.InsetDrawable
-                    && unwrapCount++ < 4) {
-                wrapper = ((android.graphics.drawable.InsetDrawable) wrapper).getDrawable();
-            }
-
-            if (wrapper instanceof android.graphics.drawable.ClipDrawable) {
-                // Preserve AOSP's original ClipDrawable instance, gravity,
-                // orientation and level. Replacing only its child keeps the
-                // volume-dependent fill length and touch/progress behaviour.
-                ((android.graphics.drawable.ClipDrawable) wrapper).setDrawable(glass);
-            } else if (layer instanceof android.graphics.drawable.InsetDrawable) {
-                // Some ROMs wrap the track directly in an inset drawable.
-                ((android.graphics.drawable.InsetDrawable) layer).setDrawable(glass);
-            } else {
-                // A non-clipped progress layer is safe to replace directly:
-                // LayerDrawable continues forwarding its current level/state.
-                layers.setDrawable(layerIndex, glass);
-            }
-
-            seek.setProgressDrawable(layers);
+            int opacity = Math.max(0, Math.min(100,
+                    prefs.getInt("volume_glass_alpha", 72)));
+            // Change only the native volume slider view's opacity. This avoids
+            // replacing ROM-specific progress drawables and preserves the
+            // original ClipDrawable, layer IDs, level, and touch behaviour.
+            seek.setAlpha(opacity / 100f);
             seek.invalidate();
-            Log.i(TAG, "Volume glass applied to layerId=0x"
-                    + Integer.toHexString(layerId) + " layerIndex=" + layerIndex
-                    + " child=" + wrapper.getClass().getSimpleName()
-                    + " seekId=" + seek.getId());
+            Log.i(TAG, "Volume slider opacity applied: " + opacity
+                    + "% seekId=" + seek.getId());
         } catch (Throwable error) {
-            Log.w(TAG, "Could not apply glass to native volume track", error);
+            Log.w(TAG, "Could not apply volume slider opacity", error);
         }
     }
 
@@ -1618,10 +1563,15 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void restoreVolumeTree(View root) {
         if (root == null) return;
-        if (root instanceof android.widget.SeekBar
-                && originalVolumeProgressDrawables.containsKey((android.widget.SeekBar) root)) {
+        if (root instanceof android.widget.SeekBar) {
             android.widget.SeekBar seek = (android.widget.SeekBar) root;
-            seek.setProgressDrawable(originalVolumeProgressDrawables.remove(seek));
+            if (originalVolumeSeekBarAlphas.containsKey(seek)) {
+                Float alpha = originalVolumeSeekBarAlphas.remove(seek);
+                if (alpha != null) seek.setAlpha(alpha);
+            }
+            if (originalVolumeProgressDrawables.containsKey(seek)) {
+                seek.setProgressDrawable(originalVolumeProgressDrawables.remove(seek));
+            }
         }
         if (originalVolumeChildBackgrounds.containsKey(root)) {
             root.setBackground(originalVolumeChildBackgrounds.remove(root));
