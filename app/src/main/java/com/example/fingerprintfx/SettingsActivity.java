@@ -418,13 +418,50 @@ public class SettingsActivity extends Activity {
             getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } catch (Throwable ignored) { }
         try {
-            grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            grantUriPermission("com.android.systemui", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             prefs.edit().putString("hyper_clock_font_uri", uri.toString()).apply();
             OxygenApplication.syncPreferences(this);
             Toast.makeText(this, "字体已导入；若 SystemUI 尚未刷新，请重启一次 SystemUI", Toast.LENGTH_LONG).show();
         } catch (Throwable error) {
             Toast.makeText(this, "字体授权失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void signatureSetting() {
+        LinearLayout box = settingBox();
+        TextView heading = new TextView(this);
+        heading.setText("杂志签名文字");
+        heading.setTextColor(ON_SURFACE);
+        heading.setTextSize(15);
+        TextView value = new TextView(this);
+        String current = prefs.getString("hyper_clock_signature", "");
+        value.setText(current.isEmpty() ? "未设置 · 点击编辑" : current);
+        value.setTextColor(MUTED);
+        value.setTextSize(12);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(heading);
+        box.addView(value);
+        box.setOnClickListener(v -> {
+            EditText input = new EditText(this);
+            input.setSingleLine(false);
+            input.setMaxLines(2);
+            input.setHint("输入短签名或一句话");
+            input.setText(prefs.getString("hyper_clock_signature", ""));
+            new AlertDialog.Builder(this).setTitle("杂志签名")
+                    .setView(input).setNegativeButton("取消", null)
+                    .setNeutralButton("清除", (d, w) -> {
+                        prefs.edit().remove("hyper_clock_signature").apply();
+                        OxygenApplication.syncPreferences(this);
+                        showPage(1);
+                    }).setPositiveButton("保存", (d, w) -> {
+                        String text = input.getText().toString().trim();
+                        if (text.length() > 48) text = text.substring(0, 48);
+                        prefs.edit().putString("hyper_clock_signature", text).apply();
+                        OxygenApplication.syncPreferences(this);
+                        showPage(1);
+                    }).show();
+        });
+        addBox(box);
     }
 
     private void chooseClockFont() {
@@ -444,8 +481,18 @@ public class SettingsActivity extends Activity {
         seek("时钟字号", "hyper_clock_size", 70, 160, 100, "%");
         seek("字体字重", "hyper_clock_weight", 100, 900, 650, "");
         seek("字间距", "hyper_clock_spacing", -80, 200, 0, "‰");
-        toggle("多彩数字", "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
+        colorSetting("日期与辅助文字颜色", "hyper_clock_date_color", "#CCFFFFFF");
+        title("Rhombus 菱形时钟");
+        choice("数字排版预设（10 种）", "hyper_clock_rhombus_layout",
+                new String[]{"01 · 紧凑", "02 · 轻盈", "03 · 超大", "04 · 宽松", "05 · 凝聚",
+                        "06 · 平衡", "07 · 窄体", "08 · 强调", "09 · 现代", "10 · 经典"}, 0);
+        toggle("多彩数字",, "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
         colorSetting("时钟主颜色", "hyper_clock_color", "#FFFFFFFF");
+        title("Magazine 杂志时钟");
+        signatureSetting();
+        choice("签名位置（6 种）", "hyper_clock_signature_position",
+                new String[]{"左上", "居中上方", "右上", "左下", "居中下方", "右下"}, 4);
+        colorSetting("签名颜色", "hyper_clock_signature_color", "#CCFFFFFF");
         card("风格说明", "Classic：简洁时间与日期；Rhombus：突出大号数字并支持多彩数字；Magazine：采用杂志封面式左对齐排版。效果会受 ROM 原有锁屏时钟布局限制。");
         title("原有锁屏界面设置");
         toggle("启用锁屏视觉设置", "只调整锁屏时钟与底部快捷入口的显示效果，不改变系统锁屏验证", "lockscreen_enabled", false);
