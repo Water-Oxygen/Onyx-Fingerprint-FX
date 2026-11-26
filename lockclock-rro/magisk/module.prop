@@ -1,0 +1,6 @@
+id=oxygen_hyperos_lockclock
+name=Oxygen HyperOS Lock Clock (RRO)
+version=0.1.0-preview
+versionCode=1
+author=Water / Oxygen
+description=SystemUI RRO overlay for the built-in Fluid lock-screen clock. HyperOS-inspired large digital time and compact date.

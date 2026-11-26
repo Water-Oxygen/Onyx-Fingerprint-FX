@@ -77,8 +77,28 @@ jobs:
           print("Modern module metadata validation passed")
           PY
 
+      - name: Build Water APK and lock-screen RRO
+        run: gradle --no-daemon assembleDebug :lockclock-rro:assembleDebug
+
+      - name: Package and verify Magisk RRO module
+        run: |
+          set -e
+          RRO_APK="lockclock-rro/build/outputs/apk/debug/lockclock-rro-debug.apk"
+          test -s "$RRO_APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RRO_APK" | grep -F "package: name='com.water.oxygen.lockclock.hyperos'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump xmltree "$RRO_APK" AndroidManifest.xml | grep -F 'com.android.systemui'
+          unzip -Z1 "$RRO_APK" | grep -qx 'res/layout/digital_clock_fluid.xml'
+          MODULE_DIR="$GITHUB_WORKSPACE/build/oxygen-hyperos-lockclock"
+          mkdir -p "$MODULE_DIR/system/product/overlay"
+          cp lockclock-rro/magisk/module.prop "$MODULE_DIR/module.prop"
+          cp "$RRO_APK" "$MODULE_DIR/system/product/overlay/OxygenHyperOSLockClock.apk"
+          (cd "$MODULE_DIR" && zip -qr "$GITHUB_WORKSPACE/build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip" .)
+          unzip -Z1 build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip | grep -qx 'module.prop'
+          unzip -Z1 build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip | grep -qx 'system/product/overlay/OxygenHyperOSLockClock.apk'
+          echo "RRO APK and Magisk module structure verified"
+
       - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify APK structure
         run: |
@@ -126,3 +146,11 @@ jobs:
             此版本为 Water 2.0.1 正式发布版，由 water-1.7-dev 分支的 GitHub Actions 构建。
             APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
           files: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload HyperOS lock-screen clock RRO
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oxygen-HyperOS-LockClock-RRO-Magisk
+          path: build/Oxygen-HyperOS-LockClock-RRO-Magisk.zip
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.keyguard.clock.ClockLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center_horizontal|top">
+
+    <LinearLayout
+        android:id="@*com.android.systemui:id/clock_view"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@*com.android.systemui:id/clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextClock
+                android:id="@*com.android.systemui:id/time_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif"
+                android:format12Hour="h:mm"
+                android:format24Hour="kk:mm"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:textSize="74sp"
+                android:textStyle="bold"
+                android:letterSpacing="-0.035"
+                android:elegantTextHeight="false" />
+
+            <TextClock
+                android:id="@*com.android.systemui:id/seconds_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:layout_marginStart="3dp"
+                android:layout_marginTop="15dp"
+                android:fontFamily="sans-serif-medium"
+                android:format12Hour="ss"
+                android:format24Hour="ss"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:textSize="20sp"
+                android:elegantTextHeight="false" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@*com.android.systemui:id/date"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="5dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextClock
+                android:id="@*com.android.systemui:id/clock_day"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif"
+                android:format12Hour="EEEE"
+                android:format24Hour="EEEE"
+                android:includeFontPadding="false"
+                android:textSize="13sp"
+                android:letterSpacing="0.06" />
+
+            <TextClock
+                android:id="@*com.android.systemui:id/clock_date"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:fontFamily="sans-serif-medium"
+                android:format12Hour="dd MMM"
+                android:format24Hour="dd MMM"
+                android:includeFontPadding="false"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.04" />
+
+            <TextClock
+                android:id="@*com.android.systemui:id/clock_year"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif"
+                android:format12Hour="yyyy"
+                android:format24Hour="yyyy"
+                android:includeFontPadding="false"
+                android:textSize="13sp"
+                android:letterSpacing="0.04" />
+        </LinearLayout>
+    </LinearLayout>
+</com.android.keyguard.clock.ClockLayout>

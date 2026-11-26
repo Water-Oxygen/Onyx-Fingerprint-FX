@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.water.oxygen.lockclock'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.water.oxygen.lockclock.hyperos'
+        minSdk 30
+        targetSdk 30
+        versionCode 1
+        versionName '0.1.0-preview'
+    }
+}
