@@ -44,6 +44,12 @@ final class SuperIslandOverlay {
     private SharedPreferences preferences;
     private boolean expanded;
     private boolean attached;
+    private boolean notificationMode;
+    private String notificationApp = "";
+    private String notificationTitle = "";
+    private String notificationText = "";
+    private Drawable notificationIcon;
+    private TextView notificationBody;
 
     SuperIslandOverlay(Context context) {
         this.context = context;
@@ -56,15 +62,46 @@ final class SuperIslandOverlay {
         metadata = data;
         controller = mediaController;
         playbackState = state;
+        notificationMode = false;
         if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
                 || !prefs.getBoolean("super_island_media_enabled", true)
                 || data == null || !isActiveState(state)) {
+            if (notificationMode && prefs != null
+                    && prefs.getBoolean("super_island_notifications_enabled", true)) return;
             hide();
             return;
         }
         if (panel == null) buildPanel();
         bindMetadata();
         show();
+    }
+
+    void updateNotification(String appName, String title, String text,
+            Drawable icon, SharedPreferences prefs) {
+        if (prefs == null || !prefs.getBoolean("super_island_enabled", false)
+                || !prefs.getBoolean("super_island_notifications_enabled", true)
+                || TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return;
+        preferences = prefs;
+        notificationMode = true;
+        notificationApp = TextUtils.isEmpty(appName) ? "通知" : appName;
+        notificationTitle = TextUtils.isEmpty(title) ? notificationApp : title;
+        notificationText = text == null ? "" : text;
+        notificationIcon = icon;
+        if (panel == null) buildPanel();
+        titleView.setText(notificationTitle);
+        artistView.setText(notificationApp);
+        notificationBody.setText(notificationText);
+        notificationBody.setVisibility(expanded && !TextUtils.isEmpty(notificationText)
+                ? View.VISIBLE : View.GONE);
+        if (notificationIcon != null) artwork.setImageDrawable(notificationIcon);
+        else artwork.setImageDrawable(loadAppIcon());
+        playPause.setVisibility(View.GONE);
+        panel.getChildAt(1).setVisibility(View.GONE);
+        show();
+    }
+
+    void clearNotification() {
+        if (notificationMode) hide();
     }
 
     private boolean isActiveState(int state) {
@@ -117,6 +154,13 @@ final class SuperIslandOverlay {
 
         contentColumn.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
         contentColumn.addView(artistView, new LinearLayout.LayoutParams(-1, -2));
+        notificationBody = new TextView(context);
+        notificationBody.setTextColor(0xffc7c7cd);
+        notificationBody.setTextSize(10);
+        notificationBody.setMaxLines(2);
+        notificationBody.setEllipsize(TextUtils.TruncateAt.END);
+        notificationBody.setVisibility(View.GONE);
+        contentColumn.addView(notificationBody, new LinearLayout.LayoutParams(-1, -2));
         topRow.addView(contentColumn, new LinearLayout.LayoutParams(0, -2, 1f));
 
         playPause = new ImageView(context);
@@ -237,7 +281,12 @@ final class SuperIslandOverlay {
         rowLp.height = dp(38);
         topRow.setLayoutParams(rowLp);
         View progress = panel.getChildAt(1);
-        progress.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        progress.setVisibility(expanded && !notificationMode ? View.VISIBLE : View.GONE);
+        if (notificationBody != null) {
+            notificationBody.setVisibility(expanded && notificationMode
+                    && !TextUtils.isEmpty(notificationText) ? View.VISIBLE : View.GONE);
+        }
+        if (playPause != null) playPause.setVisibility(notificationMode ? View.GONE : View.VISIBLE);
         if (windowParams != null) {
             windowParams.width = expanded ? expandedWidth : width;
             windowParams.height = height;
