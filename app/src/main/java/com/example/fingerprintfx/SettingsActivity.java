@@ -565,9 +565,12 @@ public class SettingsActivity extends Activity {
     }
 
     private void volumeGlassSettings() {
-        title("透明无边框音量面板");
-        toggle("启用透明无边框", "移除音量行外围背景，让音量面板保持透明；保留系统原生滑块和按钮", "volume_glass_enabled", false);
-        card("效果说明", "只清除音量行容器和音量面板的背景，不绘制玻璃、不叠加遮罩、不添加边框。音量滑块、图标、附属按钮均使用系统原生外观，音量调节和拖动逻辑不做修改。关闭后恢复原始背景。");
+        title("液态玻璃音量面板");
+        toggle("启用液态玻璃音量面板", "沿用 Build 41 的半透明渐变玻璃效果，移除所有外边框与描边", "volume_glass_enabled", false);
+        colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
+        seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
+        seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
+        card("效果说明", "保留 Build 41 的系统音量面板、音量行、滑动轨道和附属按钮玻璃效果；只删除描边，不添加额外悬浮层或遮罩。音量调节、触摸区域和自动收起逻辑保持系统原样。");
     }
 
     private void aboutPage() {
