@@ -2,6 +2,8 @@ package com.example.fingerprintfx;
 
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -37,12 +39,14 @@ final class HyperOsClockStyler {
         final float size, spacing;
         final Typeface typeface;
         final int gravity, color;
+        final Shader shader;
         Snapshot(TextView v) {
             size = v.getTextSize();
             spacing = v.getLetterSpacing();
             typeface = v.getTypeface();
             gravity = v.getGravity();
             color = v.getCurrentTextColor();
+            shader = v.getPaint().getShader();
         }
     }
 
@@ -72,6 +76,9 @@ final class HyperOsClockStyler {
             int primaryColor = parseColor(prefs.getString("hyper_clock_color", "#FFFFFFFF"), Color.WHITE);
             int dateColor = parseColor(prefs.getString("hyper_clock_date_color", "#CCFFFFFF"), primaryColor);
             boolean multicolor = enabled && prefs.getBoolean("hyper_clock_multicolor", false);
+            boolean gradient = enabled && prefs.getBoolean("hyper_clock_gradient_enabled", false);
+            int gradientStart = parseColor(prefs.getString("hyper_clock_gradient_start", "#FF78D8FF"), 0xff78d8ff);
+            int gradientEnd = parseColor(prefs.getString("hyper_clock_gradient_end", "#FFA99BFF"), 0xffa99bff);
             int scale = enabled ? clamp(prefs.getInt("hyper_clock_size", 100), 70, 160) : 100;
             int weight = enabled ? clamp(prefs.getInt("hyper_clock_weight", 650), 100, 900) : 400;
             float spacing = enabled ? Math.max(-0.08f, Math.min(0.20f,
@@ -90,6 +97,8 @@ final class HyperOsClockStyler {
                     text.setTypeface(old.typeface);
                     text.setGravity(old.gravity);
                     text.setTextColor(old.color);
+                    text.getPaint().setShader(old.shader);
+                    text.invalidate();
                     removeRainbow(text);
                     continue;
                 }
@@ -122,10 +131,20 @@ final class HyperOsClockStyler {
                     text.setGravity(Gravity.CENTER);
                     text.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 }
-                if (primary && multicolor) attachRainbow(text);
-                else {
+                if (primary && multicolor) {
+                    text.getPaint().setShader(null);
+                    attachRainbow(text);
+                } else {
                     removeRainbow(text);
-                    text.setTextColor(primary ? primaryColor : dateColor);
+                    if (primary && gradient) {
+                        float width = Math.max(text.getWidth(), text.getTextSize() * 3f);
+                        text.getPaint().setShader(new LinearGradient(0, 0, width, 0,
+                                gradientStart, gradientEnd, Shader.TileMode.CLAMP));
+                    } else {
+                        text.getPaint().setShader(null);
+                        text.setTextColor(primary ? primaryColor : dateColor);
+                    }
+                    text.invalidate();
                 }
             }
 
