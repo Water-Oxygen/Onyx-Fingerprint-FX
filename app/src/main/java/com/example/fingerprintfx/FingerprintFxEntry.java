@@ -1513,7 +1513,11 @@ public class FingerprintFxEntry extends XposedModule {
                 originalVolumeProgressDrawables.put(seek, seek.getProgressDrawable());
             }
             Drawable original = originalVolumeProgressDrawables.get(seek);
-            if (original == null) return;
+            if (original == null) {
+                Log.w(TAG, "Volume SeekBar has no progress drawable; id="
+                        + seek.getId());
+                return;
+            }
             Drawable.ConstantState state = original.getConstantState();
             Drawable working = state != null
                     ? state.newDrawable(seek.getResources()).mutate() : original.mutate();
@@ -1522,33 +1526,58 @@ public class FingerprintFxEntry extends XposedModule {
                         + working.getClass().getName());
                 return;
             }
+
             android.graphics.drawable.LayerDrawable layers =
                     (android.graphics.drawable.LayerDrawable) working;
-            int index = layers.findIndexByLayerId(android.R.id.background);
-            if (index < 0) {
-                Log.w(TAG, "Volume SeekBar has no android.R.id.background track layer; layers="
-                        + layers.getNumberOfLayers());
+
+            // The supplied Android 11 resource volume_dialog_seekbar.xml has ONE
+            // layer and its ID is android.R.id.progress (0x0102000d), not
+            // android.R.id.background. Its child is a ClipDrawable. Looking up
+            // android.R.id.background made the old implementation return early
+            // every time, so no glass was ever drawn.
+            int layerIndex = layers.findIndexByLayerId(android.R.id.progress);
+            int layerId = android.R.id.progress;
+            if (layerIndex < 0) {
+                // Keep compatibility with ROMs that use a conventional seekbar
+                // background layer instead of AOSP's clipped progress-only track.
+                layerIndex = layers.findIndexByLayerId(android.R.id.background);
+                layerId = android.R.id.background;
+            }
+            if (layerIndex < 0) {
+                Log.w(TAG, "No supported volume track layer; layerCount="
+                        + layers.getNumberOfLayers() + " seekId=" + seek.getId());
                 return;
             }
 
+            Drawable layer = layers.getDrawable(layerIndex);
             Drawable glass = createVolumeGlassDrawable(seek, prefs, true);
-            Drawable originalTrack = layers.getDrawable(index);
-            // LayerDrawable already applies its own layer insets. If the resource
-            // child is an InsetDrawable, retain that wrapper and replace only its
-            // inner drawable. Never wrap the replacement in the same insets again.
-            if (originalTrack instanceof android.graphics.drawable.InsetDrawable) {
-                android.graphics.drawable.InsetDrawable inset =
-                        (android.graphics.drawable.InsetDrawable) originalTrack;
-                inset.setDrawable(glass);
-                glass = inset;
+            Drawable wrapper = layer;
+            int unwrapCount = 0;
+            while (wrapper instanceof android.graphics.drawable.InsetDrawable
+                    && unwrapCount++ < 4) {
+                wrapper = ((android.graphics.drawable.InsetDrawable) wrapper).getDrawable();
             }
-            if (!layers.setDrawableByLayerId(android.R.id.background, glass)) {
-                Log.w(TAG, "Could not replace native volume track background layer");
-                return;
+
+            if (wrapper instanceof android.graphics.drawable.ClipDrawable) {
+                // Preserve AOSP's original ClipDrawable instance, gravity,
+                // orientation and level. Replacing only its child keeps the
+                // volume-dependent fill length and touch/progress behaviour.
+                ((android.graphics.drawable.ClipDrawable) wrapper).setDrawable(glass);
+            } else if (layer instanceof android.graphics.drawable.InsetDrawable) {
+                // Some ROMs wrap the track directly in an inset drawable.
+                ((android.graphics.drawable.InsetDrawable) layer).setDrawable(glass);
+            } else {
+                // A non-clipped progress layer is safe to replace directly:
+                // LayerDrawable continues forwarding its current level/state.
+                layers.setDrawable(layerIndex, glass);
             }
+
             seek.setProgressDrawable(layers);
             seek.invalidate();
-            Log.d(TAG, "Liquid-glass track applied; native progress and thumb layers preserved");
+            Log.i(TAG, "Volume glass applied to layerId=0x"
+                    + Integer.toHexString(layerId) + " layerIndex=" + layerIndex
+                    + " child=" + wrapper.getClass().getSimpleName()
+                    + " seekId=" + seek.getId());
         } catch (Throwable error) {
             Log.w(TAG, "Could not apply glass to native volume track", error);
         }
@@ -1562,8 +1591,20 @@ public class FingerprintFxEntry extends XposedModule {
     private static void styleVolumeTree(View root,
             android.content.SharedPreferences prefs, boolean isRoot, int depth) {
         if (root == null || depth > 32) return;
-        // Do not touch backgrounds of row/container/button views. Only the
-        // SeekBar's native background track layer receives the glass drawable.
+
+        // The row layout supplied with this ROM marks each volume row's outer
+        // FrameLayout with android:tag="row". Remove only that container surface;
+        // keep icon/accessory-button backgrounds native and never add glass to them.
+        Object tag = root.getTag();
+        if ("row".equals(tag)) {
+            if (!originalVolumeChildBackgrounds.containsKey(root)) {
+                originalVolumeChildBackgrounds.put(root, root.getBackground());
+            }
+            root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        }
+
+        // The glass is applied only to the actual SeekBar's clipped progress
+        // track. Parent row backgrounds are kept transparent, not glass-skinned.
         if (root instanceof android.widget.SeekBar) {
             applyVolumeGlassToSeekBar((android.widget.SeekBar) root, prefs);
         }
@@ -1631,7 +1672,10 @@ public class FingerprintFxEntry extends XposedModule {
             }
             dialog.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             dialog.setClipToOutline(false);
-            styleVolumeTree(dialog, prefs, true);
+            // mDialogView is the whole dialog; mDialogRowsView is the exact
+            // AOSP row host. Prefer the latter so media-output and accessory
+            // controls are never accidentally treated as volume sliders.
+            styleVolumeTree(rows != null ? rows : dialog, prefs, true);
             dialog.invalidate();
         } catch (Throwable error) {
             Log.w(TAG, "Volume glass styling skipped", error);
