@@ -1,8 +1,8 @@
-name: Build Water 1.1 Release APK
+name: Build Water 1.6 Dev APK
 
 on:
   push:
-    branches: [ main, modern-libxposed-api102 ]
+    branches: [ main, modern-libxposed-api102, water-1.6-dev ]
   workflow_dispatch:
 
 concurrency:
