@@ -1,6 +1,16 @@
 package com.example.fingerprintfx;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Build;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
+import org.json.JSONObject;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Iterator;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Canvas;
@@ -38,6 +48,9 @@ public class SettingsActivity extends Activity {
     private LinearLayout navigationBar;
     private int page = 0;
     private int settingsSection = -1;
+    private static final int REQUEST_EXPORT_CONFIG = 7101;
+    private static final int REQUEST_IMPORT_CONFIG = 7102;
+    private static final String PREF_LAST_CHANGELOG_VERSION = "last_changelog_version_code";
 
     @Override protected void onResume() {
         super.onResume();
@@ -55,8 +68,23 @@ public class SettingsActivity extends Activity {
         applySafeDefaults();
         setContentView(buildShell());
         showPage(0);
+        showChangelogIfUpdated();
     }
 
+    private void showChangelogIfUpdated() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            int versionCode = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+            if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
+            String versionName = info.versionName == null ? "新版本" : info.versionName;
+            new AlertDialog.Builder(this)
+                    .setTitle("更新日志 · " + versionName)
+                    .setMessage("本次更新内容：\n\n• 新增中文版本更新日志：每次更新后首次打开时显示，同一版本只提示一次。\n• 新增配置备份与恢复：可将当前设置导出为文件，也可从备份文件恢复。\n• 调整页面布局：版本号仅在“关于”页面显示。\n• 状态页面改为显示设备基本信息与模块作用域状态。\n• 优化设置保存与跨进程同步。")
+                    .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
+                    .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
+                    .show();
+        } catch (Throwable ignored) { }
+    }
 
     private void applySafeDefaults() {
         WaterPreferences.ensureSafeDefaults(prefs);
@@ -70,7 +98,7 @@ public class SettingsActivity extends Activity {
         TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
         TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        TextView version = new TextView(this); version.setText("1.7-Dev"); version.setTextColor(ON_PRIMARY_CONTAINER); version.setTextSize(12); version.setTypeface(null,Typeface.BOLD); version.setPadding(dp(13),dp(8),dp(13),dp(8)); version.setBackground(round(PRIMARY_CONTAINER,50)); appBar.addView(version); root.addView(appBar);
+        root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
@@ -116,6 +144,13 @@ public class SettingsActivity extends Activity {
         content.addView(hero, heroLp);
         activationStatusRow("SystemUI", systemUi);
         activationStatusRow("Launcher", launcher);
+        title("设备信息");
+        card("设备型号", Build.MANUFACTURER + " " + Build.MODEL);
+        card("Android 版本", "Android " + Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT);
+        card("系统版本", Build.DISPLAY == null || Build.DISPLAY.isEmpty() ? "未提供" : Build.DISPLAY);
+        card("处理器架构", android.os.Build.SUPPORTED_ABIS.length == 0 ? "未知" : android.os.Build.SUPPORTED_ABIS[0]);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        card("屏幕分辨率", dm.widthPixels + " × " + dm.heightPixels + " px · " + String.format(java.util.Locale.getDefault(), "%.2f", dm.density) + " 倍密度");
     }
 
     private void activationStatusRow(String name, boolean active) {
@@ -179,7 +214,6 @@ public class SettingsActivity extends Activity {
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.7-Dev · Build 28");
             return;
         }
 
@@ -396,9 +430,95 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "Water 1.7-Dev · Build 28");
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            card("当前版本", (info.versionName == null ? "未知" : info.versionName) + " · Build " + code);
+        } catch (Throwable ignored) { card("当前版本", "无法读取"); }
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
+        title("配置备份与恢复");
+        actionCard("保存配置到文件", "导出当前全部设置，建议复制到安全位置保存，重装或更新后可恢复", this::chooseExportConfig);
+        actionCard("从备份文件恢复", "读取之前导出的 Water 配置文件并恢复设置", this::chooseImportConfig);
+        card("备份说明", "配置文件仅包含应用设置项，不包含账号、密码或指纹数据。恢复会覆盖当前设置；恢复完成后会同步到 LSPosed 作用域。");
+    }
+
+    private void chooseExportConfig() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "Water-config-backup.json");
+        startActivityForResult(intent, REQUEST_EXPORT_CONFIG);
+    }
+
+    private void chooseImportConfig() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, REQUEST_IMPORT_CONFIG);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_CONFIG) exportConfig(uri);
+        else if (requestCode == REQUEST_IMPORT_CONFIG) importConfig(uri);
+    }
+
+    private void exportConfig(Uri uri) {
+        try {
+            JSONObject root = new JSONObject();
+            root.put("format", "water-config");
+            root.put("schema", 1);
+            root.put("exported_at", System.currentTimeMillis());
+            JSONObject values = new JSONObject();
+            for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+                Object value = entry.getValue();
+                if (value instanceof Boolean || value instanceof Integer || value instanceof Long || value instanceof Float || value instanceof String)
+                    values.put(entry.getKey(), value);
+            }
+            root.put("preferences", values);
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
+                if (out == null) throw new IllegalStateException("无法打开目标文件");
+                out.write(root.toString(2).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+            }
+            Toast.makeText(this, "配置已保存", Toast.LENGTH_LONG).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "保存失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importConfig(Uri uri) {
+        try {
+            StringBuilder json = new StringBuilder();
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IllegalStateException("无法读取文件");
+                byte[] buffer = new byte[4096]; int count;
+                while ((count = in.read(buffer)) != -1) json.append(new String(buffer, 0, count, StandardCharsets.UTF_8));
+            }
+            JSONObject root = new JSONObject(json.toString());
+            if (!"water-config".equals(root.optString("format"))) throw new IllegalArgumentException("这不是 Water 配置备份文件");
+            JSONObject values = root.getJSONObject("preferences");
+            SharedPreferences.Editor editor = prefs.edit().clear();
+            Iterator<String> keys = values.keys();
+            while (keys.hasNext()) {
+                String key = keys.next(); Object value = values.get(key);
+                if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+                else if (value instanceof Integer) editor.putInt(key, (Integer) value);
+                else if (value instanceof Long) editor.putLong(key, (Long) value);
+                else if (value instanceof Double) editor.putFloat(key, ((Double) value).floatValue());
+                else if (value instanceof String) editor.putString(key, (String) value);
+            }
+            if (!editor.commit()) throw new IllegalStateException("写入配置失败");
+            WaterPreferences.ensureSafeDefaults(prefs);
+            OxygenApplication.syncPreferences(this);
+            Toast.makeText(this, "配置恢复成功，请按需重启 SystemUI / 桌面作用域", Toast.LENGTH_LONG).show();
+            showPage(2);
+        } catch (Throwable error) {
+            Toast.makeText(this, "恢复失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void title(String text) {
