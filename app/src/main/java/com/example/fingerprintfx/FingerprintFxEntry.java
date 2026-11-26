@@ -1783,7 +1783,7 @@ public class FingerprintFxEntry extends XposedModule {
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{fill | 0x08000000, fill, fill});
             glass.setCornerRadius(radius);
-            glass.setStroke(Math.max(1, (int) density), stroke);
+            glass.setStroke(0, android.graphics.Color.TRANSPARENT);
             target.setBackground(glass);
             // Keep the platform's original window, touch-region and timeout behaviour intact.
             target.invalidate();
