@@ -236,6 +236,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
             categoryCard(grid, tileSize, "音量面板", "液态玻璃外观", "palette", 8);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
+            categoryCard(grid, tileSize, "动画与模糊", "解锁过渡与各动画的模糊强度", "spark", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -285,6 +286,9 @@ public class SettingsActivity extends Activity {
                 break;
             case 9:
                 superIslandSettings();
+                break;
+            case 10:
+                animationBlurSettings();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -542,6 +546,20 @@ public class SettingsActivity extends Activity {
         seek("顶部偏移", "super_island_top_offset", 0, 80, 18, " dp");
         card("Android 11 适配", "超级岛优先展示正在播放的媒体活动；没有媒体活动时展示最近的普通通知。点击胶囊可展开信息。通知内容来自 SystemUI 当前通知列表，不额外申请通知读取权限。");
         card("资源来源", "播放/暂停图标来自本次提供的 res 资源包；胶囊背景、圆角、描边和展开动画由 Water 绘制，以适配 Android 11。");
+    }
+
+    private void animationBlurSettings() {
+        title("解锁过渡模糊");
+        toggle("启用中段模糊", "仅在解锁过渡动画约 50% 进度时启用模糊；关闭后中段画面保持清晰", "unlock_mid_blur_enabled", false);
+        seek("中段模糊强度", "unlock_mid_blur", 0, 40, 12, " px");
+        card("说明", "中段模糊只作用于锁屏与桌面交接阶段，不应模糊最终桌面。强度为 0 时等同于关闭模糊。");
+        title("各动画模糊强度");
+        seek("指纹反馈动画", "fingerprint_blur", 0, 32, 0, " px");
+        seek("桌面图标飞入动画", "desktop_flyin_blur", 0, 32, 0, " px");
+        seek("桌面解锁过渡动画", "desktop_transition_blur", 0, 40, 12, " px");
+        seek("手势侧栏动画", "sidebar_blur", 0, 24, 0, " px");
+        seek("Super Island 动画", "super_island_blur", 0, 24, 0, " px");
+        card("兼容性提示", "Android 11 的跨窗口实时背景模糊能力受 ROM 与 Surface 实现限制。这里的强度值需要由对应动画渲染器读取；未接入的动画不会因为出现滑块就自动产生模糊。");
     }
 
     private void volumeGlassSettings() {
