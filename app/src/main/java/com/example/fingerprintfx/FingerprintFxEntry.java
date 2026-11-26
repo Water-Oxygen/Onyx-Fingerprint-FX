@@ -73,6 +73,14 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<android.widget.ProgressBar, android.content.res.ColorStateList> originalQsProgressTints =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<TextView, android.content.res.ColorStateList> originalLockscreenClockColors =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<TextView, Float> originalLockscreenClockSizes =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Drawable> originalLockscreenClockBackgrounds =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, float[]> originalDockIconTransforms =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1423,6 +1431,10 @@ public class FingerprintFxEntry extends XposedModule {
             originalQsBackgrounds.put(view, view.getBackground());
         }
         int surface = themePanelSurface(theme);
+        android.content.SharedPreferences prefs = remotePrefs;
+        int alphaPercent = prefs == null ? 92 : Math.max(20, Math.min(100,
+                prefs.getInt("qs17_panel_alpha", 92)));
+        surface = (surface & 0x00ffffff) | (Math.round(255f * alphaPercent / 100f) << 24);
         boolean container = hasViewType(view, "QSContainerImpl");
         GradientDrawable panel = new GradientDrawable();
         panel.setColor(surface);
@@ -1589,6 +1601,7 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + qsTheme + "|" + qsShape + "|" + qsRadius;
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
+            if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
             if (!enabled) {
                 if (previous != null) {
                     view.animate().cancel();
@@ -1626,6 +1639,7 @@ public class FingerprintFxEntry extends XposedModule {
                         .translationY(0f).setDuration(duration)
                         .setInterpolator(new DecelerateInterpolator(1.4f)).start();
             }
+            if (lockscreenClock) applyLockscreenClockStyle(view, prefs, true);
             styledSystemUiViews.put(view, signature);
             Log.d(TAG, "Applied " + kind + " styling to " + view.getClass().getName()
                     + " alpha=" + alphaPercent + " scale=" + scalePercent);
@@ -1634,6 +1648,94 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+
+
+    private static void applyLockscreenClockStyle(View root,
+            android.content.SharedPreferences prefs, boolean enabled) {
+        if (root == null || prefs == null) return;
+        try {
+            if (!enabled) {
+                Drawable original = originalLockscreenClockBackgrounds.remove(root);
+                if (original != null) root.setBackground(original);
+            } else if (prefs.getBoolean("lockscreen_clock_bg_enabled", false)) {
+                if (!originalLockscreenClockBackgrounds.containsKey(root)) {
+                    originalLockscreenClockBackgrounds.put(root, root.getBackground());
+                }
+                int color = android.graphics.Color.parseColor(
+                        prefs.getString("lockscreen_clock_bg_color", "#80333333"));
+                int alpha = Math.max(10, Math.min(100,
+                        prefs.getInt("lockscreen_clock_bg_alpha", 45)));
+                color = (color & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(color);
+                float density = root.getResources().getDisplayMetrics().density;
+                bg.setCornerRadius(Math.max(0, Math.min(40,
+                        prefs.getInt("lockscreen_clock_bg_radius", 20))) * density);
+                root.setBackground(bg);
+            }
+            if (!(root instanceof android.view.ViewGroup)) return;
+            ArrayList<View> stack = new ArrayList<>();
+            stack.add(root);
+            int scale = enabled ? Math.max(75, Math.min(140,
+                    prefs.getInt("lockscreen_clock_size", 100))) : 100;
+            boolean customColor = enabled && prefs.getBoolean("lockscreen_clock_color_enabled", false);
+            int color = customColor ? android.graphics.Color.parseColor(
+                    prefs.getString("lockscreen_clock_color", "#FFFFFFFF")) : 0;
+            for (int i = 0; i < stack.size() && i < 96; i++) {
+                View child = stack.get(i);
+                if (child instanceof TextView) {
+                    TextView text = (TextView) child;
+                    if (!originalLockscreenClockSizes.containsKey(text)) {
+                        originalLockscreenClockSizes.put(text, text.getTextSize());
+                        originalLockscreenClockColors.put(text, text.getTextColors());
+                    }
+                    Float size = originalLockscreenClockSizes.get(text);
+                    if (size != null) text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                            size * scale / 100f);
+                    if (customColor) text.setTextColor(color);
+                    else if (originalLockscreenClockColors.containsKey(text)) {
+                        text.setTextColor(originalLockscreenClockColors.get(text));
+                    }
+                    if (!enabled) {
+                        originalLockscreenClockSizes.remove(text);
+                        originalLockscreenClockColors.remove(text);
+                    }
+                }
+                if (child instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) child;
+                    for (int n = 0; n < group.getChildCount() && stack.size() < 96; n++) {
+                        stack.add(group.getChildAt(n));
+                    }
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Lockscreen clock styling skipped", error);
+        }
+    }
+
+    private static void applyDesktopIconTuning(View icon,
+            android.content.SharedPreferences prefs) {
+        if (icon == null || prefs == null) return;
+        if (!prefs.getBoolean("desktop_icon_tuning_enabled", false)) {
+            float[] original = originalDockIconTransforms.remove(icon);
+            if (original != null) {
+                icon.setScaleX(original[0]);
+                icon.setScaleY(original[1]);
+                icon.setAlpha(original[2]);
+            }
+            return;
+        }
+        if (!originalDockIconTransforms.containsKey(icon)) {
+            originalDockIconTransforms.put(icon,
+                    new float[]{icon.getScaleX(), icon.getScaleY(), icon.getAlpha()});
+        }
+        float[] original = originalDockIconTransforms.get(icon);
+        int scale = Math.max(80, Math.min(120, prefs.getInt("desktop_icon_scale", 100)));
+        int alpha = Math.max(40, Math.min(100, prefs.getInt("desktop_icon_alpha", 100)));
+        icon.setScaleX(original[0] * scale / 100f);
+        icon.setScaleY(original[1] * scale / 100f);
+        icon.setAlpha(original[2] * alpha / 100f);
+    }
 
     private static boolean isVolumePanelView(View view) {
         if (view == null) return false;
@@ -1769,6 +1871,7 @@ public class FingerprintFxEntry extends XposedModule {
                 icons = four;
             }
 
+            for (View icon : icons) applyDesktopIconTuning(icon, prefs);
             // The dock is intentionally a small capsule around four actual app icons.
             // Never clear or replace Hotseat's own background/padding.
             Drawable old = dockOverlays.remove(hotseat);
