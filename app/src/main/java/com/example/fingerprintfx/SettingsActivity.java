@@ -103,7 +103,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 新增状态栏时钟字号、粗细与文字颜色设置。\n• 新增通知卡片圆角半径调整。\n• 保留 Dock、音量面板、锁屏与 Super Island 的现有自定义。\n\n注意：不同 Android 11 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样。")
+                    .setMessage("Water 2.1-Release 更新内容：\\n\\n• 新增 HyperOS 风格 Classic、Rhombus、Magazine 三种锁屏时钟模式。\\n• 新增 10 种 Rhombus 数字排版预设。\\n• 新增 TTF / OTF 自定义字体导入、字重、字号与字间距。\\n• 新增时钟、日期、签名独立配色与多彩数字。\\n• Magazine 新增自定义签名及 6 种位置。\\n• 暂不打包未验证的 RRO 安装包，避免覆盖未知 SystemUI 资源。\\n\\n注意：不同 Android 11 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
