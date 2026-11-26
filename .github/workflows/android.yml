@@ -102,3 +102,19 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub Pre-release
+        if: github.ref == 'refs/heads/water-1.7-dev'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: water-1.7-dev-build-${{ github.run_number }}
+          name: Water 1.7-Dev 构建 #${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          body: |
+            ## Water 1.7-Dev 自动构建
+
+            此版本由 water-1.7-dev 分支的 GitHub Actions 自动构建。
+            APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
+          files: app/build/outputs/apk/debug/*.apk
