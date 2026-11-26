@@ -32,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.TextUtils;
 import android.graphics.drawable.GradientDrawable;
 
 import io.github.libxposed.api.XposedModule;
@@ -1207,7 +1208,7 @@ public class FingerprintFxEntry extends XposedModule {
                     method.setAccessible(true);
                     hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept(chain -> {
-                                Object[] args = chain.getArgs();
+                                List<Object> args = chain.getArgs();
                                 Object result = chain.proceed();
                                 Handler handler = mainHandler;
                                 Runnable update = () -> {
