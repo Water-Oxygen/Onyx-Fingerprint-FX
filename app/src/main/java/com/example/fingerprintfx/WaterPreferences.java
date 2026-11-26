@@ -35,6 +35,20 @@ final class WaterPreferences {
                     .putBoolean("qs17_enabled", false)
                     .putBoolean("safe_defaults_v25", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v26", false)) {
+            prefs.edit()
+                    .putBoolean("qs_enabled", false)
+                    .remove("qs17_enabled")
+                    .remove("qs17_theme")
+                    .remove("qs17_panel_alpha")
+                    .remove("qs17_panel_radius")
+                    .remove("qs17_columns")
+                    .remove("qs_theme")
+                    .remove("qs_tile_shape")
+                    .remove("qs_tile_corner_radius")
+                    .putBoolean("safe_defaults_v26", true)
+                    .commit();
+        }
         if (!prefs.getBoolean("safe_defaults_v24", false)) {
             prefs.edit()
                     .putBoolean("lockscreen_enabled", false)
