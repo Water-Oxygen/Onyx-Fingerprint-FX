@@ -1510,22 +1510,8 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void applyVolumeGlassToSeekBar(android.widget.SeekBar seek,
             android.content.SharedPreferences prefs) {
-        try {
-            if (!originalVolumeSeekBarAlphas.containsKey(seek)) {
-                originalVolumeSeekBarAlphas.put(seek, seek.getAlpha());
-            }
-            int opacity = Math.max(0, Math.min(100,
-                    prefs.getInt("volume_glass_alpha", 72)));
-            // Change only the native volume slider view's opacity. This avoids
-            // replacing ROM-specific progress drawables and preserves the
-            // original ClipDrawable, layer IDs, level, and touch behaviour.
-            seek.setAlpha(opacity / 100f);
-            seek.invalidate();
-            Log.i(TAG, "Volume slider opacity applied: " + opacity
-                    + "% seekId=" + seek.getId());
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not apply volume slider opacity", error);
-        }
+        // Intentionally leave the native SeekBar and its progress drawable untouched.
+        // The requested appearance is a transparent, borderless volume row only.
     }
 
     private static void styleVolumeTree(View root,
