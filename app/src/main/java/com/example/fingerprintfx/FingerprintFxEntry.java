@@ -1952,7 +1952,7 @@ public class FingerprintFxEntry extends XposedModule {
             int desiredWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
                     Math.round(customWidth * density));
             int maxUsefulWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
-                    Math.round(activity.getResources().getDisplayMetrics().widthPixels * 0.92f));
+                    Math.round(activity.getResources().getDisplayMetrics().widthPixels * 0.78f));
             int barWidth = Math.min(desiredWidth, maxUsefulWidth);
             int barHeight = Math.max(Math.round(customHeight * density),
                     icons.get(0).getHeight() + Math.round(2 * paddingV * density));
