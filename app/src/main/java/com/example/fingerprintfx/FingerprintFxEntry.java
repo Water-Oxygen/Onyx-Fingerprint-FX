@@ -1030,7 +1030,8 @@ public class FingerprintFxEntry extends XposedModule {
         if (root == null) return;
         android.content.SharedPreferences prefs = remotePrefs;
         if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
-                && !prefs.getBoolean("notification_enabled", false))) return;
+                && !prefs.getBoolean("notification_enabled", false)
+                && !prefs.getBoolean("lockscreen_enabled", false))) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
@@ -1072,31 +1073,47 @@ public class FingerprintFxEntry extends XposedModule {
                     || hasViewType(view, "QSTileViewImpl");
             boolean notification = hasViewType(view, "ExpandableNotificationRow")
                     || hasViewType(view, "NotificationRow");
-            if (!quickTile && !notification) return;
+            boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
+                    || hasViewType(view, "KeyguardStatusView");
+            boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
+            if (!quickTile && !notification && !lockscreenClock && !lockscreenShortcut) return;
 
-            boolean enabled = quickTile
-                    ? prefs.getBoolean("qs_enabled", false)
-                    : prefs.getBoolean("notification_enabled", false);
-            int alphaPercent = quickTile
-                    ? prefs.getInt("qs_alpha", 100)
-                    : prefs.getInt("notification_alpha", 100);
-            int scalePercent = quickTile
-                    ? prefs.getInt("qs_tile_size", 100)
-                    : prefs.getInt("notification_scale", 100);
-            boolean animate = quickTile
-                    ? prefs.getBoolean("qs_animation", false)
-                    : prefs.getBoolean("notification_animation", false);
-            int duration = quickTile
-                    ? prefs.getInt("qs_animation_duration", 260)
-                    : prefs.getInt("notification_animation_duration", 240);
-            int style = quickTile
-                    ? prefs.getInt("qs_animation_style", 0)
-                    : prefs.getInt("notification_animation_style", 0);
-            String signature = (quickTile ? "qs" : "notification") + "|" + enabled + "|"
-                    + alphaPercent + "|" + scalePercent + "|" + animate + "|" + duration + "|" + style;
+            boolean enabled;
+            int alphaPercent;
+            int scalePercent;
+            boolean animate;
+            int duration;
+            int style = 0;
+            String kind;
+            if (quickTile) {
+                enabled = prefs.getBoolean("qs_enabled", false);
+                alphaPercent = prefs.getInt("qs_alpha", 100);
+                scalePercent = prefs.getInt("qs_tile_size", 100);
+                animate = prefs.getBoolean("qs_animation", false);
+                duration = prefs.getInt("qs_animation_duration", 260);
+                style = prefs.getInt("qs_animation_style", 0);
+                kind = "qs";
+            } else if (notification) {
+                enabled = prefs.getBoolean("notification_enabled", false);
+                alphaPercent = prefs.getInt("notification_alpha", 100);
+                scalePercent = prefs.getInt("notification_scale", 100);
+                animate = prefs.getBoolean("notification_animation", false);
+                duration = prefs.getInt("notification_animation_duration", 240);
+                style = prefs.getInt("notification_animation_style", 0);
+                kind = "notification";
+            } else {
+                enabled = prefs.getBoolean("lockscreen_enabled", false);
+                boolean clock = lockscreenClock;
+                alphaPercent = prefs.getInt(clock ? "lockscreen_clock_alpha" : "lockscreen_shortcut_alpha", 100);
+                scalePercent = prefs.getInt(clock ? "lockscreen_clock_scale" : "lockscreen_shortcut_scale", 100);
+                animate = prefs.getBoolean("lockscreen_animation", false);
+                duration = prefs.getInt("lockscreen_duration", 280);
+                kind = clock ? "lockscreen-clock" : "lockscreen-shortcuts";
+            }
+            String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
+                    + "|" + animate + "|" + duration + "|" + style;
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
-
             if (!enabled) {
                 if (previous != null) {
                     view.animate().cancel();
@@ -1108,35 +1125,27 @@ public class FingerprintFxEntry extends XposedModule {
                 styledSystemUiViews.put(view, signature);
                 return;
             }
-
-            float targetAlpha = Math.max(0.20f, Math.min(1f, alphaPercent / 100f));
+            float targetAlpha = Math.max(0.15f, Math.min(1f, alphaPercent / 100f));
             float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
             if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
             if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
+            view.animate().cancel();
             if (!animate) {
-                view.animate().cancel();
                 view.setAlpha(targetAlpha);
                 view.setScaleX(targetScale);
                 view.setScaleY(targetScale);
             } else {
-                duration = Math.max(120, Math.min(900, duration));
-                view.animate().cancel();
+                duration = Math.max(100, Math.min(1200, duration));
                 view.setAlpha(0f);
-                view.setScaleX(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
-                view.setScaleY(style == 2 ? targetScale * 0.88f : targetScale * 0.96f);
-                if (style == 1) {
-                    view.setTranslationY(8f * view.getResources().getDisplayMetrics().density);
-                }
+                view.setScaleX(targetScale * 0.96f);
+                view.setScaleY(targetScale * 0.96f);
                 view.animate().alpha(targetAlpha).scaleX(targetScale).scaleY(targetScale)
                         .translationY(0f).setDuration(duration)
-                        .setInterpolator(style == 2
-                                ? new OvershootInterpolator(1.15f)
-                                : new DecelerateInterpolator()).start();
+                        .setInterpolator(new DecelerateInterpolator(1.4f)).start();
             }
             styledSystemUiViews.put(view, signature);
-            Log.d(TAG, "Applied " + (quickTile ? "QS tile " : "notification row ")
-                    + view.getClass().getName() + " alpha=" + alphaPercent
-                    + " scale=" + scalePercent);
+            Log.d(TAG, "Applied " + kind + " styling to " + view.getClass().getName()
+                    + " alpha=" + alphaPercent + " scale=" + scalePercent);
         } catch (Throwable error) {
             Log.w(TAG, "Could not style SystemUI view " + view.getClass().getName(), error);
         }
