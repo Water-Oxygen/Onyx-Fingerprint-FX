@@ -54,6 +54,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile android.content.SharedPreferences launcherPrefs;
     private static volatile long lastDesktopAnimation;
     private static volatile long lastAppTransitionEnter;
+    private static volatile long pendingAppTransitionEnter;
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
     private static final java.util.Map<View, String> styledSystemUiViews =
@@ -1313,18 +1314,49 @@ public class FingerprintFxEntry extends XposedModule {
                     || prefs.getBoolean("auto_disabled", false)) return;
             long stamp = prefs.getLong("last_app_transition_leave", 0L);
             long now = System.currentTimeMillis();
-            if (stamp <= lastAppTransitionEnter || now < stamp || now - stamp > 12000L) return;
-            lastAppTransitionEnter = stamp;
+            if (stamp <= lastAppTransitionEnter || stamp == pendingAppTransitionEnter
+                    || now < stamp || now - stamp > 12000L) return;
+            pendingAppTransitionEnter = stamp;
             Handler handler = mainHandler;
-            if (handler != null) handler.post(() -> {
-                if (!activity.isFinishing() && !activity.isDestroyed()) {
-                    animateLauncherTransition(activity, prefs, true);
-                    Log.i(TAG, "Launcher app-return transition started; style="
-                            + prefs.getInt("transition_style", 0));
-                }
-            });
+            if (handler != null) handler.post(() -> runAppTransitionEnter(activity, prefs, stamp, 0));
+            else pendingAppTransitionEnter = 0L;
         } catch (Throwable error) {
+            pendingAppTransitionEnter = 0L;
             Log.w(TAG, "Could not schedule app-return transition", error);
+        }
+    }
+
+    /**
+     * onResume may happen before Workspace has its first visible frame. Wait briefly
+     * for measured Launcher roots instead of consuming the event and dropping animation.
+     */
+    private static void runAppTransitionEnter(Activity activity,
+            android.content.SharedPreferences prefs, long stamp, int attempt) {
+        try {
+            if (stamp != pendingAppTransitionEnter || activity == null
+                    || activity.isFinishing() || activity.isDestroyed()) {
+                if (stamp == pendingAppTransitionEnter) pendingAppTransitionEnter = 0L;
+                return;
+            }
+            int style = Math.max(0, Math.min(4, prefs.getInt("transition_style", 0)));
+            if (style == 0 || animateLauncherTransition(activity, prefs, true)) {
+                lastAppTransitionEnter = stamp;
+                pendingAppTransitionEnter = 0L;
+                if (style != 0) Log.i(TAG, "Launcher app-return transition started; style="
+                        + style + ", frameAttempt=" + attempt);
+                return;
+            }
+            if (attempt < 18 && mainHandler != null) {
+                mainHandler.postDelayed(() -> runAppTransitionEnter(
+                        activity, prefs, stamp, attempt + 1), 16L);
+                return;
+            }
+            pendingAppTransitionEnter = 0L;
+            Log.w(TAG, "App-return transition skipped: Launcher roots not ready after "
+                    + (attempt + 1) + " frame checks");
+        } catch (Throwable error) {
+            pendingAppTransitionEnter = 0L;
+            Log.w(TAG, "Could not start app-return transition", error);
         }
     }
 
