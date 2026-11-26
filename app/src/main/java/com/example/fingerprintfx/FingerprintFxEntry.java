@@ -457,6 +457,15 @@ public class FingerprintFxEntry extends XposedModule {
             panel.setPadding(dp(3), dp(3), dp(3), dp(3));
             panel.setBackground(sidebarBackground(0xee202127, 18));
             panel.setElevation(dp(12));
+            // WATCH_OUTSIDE_TOUCH lets the rail observe an outside tap without
+            // consuming the touch intended for the app underneath it.
+            panel.setOnTouchListener((v, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                    dismissAnimated();
+                    return true;
+                }
+                return false;
+            });
             scrollView = new ScrollView(context);
             scrollView.setFillViewport(false);
             scrollView.setVerticalScrollBarEnabled(false);
@@ -505,6 +514,7 @@ public class FingerprintFxEntry extends XposedModule {
                     width, panelHeight, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
