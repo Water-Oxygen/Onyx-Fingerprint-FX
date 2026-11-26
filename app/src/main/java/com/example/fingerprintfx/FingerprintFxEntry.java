@@ -1365,7 +1365,9 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getBoolean("lockscreen_enabled", false)
                 || prefs.getBoolean("hyper_clock_enabled", false)
                 || prefs.getBoolean("lockscreen_tiles_enabled", false)
-                || prefs.getBoolean("qs_enabled", false);
+                || prefs.getBoolean("qs_enabled", false)
+                || prefs.getBoolean("lockscreen_widgets_enabled", false)
+                || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
                 && originalNotificationOutlineProviders.isEmpty()) return;
@@ -1381,6 +1383,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (current == null) continue;
             visited++;
             applySystemUiCustomization(current);
+            LockscreenWidgetComposer.apply(current, prefs);
             if (current instanceof android.view.ViewGroup) {
                 android.view.ViewGroup group = (android.view.ViewGroup) current;
                 int childCount = group.getChildCount();
