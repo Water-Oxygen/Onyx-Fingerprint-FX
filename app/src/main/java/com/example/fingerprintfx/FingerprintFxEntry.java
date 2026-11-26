@@ -1133,52 +1133,60 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    /**
+     * Style only VolumeDialogImpl.mDialogView. Do not touch Dialog/Window flags,
+     * touchable regions, handler messages, timeout scheduling or dismissal logic.
+     * Android 11's own VolumeDialogImpl owns those behaviours.
+     */
     private void hookVolumeDialogImpl(ClassLoader loader) {
         try {
             Class<?> type = loader.loadClass("com.android.systemui.volume.VolumeDialogImpl");
             int count = 0;
             for (Method method : type.getDeclaredMethods()) {
                 String name = method.getName();
-                if (!"show".equals(name) && !"showH".equals(name)) continue;
+                if (!"initDialog".equals(name) && !"showH".equals(name)) continue;
                 method.setAccessible(true);
                 hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                         .intercept(chain -> {
                             Object owner = chain.getThisObject();
                             Object result = chain.proceed();
+                            Runnable apply = () -> applyVolumeDialogGlass(owner);
                             Handler handler = mainHandler;
-                            if (handler != null) handler.post(() -> applyVolumeDialogFromOwner(owner));
+                            if (handler != null) {
+                                if (Looper.myLooper() == Looper.getMainLooper()) apply.run();
+                                else handler.post(apply);
+                            }
                             return result;
                         });
                 count++;
             }
-            Log.i(TAG, "VolumeDialogImpl hooks installed=" + count);
+            Log.i(TAG, "VolumeDialogImpl safe view hooks installed=" + count);
         } catch (Throwable error) {
-            Log.w(TAG, "VolumeDialogImpl hook unavailable; WindowManager view scan remains fallback", error);
+            Log.w(TAG, "VolumeDialogImpl safe glass hook unavailable", error);
         }
     }
 
-    private static void applyVolumeDialogFromOwner(Object owner) {
+    private static void applyVolumeDialogGlass(Object owner) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
             if (owner == null || prefs == null) return;
             Class<?> type = owner.getClass();
             while (type != null) {
-                for (Field field : type.getDeclaredFields()) {
-                    if (!android.app.Dialog.class.isAssignableFrom(field.getType())) continue;
+                try {
+                    Field field = type.getDeclaredField("mDialogView");
                     field.setAccessible(true);
                     Object value = field.get(owner);
-                    if (!(value instanceof android.app.Dialog)) continue;
-                    android.app.Dialog dialog = (android.app.Dialog) value;
-                    android.view.Window window = dialog.getWindow();
-                    if (window == null) continue;
-                    View decor = window.getDecorView();
-                    View content = decor.findViewById(android.R.id.content);
-                    applyGlassBackground(content == null ? decor : content, prefs);
+                    if (value instanceof View) {
+                        applyGlassBackground((View) value, prefs);
+                        return;
+                    }
+                } catch (NoSuchFieldException ignored) {
+                    type = type.getSuperclass();
                 }
-                type = type.getSuperclass();
             }
+            Log.w(TAG, "VolumeDialogImpl.mDialogView not found; no window changes made");
         } catch (Throwable error) {
-            Log.w(TAG, "Could not style VolumeDialogImpl window", error);
+            Log.w(TAG, "Volume glass view styling skipped", error);
         }
     }
 
@@ -1891,18 +1899,16 @@ public class FingerprintFxEntry extends XposedModule {
             glass.setCornerRadius(radius);
             glass.setStroke(Math.max(1, (int) density), stroke);
             target.setBackground(glass);
-            target.setElevation(4f * density);
+            // Keep the platform's original window, touch-region and timeout behaviour intact.
+            target.invalidate();
         } catch (Throwable error) { Log.w(TAG, "Volume glass styling skipped", error); }
     }
 
-    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable> dockOverlays
-            = new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<View, Boolean> dockLegacyCleaned
-            = new java.util.WeakHashMap<>();
+    private static View dockCapsuleView;
+    private static android.view.ViewGroup dockCapsuleParent;
 
     private static void collectDockIcons(View root, ArrayList<View> icons) {
         if (root == null || icons.size() >= 32) return;
-        String name = root.getClass().getName();
         String simple = root.getClass().getSimpleName();
         Object tag = root.getTag();
         String tagName = tag == null ? "" : tag.getClass().getName();
@@ -1922,6 +1928,40 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static void restoreDockIcon(View icon) {
+        if (icon == null) return;
+        float[] original = originalDockIconTransforms.remove(icon);
+        if (original == null) return;
+        icon.setScaleX(original[0]);
+        icon.setScaleY(original[1]);
+        icon.setAlpha(original[2]);
+        icon.setTranslationX(original[3]);
+        icon.setTranslationY(original[4]);
+    }
+
+    private static void removeDockCapsule() {
+        try {
+            if (dockCapsuleView != null && dockCapsuleParent != null) {
+                dockCapsuleParent.removeView(dockCapsuleView);
+            }
+        } catch (Throwable ignored) { }
+        dockCapsuleView = null;
+        dockCapsuleParent = null;
+    }
+
+    private static android.view.ViewGroup findLauncherDragLayer(View hotseat) {
+        android.view.ViewParent parent = hotseat == null ? null : hotseat.getParent();
+        while (parent instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) parent;
+            String name = group.getClass().getName();
+            if (name.contains("DragLayer") && group instanceof android.widget.FrameLayout) {
+                return group;
+            }
+            parent = group.getParent();
+        }
+        return null;
+    }
+
     private static void applyDockGlass(Activity activity) {
         try {
             android.content.SharedPreferences prefs = launcherPrefs;
@@ -1931,7 +1971,6 @@ public class FingerprintFxEntry extends XposedModule {
             View hotseat = id == 0 ? null : activity.findViewById(id);
             if (!(hotseat instanceof android.view.ViewGroup)) return;
 
-            android.view.ViewGroup group = (android.view.ViewGroup) hotseat;
             ArrayList<View> icons = new ArrayList<>();
             collectDockIcons(hotseat, icons);
             java.util.Collections.sort(icons, (a, b) -> {
@@ -1948,46 +1987,170 @@ public class FingerprintFxEntry extends XposedModule {
                 icons = four;
             }
 
-            for (View icon : icons) applyDesktopIconTuning(icon, prefs);
-            // The dock is intentionally a small capsule around four actual app icons.
-            // Never clear or replace Hotseat's own background/padding.
-            Drawable old = dockOverlays.remove(hotseat);
-            if (old != null) hotseat.getOverlay().remove(old);
-            if (!prefs.getBoolean("dock_glass_enabled", false) || icons.isEmpty()) return;
-
-            int[] host = new int[2];
-            hotseat.getLocationOnScreen(host);
-            int left = Integer.MAX_VALUE, top = Integer.MAX_VALUE;
-            int right = Integer.MIN_VALUE, bottom = Integer.MIN_VALUE;
-            for (View icon : icons) {
-                int[] pos = new int[2];
-                icon.getLocationOnScreen(pos);
-                left = Math.min(left, pos[0] - host[0]);
-                top = Math.min(top, pos[1] - host[1]);
-                right = Math.max(right, pos[0] - host[0] + icon.getWidth());
-                bottom = Math.max(bottom, pos[1] - host[1] + icon.getHeight());
+            boolean floating = prefs.getBoolean("dock_glass_enabled", false);
+            boolean tuneIcons = prefs.getBoolean("desktop_icon_tuning_enabled", false);
+            if (icons.isEmpty()) {
+                removeDockCapsule();
+                return;
             }
-            if (left >= right || top >= bottom) return;
+
+            // Restore any icons which left the active four-icon dock selection.
+            synchronized (originalDockIconTransforms) {
+                ArrayList<View> stale = new ArrayList<>();
+                for (View tracked : originalDockIconTransforms.keySet()) {
+                    if (tracked != null && !icons.contains(tracked)) stale.add(tracked);
+                }
+                for (View tracked : stale) restoreDockIcon(tracked);
+            }
+
             float density = activity.getResources().getDisplayMetrics().density;
-            int hp = Math.max(0, Math.min(20,
-                    prefs.getInt("dock_glass_padding_h", 4))) * (int) density;
-            int vp = Math.max(0, Math.min(16,
-                    prefs.getInt("dock_glass_padding_v", 3))) * (int) density;
+            int[] hotseatLocation = new int[2];
+            hotseat.getLocationOnScreen(hotseatLocation);
+            float hotseatCenterX = hotseatLocation[0] + hotseat.getWidth() / 2f;
+
+            float groupCenterY = 0f;
+            float[] originalCentersX = new float[icons.size()];
+            float[] originalCentersY = new float[icons.size()];
+            int[] iconWidths = new int[icons.size()];
+            int totalIconWidth = 0;
+            for (int i = 0; i < icons.size(); i++) {
+                View icon = icons.get(i);
+                if (!originalDockIconTransforms.containsKey(icon)) {
+                    originalDockIconTransforms.put(icon, new float[]{
+                            icon.getScaleX(), icon.getScaleY(), icon.getAlpha(),
+                            icon.getTranslationX(), icon.getTranslationY()});
+                }
+                float[] original = originalDockIconTransforms.get(icon);
+                int[] loc = new int[2];
+                icon.getLocationOnScreen(loc);
+                float currentDx = icon.getTranslationX() - original[3];
+                float currentDy = icon.getTranslationY() - original[4];
+                originalCentersX[i] = loc[0] + icon.getWidth() / 2f - currentDx;
+                originalCentersY[i] = loc[1] + icon.getHeight() / 2f - currentDy;
+                iconWidths[i] = icon.getWidth();
+                totalIconWidth += iconWidths[i];
+                groupCenterY += originalCentersY[i];
+            }
+            groupCenterY /= icons.size();
+
+            int gapDp = Math.max(0, Math.min(24,
+                    prefs.getInt("dock_glass_icon_gap", 8)));
+            int gapPx = Math.round(gapDp * density);
+            int groupWidth = totalIconWidth + gapPx * Math.max(0, icons.size() - 1);
+            int paddingH = Math.max(0, Math.min(32,
+                    prefs.getInt("dock_glass_padding_h", 8)));
+            int paddingV = Math.max(0, Math.min(24,
+                    prefs.getInt("dock_glass_padding_v", 8)));
+            int customWidth = Math.max(120, Math.min(420,
+                    prefs.getInt("dock_glass_width", 240)));
+            int customHeight = Math.max(44, Math.min(120,
+                    prefs.getInt("dock_glass_height", 64)));
+            int offsetY = Math.max(-48, Math.min(48,
+                    prefs.getInt("dock_glass_offset_y", -10)));
+            int barWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
+                    Math.round(customWidth * density));
+            int barHeight = Math.max(Math.round(customHeight * density),
+                    icons.get(0).getHeight() + Math.round(2 * paddingV * density));
+            float targetCenterY = groupCenterY + offsetY * density;
+
+            // Actually pull the four app views together and lift them onto the capsule.
+            float targetLeft = hotseatCenterX - groupWidth / 2f;
+            int cursor = 0;
+            for (int i = 0; i < icons.size(); i++) {
+                View icon = icons.get(i);
+                float[] original = originalDockIconTransforms.get(icon);
+                int scale = tuneIcons ? Math.max(80, Math.min(120,
+                        prefs.getInt("desktop_icon_scale", 100))) : 100;
+                int alpha = tuneIcons ? Math.max(40, Math.min(100,
+                        prefs.getInt("desktop_icon_alpha", 100))) : 100;
+                icon.setScaleX(original[0] * scale / 100f);
+                icon.setScaleY(original[1] * scale / 100f);
+                icon.setAlpha(original[2] * alpha / 100f);
+                if (floating) {
+                    float targetCenterX = targetLeft + cursor + iconWidths[i] / 2f;
+                    icon.setTranslationX(original[3] + targetCenterX - originalCentersX[i]);
+                    icon.setTranslationY(original[4] + targetCenterY - originalCentersY[i]);
+                } else {
+                    icon.setTranslationX(original[3]);
+                    icon.setTranslationY(original[4]);
+                    if (!tuneIcons) restoreDockIcon(icon);
+                }
+                cursor += iconWidths[i] + gapPx;
+            }
+
+            if (!floating) {
+                removeDockCapsule();
+                if (!tuneIcons) {
+                    for (View icon : new ArrayList<>(icons)) restoreDockIcon(icon);
+                }
+                return;
+            }
+
+            android.view.ViewGroup dragLayer = findLauncherDragLayer(hotseat);
+            if (dragLayer == null) {
+                Log.w(TAG, "Launcher DragLayer not found; refusing to draw a fake Hotseat overlay");
+                removeDockCapsule();
+                return;
+            }
+            int[] dragLocation = new int[2];
+            dragLayer.getLocationOnScreen(dragLocation);
+            int left = Math.round(hotseatCenterX - barWidth / 2f - dragLocation[0]);
+            int top = Math.round(targetCenterY - barHeight / 2f - dragLocation[1]);
+
             int base = android.graphics.Color.parseColor(
                     prefs.getString("dock_glass_color", "#B820242C"));
             int alpha = Math.max(10, Math.min(100, prefs.getInt("dock_glass_alpha", 68)));
             int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
             GradientDrawable capsule = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{fill | 0x08000000, fill});
-            capsule.setCornerRadius(Math.max(8, Math.min(48,
-                    prefs.getInt("dock_glass_radius", 28))) * density);
-            capsule.setStroke(Math.max(1, (int) density), 0x44ffffff);
-            capsule.setBounds(left - hp, top - vp, right + hp, bottom + vp);
-            hotseat.getOverlay().add(capsule);
-            dockOverlays.put(hotseat, capsule);
+                    new int[]{fill | 0x10000000, fill});
+            capsule.setCornerRadius(Math.max(8, Math.min(60,
+                    prefs.getInt("dock_glass_radius", 32))) * density);
+            capsule.setStroke(Math.max(1, Math.round(density)),
+                    (Math.max(0, Math.min(100,
+                            prefs.getInt("dock_glass_stroke_alpha", 34))) * 255 / 100 << 24)
+                            | 0x00ffffff);
+
+            if (dockCapsuleView == null || dockCapsuleParent != dragLayer) {
+                removeDockCapsule();
+                dockCapsuleView = new View(activity);
+                dockCapsuleView.setClickable(false);
+                dockCapsuleView.setFocusable(false);
+                dockCapsuleView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                dockCapsuleView.setElevation(0f);
+                android.widget.FrameLayout.LayoutParams lp =
+                        new android.widget.FrameLayout.LayoutParams(barWidth, barHeight);
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.leftMargin = left;
+                lp.topMargin = top;
+                dragLayer.addView(dockCapsuleView, 0, lp);
+                dockCapsuleParent = dragLayer;
+            } else {
+                android.widget.FrameLayout.LayoutParams lp =
+                        (android.widget.FrameLayout.LayoutParams) dockCapsuleView.getLayoutParams();
+                lp.width = barWidth;
+                lp.height = barHeight;
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.leftMargin = left;
+                lp.topMargin = top;
+                dockCapsuleView.setLayoutParams(lp);
+            }
+            dockCapsuleView.setBackground(capsule);
+            dockCapsuleView.bringToFront();
+            // Keep the capsule behind launcher content; index zero is the background layer.
+            if (dockCapsuleParent.getChildAt(0) != dockCapsuleView) {
+                dockCapsuleParent.removeView(dockCapsuleView);
+                dockCapsuleParent.addView(dockCapsuleView, 0,
+                        new android.widget.FrameLayout.LayoutParams(barWidth, barHeight));
+                android.widget.FrameLayout.LayoutParams lp =
+                        (android.widget.FrameLayout.LayoutParams) dockCapsuleView.getLayoutParams();
+                lp.gravity = Gravity.TOP | Gravity.LEFT;
+                lp.leftMargin = left;
+                lp.topMargin = top;
+                dockCapsuleView.setLayoutParams(lp);
+            }
         } catch (Throwable error) {
-            Log.w(TAG, "Dock floating capsule skipped", error);
+            Log.w(TAG, "Floating Dock layout skipped safely", error);
         }
     }
 
