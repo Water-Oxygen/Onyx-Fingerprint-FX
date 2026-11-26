@@ -1491,6 +1491,7 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_gradient_start", "#FF78D8FF") : "")
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_gradient_end", "#FFA99BFF") : "")
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_rhombus_layout", 0) : 0)
+                    + "|" + (lockscreenClock ? prefs.getBoolean("hyper_clock_show_date", true) : true)
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature", "") : "")
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature_color", "#CCFFFFFF") : "")
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_signature_position", 4) : 4);
