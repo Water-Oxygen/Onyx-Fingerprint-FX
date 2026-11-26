@@ -472,18 +472,18 @@ public class SettingsActivity extends Activity {
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
-        seek("底栏宽度", "dock_glass_width", 80, 800, 180, " dp");
-        seek("底栏高度", "dock_glass_height", 32, 240, 64, " dp");
+        seek("底栏宽度", "dock_glass_width", 1, 800, 180, " dp");
+        seek("底栏高度", "dock_glass_height", 1, 240, 64, " dp");
         seek("图标吸附间距", "dock_glass_icon_gap", 0, 80, 8, " dp");
         seek("底栏上下位置", "dock_glass_offset_y", -200, 200, -10, " dp");
-        seek("底座圆角", "dock_glass_radius", 4, 100, 32, " dp");
+        seek("底座圆角", "dock_glass_radius", 0, 100, 32, " dp");
         seek("左右内边距", "dock_glass_padding_h", 0, 96, 8, " dp");
         seek("上下内边距", "dock_glass_padding_v", 0, 80, 8, " dp");
         seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
         title("桌面图标");
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
-        seek("Dock 图标大小", "desktop_icon_scale", 50, 180, 100, "%");
-        seek("Dock 图标透明度", "desktop_icon_alpha", 10, 100, 100, "%");
+        seek("Dock 图标大小", "desktop_icon_scale", 1, 180, 100, "%");
+        seek("Dock 图标透明度", "desktop_icon_alpha", 0, 100, 100, "%");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
         card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
     }
@@ -551,10 +551,6 @@ public class SettingsActivity extends Activity {
     private void animationBlurSettings() {
         title("动画模糊设置");
         card("使用方式", "动画是否运行仍由各功能原本的「启用」开关控制。这里的模糊开关只是对应动画的附加效果，不会代替或覆盖原功能总开关。");
-        title("解锁过渡模糊");
-        toggle("启用中段模糊", "仅在解锁过渡动画约 50% 进度时启用模糊；关闭后中段画面保持清晰", "unlock_mid_blur_enabled", false);
-        seek("中段模糊强度", "unlock_mid_blur", 0, 40, 12, " px");
-        card("说明", "中段模糊只作用于锁屏与桌面交接阶段，不应模糊最终桌面。强度为 0 时等同于关闭模糊。");
         title("各动画模糊强度");
         toggle("指纹反馈模糊", "附加于「启用指纹特效」功能开关；关闭后指纹动画保持清晰", "fingerprint_blur_enabled", false);
         seek("指纹反馈动画模糊度", "fingerprint_blur", 0, 32, 0, " px");
@@ -574,7 +570,7 @@ public class SettingsActivity extends Activity {
         toggle("启用液态玻璃音量面板", "为系统音量面板添加半透明玻璃质感；默认关闭", "volume_glass_enabled", false);
         colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
         seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
-        seek("边缘高光", "volume_glass_stroke_alpha", 0, 100, 42, "%");
+        // 音量面板描边已移除；保留旧配置键兼容已有设置。
         seek("圆角半径", "volume_glass_radius", 8, 64, 28, " dp");
         card("整体液态玻璃说明", "直接改造系统音量面板内部：每条音量控制独立玻璃底座、滑动轨道与滑块做玻璃高光、附属图标按钮做圆形玻璃按钮；不额外叠加遮罩视图，不改变系统原有触摸区域、音量控制和自动收起逻辑。Android 11 不保证系统级实时背景模糊。");
     }
