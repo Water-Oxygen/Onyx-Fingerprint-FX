@@ -433,6 +433,13 @@ public class FingerprintFxEntry extends XposedModule {
         private final LinearLayout panel;
         private final ScrollView scrollView;
         private final LinearLayout rows;
+        private View folderRow;
+        private LinearLayout otherPanel;
+        private ScrollView otherScrollView;
+        private LinearLayout otherRows;
+        private WindowManager.LayoutParams otherParams;
+        private boolean otherAttached;
+        private int otherPanelHeight;
         private final ArrayList<SidebarApp> apps = new ArrayList<>();
         private final ArrayList<View> rowViews = new ArrayList<>();
         private WindowManager.LayoutParams params;
@@ -461,6 +468,7 @@ public class FingerprintFxEntry extends XposedModule {
             // consuming the touch intended for the app underneath it.
             panel.setOnTouchListener((v, event) -> {
                 if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                    if (isOtherPanelPoint(event.getRawX(), event.getRawY())) return true;
                     dismissAnimated();
                     return true;
                 }
@@ -473,7 +481,7 @@ public class FingerprintFxEntry extends XposedModule {
             rows = new LinearLayout(context);
             rows.setOrientation(LinearLayout.VERTICAL);
             scrollView.addView(rows, new ScrollView.LayoutParams(-1, -2));
-            panel.addView(scrollView, new LinearLayout.LayoutParams(-1, -1));
+            panel.addView(scrollView, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
 
         private int dp(float value) {
@@ -552,10 +560,13 @@ public class FingerprintFxEntry extends XposedModule {
         private void buildMainRail() {
             rows.removeAllViews();
             rowViews.clear();
-            int shown = Math.min(visibleAppCount, apps.size());
             rowHeight = dp(43);
-            for (int i = 0; i < shown; i++) addCompactAppRow(apps.get(i), i);
-            addOtherAppsFolder();
+            // Keep every app in the scrollable rail; the viewport still shows
+            // the configured number of rows at once.
+            for (int i = 0; i < apps.size(); i++) addCompactAppRow(apps.get(i), i);
+            if (folderRow != null && folderRow.getParent() == panel) panel.removeView(folderRow);
+            folderRow = createOtherAppsFolder();
+            panel.addView(folderRow, new LinearLayout.LayoutParams(-1, rowHeight));
         }
 
         private void addCompactAppRow(SidebarApp app, int index) {
@@ -572,31 +583,50 @@ public class FingerprintFxEntry extends XposedModule {
             row.setOnClickListener(v -> launchFullscreen(app));
         }
 
-        private void addOtherAppsFolder() {
+        private View createOtherAppsFolder() {
             LinearLayout row = new LinearLayout(context);
             row.setGravity(Gravity.CENTER);
             row.setBackground(sidebarBackground(0x00202127, 12));
             AppsFolderIcon icon = new AppsFolderIcon(context);
             row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            rows.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
             row.setContentDescription("其他应用");
-            row.setOnClickListener(v -> showOtherApps());
+            row.setOnClickListener(v -> {
+                if (otherAttached) closeOtherApps();
+                else showOtherApps();
+            });
+            return row;
         }
 
         private void showOtherApps() {
-            showingOtherApps = true;
-            rows.removeAllViews();
-            rowViews.clear();
-            TextView header = new TextView(context);
-            header.setText("‹");
-            header.setTextSize(25);
-            header.setGravity(Gravity.CENTER);
-            header.setTextColor(0xfff4f0fa);
-            header.setOnClickListener(v -> returnToMain());
-            rows.addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
-
-            LinearLayout pages = new LinearLayout(context);
-            pages.setOrientation(LinearLayout.VERTICAL);
+            if (otherAttached) {
+                closeOtherApps();
+                return;
+            }
+            if (!attached) return;
+            if (otherPanel == null) {
+                otherPanel = new LinearLayout(context);
+                otherPanel.setOrientation(LinearLayout.VERTICAL);
+                otherPanel.setPadding(dp(7), dp(7), dp(7), dp(7));
+                otherPanel.setBackground(sidebarBackground(0xee202127, 18));
+                otherPanel.setElevation(dp(12));
+                otherScrollView = new ScrollView(context);
+                otherScrollView.setFillViewport(false);
+                otherScrollView.setVerticalScrollBarEnabled(false);
+                otherScrollView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                otherRows = new LinearLayout(context);
+                otherRows.setOrientation(LinearLayout.VERTICAL);
+                otherScrollView.addView(otherRows, new ScrollView.LayoutParams(-1, -2));
+                otherPanel.addView(otherScrollView, new LinearLayout.LayoutParams(-1, -1));
+                otherPanel.setOnTouchListener((v, event) -> {
+                    if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+                        if (containsMainPanelPoint(event.getRawX(), event.getRawY())) return true;
+                        dismissAnimated();
+                        return true;
+                    }
+                    return false;
+                });
+            }
+            otherRows.removeAllViews();
             ArrayList<SidebarApp> rest = new ArrayList<>();
             for (int i = Math.min(visibleAppCount, apps.size()); i < apps.size(); i++) {
                 rest.add(apps.get(i));
@@ -606,7 +636,6 @@ public class FingerprintFxEntry extends XposedModule {
             for (int page = 0; page < pageCount; page++) {
                 LinearLayout pageLayout = new LinearLayout(context);
                 pageLayout.setOrientation(LinearLayout.VERTICAL);
-                pageLayout.setGravity(Gravity.CENTER);
                 for (int r = 0; r < 3; r++) {
                     LinearLayout line = new LinearLayout(context);
                     line.setGravity(Gravity.CENTER);
@@ -615,7 +644,6 @@ public class FingerprintFxEntry extends XposedModule {
                         LinearLayout cell = new LinearLayout(context);
                         cell.setOrientation(LinearLayout.VERTICAL);
                         cell.setGravity(Gravity.CENTER);
-                        cell.setBackground(sidebarBackground(0x00202127, 10));
                         if (index < rest.size()) {
                             SidebarApp app = rest.get(index);
                             ImageView image = new ImageView(context);
@@ -637,53 +665,80 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                     pageLayout.addView(line, new LinearLayout.LayoutParams(-1, dp(66)));
                 }
-                pages.addView(pageLayout, new LinearLayout.LayoutParams(-1, pageHeight));
+                otherRows.addView(pageLayout, new LinearLayout.LayoutParams(-1, pageHeight));
             }
-            scrollView.setOnTouchListener(new View.OnTouchListener() {
-                private float downY;
-                @Override public boolean onTouch(View v, MotionEvent event) {
-                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                        downY = event.getY();
+            otherPanelHeight = Math.min(dp(250), Math.max(dp(132), pageHeight));
+            int width = dp(188);
+            otherParams = new WindowManager.LayoutParams(
+                    width, otherPanelHeight, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                            | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    PixelFormat.TRANSLUCENT);
+            otherParams.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
+            otherParams.x = dp(58);
+            otherParams.y = topOnScreen;
+            try {
+                manager.addView(otherPanel, otherParams);
+                otherAttached = true;
+                otherPanel.setAlpha(0f);
+                otherPanel.setScaleX(0.96f);
+                otherPanel.setScaleY(0.98f);
+                otherPanel.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setDuration(190L).setInterpolator(new DecelerateInterpolator()).start();
+                otherScrollView.setOnTouchListener(new View.OnTouchListener() {
+                    private float downY;
+                    @Override public boolean onTouch(View v, MotionEvent event) {
+                        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) downY = event.getY();
+                        else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                            float delta = event.getY() - downY;
+                            if (Math.abs(delta) > dp(36)) {
+                                int current = Math.round(otherScrollView.getScrollY() / (float) pageHeight);
+                                int next = delta < 0 ? Math.min(pageCount - 1, current + 1)
+                                        : Math.max(0, current - 1);
+                                otherScrollView.post(() -> otherScrollView.smoothScrollTo(0, next * pageHeight));
+                            }
+                        }
                         return false;
                     }
-                    if (event.getActionMasked() == MotionEvent.ACTION_UP) {
-                        float delta = event.getY() - downY;
-                        if (Math.abs(delta) > dp(36)) {
-                            int current = Math.round(scrollView.getScrollY() / (float) pageHeight);
-                            int next = delta < 0 ? Math.min(pageCount - 1, current + 1)
-                                    : Math.max(0, current - 1);
-                            scrollView.smoothScrollTo(0, next * pageHeight);
-                        }
-                    }
-                    return false;
-                }
-            });
-            rows.addView(pages, new LinearLayout.LayoutParams(-1, pageHeight * pageCount));
-            scrollView.scrollTo(0, 0);
-            int otherHeight = Math.min(dp(250), dp(34) + Math.min(pageCount, 3) * pageHeight);
-            updatePanelSize(dp(188), otherHeight);
-        }
-
-        private void returnToMain() {
-            showingOtherApps = false;
-            rows.removeAllViews();
-            buildMainRail();
-            updatePanelSize(dp(58), (Math.min(visibleAppCount, apps.size()) + 1) * rowHeight + dp(8));
-        }
-
-        private void updatePanelSize(int width, int height) {
-            if (!attached || params == null) return;
-            panelHeight = height;
-            params.width = width;
-            params.height = height;
-            android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-            topOnScreen = Math.max(dp(12), (metrics.heightPixels - height) / 2);
-            params.y = topOnScreen;
-            try {
-                manager.updateViewLayout(panel, params);
+                });
             } catch (Throwable error) {
-                Log.w(TAG, "Could not resize app sidebar", error);
+                otherAttached = false;
+                Log.w(TAG, "Could not attach other-apps grid", error);
             }
+        }
+
+        private void closeOtherApps() {
+            if (!otherAttached || otherPanel == null) return;
+            otherPanel.animate().cancel();
+            otherPanel.animate().alpha(0f).scaleX(0.97f).scaleY(0.98f)
+                    .setDuration(150L).setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> {
+                        try {
+                            if (otherPanel.getParent() != null) manager.removeView(otherPanel);
+                        } catch (Throwable error) {
+                            Log.w(TAG, "Could not close other-apps grid", error);
+                        }
+                        otherAttached = false;
+                    }).start();
+        }
+
+        private boolean isOtherPanelPoint(float rawX, float rawY) {
+            if (!otherAttached) return false;
+            float width = context.getResources().getDisplayMetrics().widthPixels;
+            float leftEdge = left ? dp(58) : width - dp(58) - dp(188);
+            return rawX >= leftEdge && rawX <= leftEdge + dp(188)
+                    && rawY >= topOnScreen && rawY <= topOnScreen + otherPanelHeight;
+        }
+
+        private boolean containsMainPanelPoint(float rawX, float rawY) {
+            if (!attached) return false;
+            float width = context.getResources().getDisplayMetrics().widthPixels;
+            float leftEdge = left ? 0f : width - dp(58);
+            return rawX >= leftEdge && rawX <= leftEdge + dp(58)
+                    && rawY >= topOnScreen && rawY <= topOnScreen + panelHeight;
         }
 
         private void loadRecentApps() {
@@ -787,15 +842,11 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         boolean containsRawPoint(float rawX, float rawY) {
-            if (!attached) return false;
-            float screenWidth = context.getResources().getDisplayMetrics().widthPixels;
-            boolean insideX = left ? rawX >= 0 && rawX <= dp(72)
-                    : rawX >= screenWidth - dp(72) && rawX <= screenWidth;
-            return insideX && rawY >= topOnScreen && rawY <= topOnScreen + panelHeight;
+            return containsMainPanelPoint(rawX, rawY) || isOtherPanelPoint(rawX, rawY);
         }
 
         void selectAt(float rawX, float rawY) {
-            if (!containsRawPoint(rawX, rawY) || apps.isEmpty() || showingOtherApps) return;
+            if (!containsMainPanelPoint(rawX, rawY) || apps.isEmpty()) return;
             if (lastTouchY >= 0f) {
                 scrollView.scrollBy(0, Math.round(rawY - lastTouchY));
             }
@@ -808,7 +859,7 @@ public class FingerprintFxEntry extends XposedModule {
 
         void finishGestureAt(float rawX, float rawY) {
             // Releasing over empty space deliberately leaves the rail open.
-            if (!containsRawPoint(rawX, rawY) || showingOtherApps) return;
+            if (!containsMainPanelPoint(rawX, rawY)) return;
             float localY = rawY - topOnScreen - dp(3);
             int index = (int) (localY / Math.max(1, rowHeight));
             if (index >= 0 && index < Math.min(visibleAppCount, apps.size())) {
@@ -818,25 +869,25 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private void launchFullscreen(SidebarApp app) {
+            final Intent launch = new Intent(app.intent);
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             try {
-                Intent launch = new Intent(app.intent);
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                // Only close the rail after Android accepted the launch request.
                 context.startActivity(launch);
-                if (remotePrefs != null) {
-                    String key = "sidebar_clicks_" + app.packageName;
-                    int oldCount = remotePrefs.getInt(key, 0);
-                    remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
-                }
-                Log.i(TAG, "Launched app fullscreen from gesture sidebar: " + app.packageName);
-                dismissAnimated();
             } catch (Throwable error) {
-                Log.w(TAG, "Could not launch app from gesture sidebar: " + app.packageName, error);
+                Log.w(TAG, "Android rejected app launch request: " + app.packageName, error);
                 Toast.makeText(context, "无法打开应用：" + app.label, Toast.LENGTH_LONG).show();
-                // Keep the sidebar visible so the user can retry or choose another app.
+                return;
             }
+            // A successful startActivity call must never be reported as a launch failure.
+            if (remotePrefs != null) {
+                String key = "sidebar_clicks_" + app.packageName;
+                int oldCount = remotePrefs.getInt(key, 0);
+                remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
+            }
+            Log.i(TAG, "Android accepted app launch request from sidebar: " + app.packageName);
+            dismissAnimated();
         }
 
         boolean isAttached() {
@@ -844,6 +895,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void dismissAnimated() {
+            if (otherAttached) closeOtherApps();
             if (!attached || dismissing) return;
             dismissing = true;
             panel.animate().cancel();
@@ -865,6 +917,13 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void dismiss() {
+            if (otherAttached && otherPanel != null) {
+                try {
+                    otherPanel.animate().cancel();
+                    if (otherPanel.getParent() != null) manager.removeView(otherPanel);
+                } catch (Throwable ignored) { }
+            }
+            otherAttached = false;
             if (attached) {
                 try {
                     panel.animate().cancel();
