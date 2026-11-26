@@ -1387,6 +1387,11 @@ public class FingerprintFxEntry extends XposedModule {
 
     private static void styleVolumeTree(View root,
             android.content.SharedPreferences prefs, boolean isRoot) {
+        styleVolumeTree(root, prefs, isRoot, 0);
+    }
+
+    private static void styleVolumeTree(View root,
+            android.content.SharedPreferences prefs, boolean isRoot, int depth) {
         if (root == null) return;
         if (!originalVolumeChildBackgrounds.containsKey(root)) {
             originalVolumeChildBackgrounds.put(root, root.getBackground());
@@ -1403,16 +1408,16 @@ public class FingerprintFxEntry extends XposedModule {
             root.setBackground(createVolumeGlassDrawable(root, prefs, true));
             root.setPadding(dpFor(root, 7), dpFor(root, 7),
                     dpFor(root, 7), dpFor(root, 7));
-        } else if (!isRoot && root instanceof android.view.ViewGroup
+        } else if (!isRoot && depth == 1 && root instanceof android.view.ViewGroup
                 && root.getVisibility() == View.VISIBLE) {
-            // Each native volume row becomes its own glass surface; no extra overlay view is added.
+            // Style only the native row containers, not every nested layout.
             root.setBackground(createVolumeGlassDrawable(root, prefs, true));
             root.setClipToOutline(true);
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
             for (int i = 0; i < group.getChildCount(); i++) {
-                styleVolumeTree(group.getChildAt(i), prefs, false);
+                styleVolumeTree(group.getChildAt(i), prefs, false, depth + 1);
             }
         }
     }
@@ -1466,7 +1471,10 @@ public class FingerprintFxEntry extends XposedModule {
             if (!originalVolumeBackgrounds.containsKey(dialog)) {
                 originalVolumeBackgrounds.put(dialog, dialog.getBackground());
             }
-            dialog.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            // The actual VolumeDialog root is the glass surface; do not add a
+            // separate overlay view or leave the native panel transparent.
+            dialog.setBackground(createVolumeGlassDrawable(dialog, prefs, false));
+            dialog.setClipToOutline(true);
             if (rows != null) styleVolumeTree(rows, prefs, true);
             else styleVolumeTree(dialog, prefs, true);
             dialog.invalidate();
@@ -1925,22 +1933,27 @@ public class FingerprintFxEntry extends XposedModule {
             }
             groupCenterY /= icons.size();
 
-            int gapDp = Math.max(0, Math.min(48,
+            int gapDp = Math.max(0, Math.min(80,
                     prefs.getInt("dock_glass_icon_gap", 8)));
             int gapPx = Math.round(gapDp * density);
             int groupWidth = totalIconWidth + gapPx * Math.max(0, icons.size() - 1);
-            int paddingH = Math.max(0, Math.min(64,
+            int paddingH = Math.max(0, Math.min(96,
                     prefs.getInt("dock_glass_padding_h", 8)));
-            int paddingV = Math.max(0, Math.min(48,
+            int paddingV = Math.max(0, Math.min(80,
                     prefs.getInt("dock_glass_padding_v", 8)));
-            int customWidth = Math.max(120, Math.min(600,
-                    prefs.getInt("dock_glass_width", 240)));
-            int customHeight = Math.max(44, Math.min(180,
+            int customWidth = Math.max(80, Math.min(800,
+                    prefs.getInt("dock_glass_width", 180)));
+            int customHeight = Math.max(32, Math.min(240,
                     prefs.getInt("dock_glass_height", 64)));
-            int offsetY = Math.max(-100, Math.min(100,
+            int offsetY = Math.max(-200, Math.min(200,
                     prefs.getInt("dock_glass_offset_y", -10)));
-            int barWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
+            // Keep the capsule tightly fitted around the clustered icons by default.
+            // A user-selected width may enlarge it, but never force a screen-wide bar.
+            int desiredWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
                     Math.round(customWidth * density));
+            int maxUsefulWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
+                    Math.round(activity.getResources().getDisplayMetrics().widthPixels * 0.92f));
+            int barWidth = Math.min(desiredWidth, maxUsefulWidth);
             int barHeight = Math.max(Math.round(customHeight * density),
                     icons.get(0).getHeight() + Math.round(2 * paddingV * density));
             float targetCenterY = groupCenterY + offsetY * density;
@@ -1969,9 +1982,9 @@ public class FingerprintFxEntry extends XposedModule {
             for (int i = 0; i < icons.size(); i++) {
                 View icon = icons.get(i);
                 float[] original = originalDockIconTransforms.get(icon);
-                int scale = tuneIcons ? Math.max(80, Math.min(120,
+                int scale = tuneIcons ? Math.max(50, Math.min(180,
                         prefs.getInt("desktop_icon_scale", 100))) : 100;
-                int alpha = tuneIcons ? Math.max(40, Math.min(100,
+                int alpha = tuneIcons ? Math.max(10, Math.min(100,
                         prefs.getInt("desktop_icon_alpha", 100))) : 100;
                 icon.setScaleX(original[0] * scale / 100f);
                 icon.setScaleY(original[1] * scale / 100f);
@@ -1980,15 +1993,12 @@ public class FingerprintFxEntry extends XposedModule {
                     float targetCenterX = targetLeft + cursor + iconWidths[i] / 2f;
                     float targetX = original[3] + targetCenterX - originalCentersX[i];
                     float targetY = original[4] + targetCenterY - originalCentersY[i];
-                    if (animateDock) {
-                        icon.animate().cancel();
-                        icon.animate().translationX(targetX).translationY(targetY)
-                                .setDuration(360L)
-                                .setInterpolator(new OvershootInterpolator(0.72f)).start();
-                    } else {
-                        icon.setTranslationX(targetX);
-                        icon.setTranslationY(targetY);
-                    }
+                    // Apply the final coordinates directly. The previous delayed
+                    // overshoot could leave icons spread across the original hotseat
+                    // when Launcher relaid out during the animation.
+                    icon.animate().cancel();
+                    icon.setTranslationX(targetX);
+                    icon.setTranslationY(targetY);
                 } else {
                     icon.animate().cancel();
                     icon.setTranslationX(original[3]);
