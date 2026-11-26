@@ -1412,10 +1412,22 @@ public class FingerprintFxEntry extends XposedModule {
                 return;
             }
             Drawable track = createVolumeGlassDrawable(seek, prefs, true);
+            Drawable originalTrack = layers.getDrawable(index);
             int left = layers.getLayerInsetLeft(index);
             int top = layers.getLayerInsetTop(index);
             int right = layers.getLayerInsetRight(index);
             int bottom = layers.getLayerInsetBottom(index);
+            // AOSP volume_row_seekbar.xml places its track inside an InsetDrawable.
+            // Preserve those resource-defined insets so the glass aligns exactly
+            // with the original track instead of expanding across the whole slider.
+            if (originalTrack instanceof android.graphics.drawable.InsetDrawable) {
+                android.graphics.drawable.InsetDrawable oldInset =
+                        (android.graphics.drawable.InsetDrawable) originalTrack;
+                left += oldInset.getInsetLeft();
+                top += oldInset.getInsetTop();
+                right += oldInset.getInsetRight();
+                bottom += oldInset.getInsetBottom();
+            }
             Drawable insetTrack = new android.graphics.drawable.InsetDrawable(
                     track, left, top, right, bottom);
             if (!layers.setDrawableByLayerId(android.R.id.background, insetTrack)) {
