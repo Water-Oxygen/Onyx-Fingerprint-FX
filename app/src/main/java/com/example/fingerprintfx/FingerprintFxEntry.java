@@ -2408,7 +2408,7 @@ public class FingerprintFxEntry extends XposedModule {
                                 long stamp = recorded > lastDesktopAnimation
                                         ? recorded : Math.max(System.currentTimeMillis(), lastDesktopAnimation + 1L);
                                 Log.i(TAG, "Launcher received ACTION_USER_PRESENT; starting workspace reveal immediately");
-                                scheduleDesktopAnimation(activity, stamp);
+                                scheduleDesktopAnimation(activity);
                             } catch (Throwable error) {
                                 Log.w(TAG, "Could not start desktop animation after user-present broadcast", error);
                             }
