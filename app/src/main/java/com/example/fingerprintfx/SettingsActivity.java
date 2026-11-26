@@ -454,12 +454,12 @@ public class SettingsActivity extends Activity {
 
     private void desktopSettings() {
         title("底部 Dock 底座");
-        toggle("启用半透明 Dock 底座", "将底部 Hotseat 的背景统一为圆角半透明底座，四个应用图标仍然独立可点击", "dock_glass_enabled", false);
+        toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#B820242C");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
         seek("底座圆角", "dock_glass_radius", 8, 48, 28, " dp");
-        seek("左右内边距", "dock_glass_padding_h", 0, 32, 10, " dp");
-        seek("上下内边距", "dock_glass_padding_v", 0, 24, 8, " dp");
+        seek("左右内边距", "dock_glass_padding_h", 0, 20, 4, " dp");
+        seek("上下内边距", "dock_glass_padding_v", 0, 16, 3, " dp");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
         card("兼容说明", "只修改 Launcher3 的 hotseat 背景，不移动图标、不改变网格、不修改应用点击逻辑。");
     }
