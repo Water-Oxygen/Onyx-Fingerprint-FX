@@ -1602,8 +1602,7 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                 }
             }
-            HyperOsClockStyler.apply(root, prefs,
-                    enabled && prefs.getBoolean("hyper_clock_enabled", false));
+            HyperOsClockStyler.apply(root, prefs, false); // replaced by the independent custom widget canvas
         } catch (Throwable error) {
             Log.w(TAG, "Lockscreen clock styling skipped", error);
         }
