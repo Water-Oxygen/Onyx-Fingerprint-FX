@@ -411,7 +411,7 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private static void clearSidebarGesture(boolean dismissOverlay) {
-        if (dismissOverlay && sidebarOverlay != null) sidebarOverlay.dismiss();
+        if (dismissOverlay && sidebarOverlay != null && sidebarOverlay.isAttached()) sidebarOverlay.dismiss();
         Handler handler = mainHandler;
         Runnable pending = sidebarHoldRunnable;
         if (handler != null && pending != null) handler.removeCallbacks(pending);
