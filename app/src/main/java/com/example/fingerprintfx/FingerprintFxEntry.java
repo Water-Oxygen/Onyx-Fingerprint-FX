@@ -2383,7 +2383,41 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static void scheduleDesktopAnimation(Activity activity) { return; }
+    private static void scheduleDesktopAnimation(Activity activity) {
+        try {
+            android.content.SharedPreferences prefs = launcherPrefs;
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                    || prefs == null || !prefs.getBoolean("desktop_enabled", false)
+                    || prefs.getBoolean("auto_disabled", false)) {
+                desktopAnimationPending = false;
+                return;
+            }
+            if (desktopAnimationPending) return;
+
+            long recorded = prefs.getLong("last_screen_unlock", 0L);
+            long stamp = recorded > lastDesktopAnimation
+                    ? recorded : Math.max(System.currentTimeMillis(), lastDesktopAnimation + 1L);
+            Handler handler = mainHandler;
+            if (handler == null) {
+                desktopAnimationPending = false;
+                Log.w(TAG, "Desktop animation not scheduled: Launcher main Handler unavailable");
+                return;
+            }
+
+            desktopAnimationPending = true;
+            boolean posted = handler.postDelayed(
+                    () -> runDesktopAnimation(activity, prefs, stamp, 0), 48L);
+            if (!posted) {
+                desktopAnimationPending = false;
+                Log.w(TAG, "Desktop animation not scheduled: Launcher Handler rejected callback");
+                return;
+            }
+            Log.i(TAG, "Desktop workspace fly-in scheduled; event=" + stamp);
+        } catch (Throwable error) {
+            desktopAnimationPending = false;
+            Log.w(TAG, "Could not schedule desktop animation", error);
+        }
+    }
     private static void recordUnlockForDesktop() {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
