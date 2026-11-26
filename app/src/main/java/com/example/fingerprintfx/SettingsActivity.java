@@ -407,7 +407,8 @@ public class SettingsActivity extends Activity {
     private void desktopSettings() {
         toggle("启用桌面入场动画", "解锁并真正返回桌面时播放；进入其他应用不会触发", "desktop_enabled", false);
         choice("动画类型", "desktop_style",
-                new String[]{"中心飞入", "淡入缩放", "底部上浮", "轻柔缩放"}, 0);
+                new String[]{"AOSP逐行飞入", "淡入缩放", "底部上浮", "轻柔缩放",
+                        "澎湃OS弹性级联", "鸿蒙 / iOS 流畅容器飞入"}, 0);
         seek("动画时长", "desktop_duration", 120, 1600, 480, " ms");
         seek("飞入距离", "desktop_distance", 0, 96, 24, " dp");
         seek("起始缩放", "desktop_start_scale", 30, 100, 60, "%");
