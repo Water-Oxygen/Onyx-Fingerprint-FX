@@ -68,7 +68,30 @@ public class SettingsActivity extends Activity {
         applySafeDefaults();
         setContentView(buildShell());
         showPage(0);
-        showChangelogIfUpdated();
+        showStartupSafetyWarning();
+    }
+
+    private void showStartupSafetyWarning() {
+        if (prefs.getBoolean("dismiss_startup_safety_warning", false)) {
+            showChangelogIfUpdated();
+            return;
+        }
+        TextView warning = new TextView(this);
+        warning.setText("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块");
+        warning.setTextColor(Color.rgb(255, 110, 110));
+        warning.setTextSize(15);
+        warning.setPadding(dp(18), dp(18), dp(18), dp(18));
+        GradientDrawable warningBg = new GradientDrawable();
+        warningBg.setColor(Color.rgb(65, 12, 16));
+        warningBg.setCornerRadius(dp(18));
+        warningBg.setStroke(dp(1), Color.rgb(220, 55, 65));
+        warning.setBackground(warningBg);
+        new AlertDialog.Builder(this)
+                .setTitle("❗ 安全警告")
+                .setView(warning)
+                .setCancelable(false)
+                .setPositiveButton("我已了解", (dialog, which) -> showChangelogIfUpdated())
+                .show();
     }
 
     private void showChangelogIfUpdated() {
@@ -345,6 +368,7 @@ public class SettingsActivity extends Activity {
 
     private void protectionSettings() {
         safetyWarningCard();
+        toggle("不再显示安全警告", "勾选后，打开 Water 时不再弹出启动安全警告；仍可在本页面查看警告内容", "dismiss_startup_safety_warning", false);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
         actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start_elapsed", 0L).putLong("restart_boot_marker_ms", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
