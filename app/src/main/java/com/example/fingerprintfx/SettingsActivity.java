@@ -372,7 +372,7 @@ public class SettingsActivity extends Activity {
     private void aboutPage() {
         title("关于 Water");
         card("Water", "Android Visual Experience · 实验性系统视觉增强模块");
-        card("版本", "Water 1.3-Dev · Build 23");
+        card("版本", "Water 1.5-Dev · Build 26");
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         card("项目地址", "github.com/Water-Oxygen/Onyx-Fingerprint-FX");
