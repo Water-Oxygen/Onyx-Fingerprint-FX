@@ -397,6 +397,9 @@ public class SettingsActivity extends Activity {
         toggle("启用磁贴外观调整", "调整快速设置控制中心图块；关闭时完全不修改系统界面", "qs_enabled", false);
         seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
         seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
+        choice("磁贴形状", "qs_tile_shape",
+                new String[]{"系统默认", "圆角矩形", "胶囊形", "圆形"}, 0);
+        seek("磁贴圆角", "qs_tile_corner_radius", 4, 36, 18, " dp");
         toggle("磁贴入场动画", "控制中心图块显示时播放轻量过渡动画", "qs_animation", false);
         choice("磁贴动画样式", "qs_animation_style",
                 new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
@@ -410,7 +413,8 @@ public class SettingsActivity extends Activity {
         choice("通知动画样式", "notification_animation_style",
                 new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
         seek("通知动画时长", "notification_animation_duration", 120, 900, 240, " ms");
-        card("实现与兼容性", "通过 SystemUI 视图层调整磁贴与通知卡片的透明度和整体缩放。大小为视觉缩放比例，不会改写系统网格列数或通知布局规则。不同 ROM 的内部视图名称可能不同，未匹配到的组件会保持原样。");
+        card("Iconify 风格外观", "可调整磁贴透明度、整体大小、圆角矩形 / 胶囊 / 圆形外观和圆角半径，并保留系统原有磁贴内容。圆角外观仅在当前 ROM 的磁贴视图支持轮廓裁剪时生效。");
+        card("实现与兼容性", "本页参考 Iconify 的 Quick Settings 磁贴形状、尺寸与布局定制方向。当前 Android 11 实现先覆盖磁贴透明度、缩放和形状；行列数、面板模糊、亮度条皮肤及自定义图标包涉及 ROM 内部资源或控制器，暂不伪装成已支持。不同 ROM 未匹配到的组件会保持原样。");
         card("默认状态", "本分类所有功能默认关闭。开启后如遇到控制中心显示异常，可关闭对应开关并重启 SystemUI。");
     }
 
