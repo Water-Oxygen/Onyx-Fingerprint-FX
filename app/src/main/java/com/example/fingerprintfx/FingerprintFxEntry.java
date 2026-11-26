@@ -1358,17 +1358,34 @@ public class FingerprintFxEntry extends XposedModule {
         try {
             if (activity == null || activity.isFinishing() || activity.isDestroyed()
                     || !prefs.getBoolean("desktop_enabled", false)) return false;
+
             ArrayList<View> icons = new ArrayList<>();
-            // Android 11 AOSP Launcher3 keeps workspace pages inside Workspace ->
-            // CellLayout -> ShortcutAndWidgetContainer, with a separate Hotseat.
-            // Resolve those canonical roots first instead of guessing from the decor tree.
+            // Follow Android 11 Launcher3's actual workspace structure first:
+            // Workspace -> CellLayout -> ShortcutAndWidgetContainer, plus Hotseat.
             collectAospWorkspaceIcons(activity, icons);
             if (icons.isEmpty()) collectLauncherIcons(activity.getWindow().getDecorView(), icons);
+
+            // Discard duplicate, detached and not-yet-laid-out views before animating.
+            java.util.Set<View> unique = java.util.Collections.newSetFromMap(
+                    new java.util.IdentityHashMap<View, Boolean>());
+            ArrayList<View> visibleIcons = new ArrayList<>();
+            for (View icon : icons) {
+                if (icon != null && unique.add(icon) && icon.isAttachedToWindow()
+                        && icon.getVisibility() == View.VISIBLE
+                        && icon.getWidth() > 0 && icon.getHeight() > 0) {
+                    visibleIcons.add(icon);
+                }
+            }
+            if (visibleIcons.isEmpty()) {
+                Log.w(TAG, "Workspace reveal skipped: no attached Launcher icon views found");
+                return false;
+            }
+
             int duration = Math.max(120, Math.min(1600, prefs.getInt("desktop_duration", 480)));
             float density = activity.getResources().getDisplayMetrics().density;
             float centerX = activity.getResources().getDisplayMetrics().widthPixels * 0.5f;
             float centerY = activity.getResources().getDisplayMetrics().heightPixels - 72f * density;
-            float distance = Math.max(0, Math.min(96, prefs.getInt("desktop_distance", 24))) * density;
+            float distance = Math.max(0, Math.min(160, prefs.getInt("desktop_distance", 48))) * density;
             float startScale = Math.max(30, Math.min(100, prefs.getInt("desktop_start_scale", 60))) / 100f;
             float startAlpha = Math.max(0, Math.min(100, prefs.getInt("desktop_start_alpha", 0))) / 100f;
             float targetAlpha = Math.max(10, Math.min(100, prefs.getInt("desktop_alpha", 100))) / 100f;
@@ -1376,35 +1393,97 @@ public class FingerprintFxEntry extends XposedModule {
             int stagger = Math.max(0, Math.min(100, prefs.getInt("desktop_stagger_delay", 22)));
             boolean staggerEnabled = prefs.getBoolean("desktop_stagger", true);
             android.animation.TimeInterpolator curve = desktopInterpolator(prefs);
+
+            // AOSP StaggeredWorkspaceAnim reveals items bottom-up, row by row.
+            // Sort by on-screen Y instead of relying on view-tree traversal order.
+            java.util.Collections.sort(visibleIcons, (left, right) -> {
+                int[] a = new int[2], b = new int[2];
+                left.getLocationOnScreen(a);
+                right.getLocationOnScreen(b);
+                return Integer.compare(b[1], a[1]);
+            });
+            int medianIconHeight = visibleIcons.get(visibleIcons.size() / 2).getHeight();
+            float rowTolerance = Math.max(18f * density, medianIconHeight * 0.55f);
+            float previousRowY = Float.NaN;
+            int rowIndex = -1;
             int animated = 0;
-            for (View icon : icons) {
-                if (icon == null || icon.getVisibility() != View.VISIBLE
-                        || icon.getWidth() <= 0 || icon.getHeight() <= 0) continue;
+            long maxDelay = 0L;
+
+            // Launcher3 temporarily disables clipping on Workspace/CellLayout/Hotseat
+            // while icons travel outside their cells. Restore every original flag afterward.
+            java.util.IdentityHashMap<android.view.ViewGroup, boolean[]> clipState =
+                    new java.util.IdentityHashMap<>();
+            for (View icon : visibleIcons) {
+                android.view.ViewParent parent = icon.getParent();
+                while (parent instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) parent;
+                    if (!clipState.containsKey(group)) {
+                        clipState.put(group, new boolean[]{group.getClipChildren(), group.getClipToPadding()});
+                        group.setClipChildren(false);
+                        group.setClipToPadding(false);
+                    }
+                    parent = group.getParent();
+                }
+            }
+
+            for (View icon : visibleIcons) {
                 int[] xy = new int[2];
                 icon.getLocationOnScreen(xy);
                 float x = xy[0] + icon.getWidth() * 0.5f;
                 float y = xy[1] + icon.getHeight() * 0.5f;
+                if (Float.isNaN(previousRowY) || Math.abs(previousRowY - y) > rowTolerance) {
+                    rowIndex++;
+                    previousRowY = y;
+                }
+
                 icon.animate().cancel();
                 icon.setAlpha(startAlpha);
                 icon.setScaleX(startScale);
                 icon.setScaleY(startScale);
-                if (style == 0 || style == 2) {
+
+                // Style 0 is the AOSP-style bottom-up workspace fly-in.
+                // Style 2 keeps the radial-from-bottom-center variant.
+                if (style == 2) {
                     float dx = centerX - x, dy = centerY - y;
                     float norm = Math.max(1f, Math.abs(dx) + Math.abs(dy));
                     icon.setTranslationX(dx * (distance / norm));
                     icon.setTranslationY(Math.min(distance * 2f, Math.max(8f * density, dy)));
                 } else {
                     icon.setTranslationX(0f);
-                    icon.setTranslationY(style == 1 ? 12f * density : 0f);
+                    icon.setTranslationY(style == 1 ? 12f * density : distance);
                 }
-                long delay = staggerEnabled ? Math.min(900L, (long) animated * stagger) : 0L;
+
+                long delay = staggerEnabled ? Math.min(1200L, (long) rowIndex * stagger) : 0L;
+                maxDelay = Math.max(maxDelay, delay);
                 icon.animate().alpha(targetAlpha).scaleX(1f).scaleY(1f)
                         .translationX(0f).translationY(0f)
                         .setDuration(duration).setStartDelay(delay).setInterpolator(curve).start();
                 animated++;
             }
-            Log.i(TAG, "Desktop animation started: icons=" + animated + ", curve="
-                    + prefs.getInt("desktop_curve", 1) + ", alpha=" + targetAlpha);
+
+            Handler handler = mainHandler;
+            if (handler != null && !clipState.isEmpty()) {
+                handler.postDelayed(() -> {
+                    for (java.util.Map.Entry<android.view.ViewGroup, boolean[]> entry : clipState.entrySet()) {
+                        android.view.ViewGroup group = entry.getKey();
+                        boolean[] flags = entry.getValue();
+                        if (group != null) {
+                            group.setClipChildren(flags[0]);
+                            group.setClipToPadding(flags[1]);
+                        }
+                    }
+                }, duration + maxDelay + 120L);
+            } else {
+                for (java.util.Map.Entry<android.view.ViewGroup, boolean[]> entry : clipState.entrySet()) {
+                    entry.getKey().setClipChildren(entry.getValue()[0]);
+                    entry.getKey().setClipToPadding(entry.getValue()[1]);
+                }
+            }
+
+            Log.i(TAG, "AOSP-style workspace fly-in started: icons=" + animated
+                    + ", rows=" + (rowIndex + 1) + ", duration=" + duration
+                    + ", rowStagger=" + stagger + ", curve=" + prefs.getInt("desktop_curve", 1)
+                    + ", alpha=" + targetAlpha);
             return animated > 0;
         } catch (Throwable error) {
             Log.w(TAG, "Desktop icon animation failed safely", error);
