@@ -1108,7 +1108,8 @@ public class FingerprintFxEntry extends XposedModule {
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
         android.content.SharedPreferences prefs = remotePrefs;
-        if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
+        if (prefs == null || (!prefs.getBoolean("volume_glass_enabled", false)
+                && !prefs.getBoolean("status_clock_bg_enabled", false)
                 && !prefs.getBoolean("notification_enabled", false)
                 && !prefs.getBoolean("lockscreen_enabled", false)
                 && !prefs.getBoolean("lockscreen_tiles_enabled", false))) return;
@@ -1441,12 +1442,20 @@ public class FingerprintFxEntry extends XposedModule {
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
                     || hasViewType(view, "KeyguardStatusView");
             boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
-            if (!quickTile && !quickPanel && !notification && !lockscreenClock && !lockscreenShortcut) return;
-            if (quickPanel) {
-                applyQuickPanelTheme(view, prefs.getBoolean("qs_enabled", false)
-                        ? prefs.getInt("qs_theme", 0) : 0);
+            boolean volumeRow = hasViewType(view, "VolumeDialogRow")
+                    || hasViewType(view, "VolumeSeekBar");
+            boolean volumeDialog = hasViewType(view, "VolumeDialog");
+            boolean statusClock = view instanceof TextView && isStatusClockView(view);
+            if (volumeRow || volumeDialog) {
+                applyGlassBackground(view, prefs);
                 return;
             }
+            if (statusClock) {
+                applyStatusClockBackground((TextView) view, prefs);
+                return;
+            }
+            if (quickTile || quickPanel) return; // Retired legacy QS theme and tile animation path.
+            if (!notification && !lockscreenClock && !lockscreenShortcut) return;
 
             boolean enabled;
             int alphaPercent;
@@ -1550,6 +1559,95 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+
+    private static boolean isStatusClockView(View view) {
+        try {
+            int id = view.getId();
+            if (id == View.NO_ID) return false;
+            String name = view.getResources().getResourceEntryName(id);
+            return "clock".equalsIgnoreCase(name) || "clock_view".equalsIgnoreCase(name)
+                    || "status_bar_clock".equalsIgnoreCase(name);
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private static void applyStatusClockBackground(TextView clock,
+            android.content.SharedPreferences prefs) {
+        if (!prefs.getBoolean("status_clock_bg_enabled", false)) {
+            clock.setBackground(null);
+            return;
+        }
+        try {
+            int base = android.graphics.Color.parseColor(
+                    prefs.getString("status_clock_bg_color", "#80333333"));
+            int alpha = Math.max(10, Math.min(100, prefs.getInt("status_clock_bg_alpha", 55)));
+            int color = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(color);
+            float density = clock.getResources().getDisplayMetrics().density;
+            bg.setCornerRadius(Math.max(0, Math.min(30,
+                    prefs.getInt("status_clock_bg_radius", 12))) * density);
+            clock.setBackground(bg);
+            int pad = Math.max(0, Math.min(20,
+                    prefs.getInt("status_clock_bg_padding", 6))) * (int) density;
+            clock.setPadding(pad, clock.getPaddingTop(), pad, clock.getPaddingBottom());
+        } catch (Throwable error) { Log.w(TAG, "Status clock background skipped", error); }
+    }
+
+    private static void applyGlassBackground(View target,
+            android.content.SharedPreferences prefs) {
+        if (!prefs.getBoolean("volume_glass_enabled", false)) return;
+        try {
+            int base = android.graphics.Color.parseColor(
+                    prefs.getString("volume_glass_color", "#B820242C"));
+            int alpha = Math.max(10, Math.min(100, prefs.getInt("volume_glass_alpha", 72)));
+            int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+            int edgeAlpha = Math.max(0, Math.min(100,
+                    prefs.getInt("volume_glass_stroke_alpha", 42)));
+            int stroke = (Math.round(255f * edgeAlpha / 100f) << 24) | 0x00ffffff;
+            float density = target.getResources().getDisplayMetrics().density;
+            float radius = Math.max(8, Math.min(40,
+                    prefs.getInt("volume_glass_radius", 24))) * density;
+            GradientDrawable glass = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{fill | 0x08000000, fill, fill});
+            glass.setCornerRadius(radius);
+            glass.setStroke(Math.max(1, (int) density), stroke);
+            target.setBackground(glass);
+            target.setElevation(4f * density);
+        } catch (Throwable error) { Log.w(TAG, "Volume glass styling skipped", error); }
+    }
+
+    private static void applyDockGlass(Activity activity) {
+        try {
+            android.content.SharedPreferences prefs = launcherPrefs;
+            if (activity == null || prefs == null) return;
+            int id = activity.getResources().getIdentifier(
+                    "hotseat", "id", activity.getPackageName());
+            View hotseat = id == 0 ? null : activity.findViewById(id);
+            if (hotseat == null) return;
+            if (!prefs.getBoolean("dock_glass_enabled", false)) {
+                hotseat.setBackground(null);
+                return;
+            }
+            int base = android.graphics.Color.parseColor(
+                    prefs.getString("dock_glass_color", "#B820242C"));
+            int alpha = Math.max(10, Math.min(100, prefs.getInt("dock_glass_alpha", 68)));
+            int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+            float density = activity.getResources().getDisplayMetrics().density;
+            GradientDrawable dock = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM, new int[]{fill | 0x08000000, fill});
+            dock.setCornerRadius(Math.max(8, Math.min(48,
+                    prefs.getInt("dock_glass_radius", 28))) * density);
+            dock.setStroke(Math.max(1, (int) density), 0x44ffffff);
+            hotseat.setBackground(dock);
+            int hp = Math.max(0, Math.min(32,
+                    prefs.getInt("dock_glass_padding_h", 10))) * (int) density;
+            int vp = Math.max(0, Math.min(24,
+                    prefs.getInt("dock_glass_padding_v", 8))) * (int) density;
+            hotseat.setPadding(hp, vp, hp, vp);
+        } catch (Throwable error) { Log.w(TAG, "Dock glass styling skipped", error); }
+    }
+
     private static void showBottomIndicator(Object owner, boolean visible) {
         try {
             Context context = findContext(owner);
@@ -1579,8 +1677,7 @@ public class FingerprintFxEntry extends XposedModule {
                         Object owner = chain.getThisObject();
                         if (owner instanceof Activity) {
                             launcherActivity = new WeakReference<>((Activity) owner);
-                            scheduleDesktopAnimation((Activity) owner);
-                            scheduleAppTransitionEnter((Activity) owner);
+                            applyDockGlass((Activity) owner);
                         }
                         return result;
                     });
@@ -1599,8 +1696,7 @@ public class FingerprintFxEntry extends XposedModule {
                     if (Boolean.TRUE.equals(chain.getArg(0)) && launcher.isInstance(owner)
                             && owner instanceof Activity) {
                         launcherActivity = new WeakReference<>((Activity) owner);
-                        scheduleDesktopAnimation((Activity) owner);
-                        scheduleAppTransitionEnter((Activity) owner);
+                        applyDockGlass((Activity) owner);
                     }
                     return result;
                 });
@@ -1612,12 +1708,7 @@ public class FingerprintFxEntry extends XposedModule {
                         if (launcher.isInstance(owner) && owner instanceof Activity) {
                             Activity activity = (Activity) owner;
                             android.content.SharedPreferences prefs = launcherPrefs;
-                            if (prefs != null && prefs.getBoolean("transition_enabled", false)
-                                    && !prefs.getBoolean("auto_disabled", false)) {
-                                long stamp = System.currentTimeMillis();
-                                prefs.edit().putLong("last_app_transition_leave", stamp).apply();
-                                animateLauncherTransition(activity, prefs, false);
-                            }
+                            // Legacy Launcher transition animation removed.
                         }
                         return chain.proceed();
                     });
@@ -1765,39 +1856,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
-    private static void scheduleDesktopAnimation(Activity activity) {
-        android.content.SharedPreferences prefs = launcherPrefs;
-        Handler handler = mainHandler;
-        if (prefs == null || handler == null || activity == null) return;
-        long[] delays = new long[]{32L, 80L, 160L, 280L};
-        for (long delay : delays) {
-            handler.postDelayed(() -> {
-                if (!activity.isFinishing() && !activity.isDestroyed()) {
-                    scheduleDesktopAnimation(activity, prefs.getLong("last_screen_unlock", 0L));
-                }
-            }, delay);
-        }
-    }
-
-    private static void scheduleDesktopAnimation(Activity activity, long stamp) {
-        try {
-            android.content.SharedPreferences prefs = launcherPrefs;
-            if (activity == null || prefs == null
-                    || !prefs.getBoolean("desktop_enabled", false)
-                    || prefs.getBoolean("auto_disabled", false)) return;
-            long now = System.currentTimeMillis();
-            if (stamp <= lastDesktopAnimation || now < stamp || now - stamp > 15000L
-                    || desktopAnimationPending) return;
-            Handler handler = mainHandler;
-            if (handler == null) return;
-            desktopAnimationPending = true;
-            handler.post(() -> runDesktopAnimation(activity, prefs, stamp, 0));
-        } catch (Throwable error) {
-            desktopAnimationPending = false;
-            Log.w(TAG, "Could not schedule desktop animation", error);
-        }
-    }
-
+    private static void scheduleDesktopAnimation(Activity activity) { return; }
     private static void recordUnlockForDesktop() {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
