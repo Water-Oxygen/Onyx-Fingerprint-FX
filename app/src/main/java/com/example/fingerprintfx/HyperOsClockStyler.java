@@ -65,7 +65,8 @@ final class HyperOsClockStyler {
             if (clocks.isEmpty()) return;
             clocks.sort(Comparator.comparingDouble(TextView::getTextSize).reversed());
             Typeface custom = enabled ? loadFont(root, prefs.getString("hyper_clock_font_uri", "")) : null;
-            String style = enabled ? prefs.getString("hyper_clock_style", "classic") : "classic";
+            int styleIndex = enabled ? prefs.getInt("hyper_clock_style", 0) : 0;
+            String style = styleIndex == 1 ? "rhombus" : styleIndex == 2 ? "magazine" : "classic";
             int manual = Color.WHITE;
             try { manual = Color.parseColor(prefs.getString("hyper_clock_color", "#FFFFFFFF")); }
             catch (Throwable ignored) { }
@@ -123,7 +124,7 @@ final class HyperOsClockStyler {
     private static Typeface loadFont(View root, String rawUri) {
         if (rawUri == null || rawUri.isEmpty()) return null;
         try {
-            File file = new File(root.getContext().getCacheDir(), "oxygen-lockscreen-custom-font.ttf");
+            File file = new File(root.getContext().getCacheDir(), "oxygen-lockscreen-custom-font-" + rawUri.hashCode() + ".ttf");
             if (!file.isFile() || file.length() == 0) {
                 try (InputStream in = root.getContext().getContentResolver().openInputStream(Uri.parse(rawUri));
                      FileOutputStream out = new FileOutputStream(file)) {
