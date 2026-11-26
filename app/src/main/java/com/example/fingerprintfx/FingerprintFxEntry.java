@@ -1086,13 +1086,24 @@ public class FingerprintFxEntry extends XposedModule {
             int style = 0;
             String kind;
             if (quickTile) {
-                enabled = prefs.getBoolean("qs_enabled", false);
-                alphaPercent = prefs.getInt("qs_alpha", 100);
-                scalePercent = prefs.getInt("qs_tile_size", 100);
-                animate = prefs.getBoolean("qs_animation", false);
-                duration = prefs.getInt("qs_animation_duration", 260);
-                style = prefs.getInt("qs_animation_style", 0);
-                kind = "qs";
+                boolean lockscreenTiles = prefs.getBoolean("lockscreen_tiles_enabled", false);
+                enabled = prefs.getBoolean("qs_enabled", false) || lockscreenTiles;
+                alphaPercent = lockscreenTiles
+                        ? prefs.getInt("lockscreen_tile_alpha", 100)
+                        : prefs.getInt("qs_alpha", 100);
+                scalePercent = lockscreenTiles
+                        ? prefs.getInt("lockscreen_tile_scale", 100)
+                        : prefs.getInt("qs_tile_size", 100);
+                animate = lockscreenTiles
+                        ? prefs.getBoolean("lockscreen_tile_animation", false)
+                        : prefs.getBoolean("qs_animation", false);
+                duration = lockscreenTiles
+                        ? prefs.getInt("lockscreen_tile_duration", 260)
+                        : prefs.getInt("qs_animation_duration", 260);
+                style = lockscreenTiles
+                        ? prefs.getInt("lockscreen_tile_style", 0)
+                        : prefs.getInt("qs_animation_style", 0);
+                kind = lockscreenTiles ? "lockscreen-qs-tile" : "qs";
             } else if (notification) {
                 enabled = prefs.getBoolean("notification_enabled", false);
                 alphaPercent = prefs.getInt("notification_alpha", 100);
