@@ -59,30 +59,6 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile android.content.SharedPreferences remotePrefs;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, android.view.ViewOutlineProvider> originalQsOutlines =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, Boolean> originalQsClip =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, android.content.res.ColorStateList> originalQsBackgroundTints =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, Drawable> originalQsBackgrounds =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<TextView, android.content.res.ColorStateList> originalQsTextColors =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<ImageView, android.content.res.ColorStateList> originalQsImageTints =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<android.widget.ProgressBar, android.content.res.ColorStateList> originalQsProgressTints =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<TextView, android.content.res.ColorStateList> originalLockscreenClockColors =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<TextView, Float> originalLockscreenClockSizes =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, Drawable> originalLockscreenClockBackgrounds =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, float[]> originalDockIconTransforms =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
-    private static final java.util.Map<View, Integer> originalQsMaxColumns =
-            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1199,7 +1175,7 @@ public class FingerprintFxEntry extends XposedModule {
                 && !prefs.getBoolean("lockscreen_enabled", false)
                 && !prefs.getBoolean("lockscreen_tiles_enabled", false)
                 && !prefs.getBoolean("qs_enabled", false)
-                && !prefs.getBoolean("qs17_enabled", false))) return;
+) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
@@ -1233,361 +1209,12 @@ public class FingerprintFxEntry extends XposedModule {
         return false;
     }
 
-    private static void applyQuickTileShape(View view, int shape, int radiusDp) {
-        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
-        if (shape <= 0) {
-            android.view.ViewOutlineProvider original = originalQsOutlines.remove(view);
-            Boolean clip = originalQsClip.remove(view);
-            if (original != null || clip != null) {
-                view.setOutlineProvider(original);
-                view.setClipToOutline(Boolean.TRUE.equals(clip));
-            }
-            return;
-        }
-        if (!originalQsOutlines.containsKey(view)) {
-            originalQsOutlines.put(view, view.getOutlineProvider());
-            originalQsClip.put(view, view.getClipToOutline());
-        }
-        final int mode = Math.max(1, Math.min(3, shape));
-        final float radius = Math.max(4, Math.min(36, radiusDp))
-                * view.getResources().getDisplayMetrics().density;
-        view.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View target, android.graphics.Outline outline) {
-                int width = target.getWidth();
-                int height = target.getHeight();
-                if (width <= 0 || height <= 0) {
-                    outline.setEmpty();
-                } else if (mode == 3) {
-                    outline.setOval(0, 0, width, height);
-                } else {
-                    float corner = mode == 2 ? Math.min(width, height) * 0.5f
-                            : Math.min(radius, Math.min(width, height) * 0.5f);
-                    outline.setRoundRect(0, 0, width, height, corner);
-                }
-            }
-        });
-        view.setClipToOutline(true);
-        view.invalidate();
-    }
-
-    private static int[] quickSettingsThemeColors(int theme) {
-        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        switch (theme) {
-            case 1: return dark ? new int[]{0xffd0bcff, 0xff49454f, 0x223d315c}
-                    : new int[]{0xff6750a4, 0xffe8def8, 0x226750a4};
-            case 2: return dark ? new int[]{0xff79b8ff, 0xff343a46, 0x223487f7}
-                    : new int[]{0xff3487f7, 0xffe5edf8, 0x223487f7};
-            case 3: return dark ? new int[]{0xff8ab4f8, 0xff343943, 0x222b6de9}
-                    : new int[]{0xff2b6de9, 0xfff1f3f7, 0x222b6de9};
-            case 4: return dark ? new int[]{0xff64aaff, 0xff3a3a3c, 0x22007aff}
-                    : new int[]{0xff007aff, 0xffe5e5ea, 0x22007aff};
-            case 5: return new int[]{0xffbb86fc, 0xff171717, 0x33bb86fc};
-            case 6: return dark ? new int[]{0xff7ce7f4, 0xff17323a, 0x3332cddd}
-                    : new int[]{0xff087e8b, 0xffdff7f7, 0x2200878f};
-            default: return null;
-        }
-    }
-
-    private static int themePanelSurface(int theme) {
-        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        switch (theme) {
-            case 1: return dark ? 0xff1c1b20 : 0xfff7f2fa;
-            case 2: return dark ? 0xff111b2b : 0xffeaf2ff;
-            case 3: return dark ? 0xff171b24 : 0xfff1f3f8;
-            case 4: return dark ? 0xff1c1c1e : 0xfff2f2f7;
-            case 5: return 0xff000000;
-            case 6: return dark ? 0xff102329 : 0xffe8f8f8;
-            default: return android.graphics.Color.TRANSPARENT;
-        }
-    }
-
-    private static int themePrimaryText(int theme) {
-        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (theme == 5 || dark) return 0xfff5f5f7;
-        return 0xff17171a;
-    }
-
-    private static int themeSecondaryText(int theme) {
-        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (theme == 5 || dark) return 0xffb8b8c0;
-        return 0xff62636b;
-    }
-
-    private static android.content.res.ColorStateList themeStateColors(int active, int inactive) {
-        return new android.content.res.ColorStateList(
-                new int[][]{
-                        new int[]{android.R.attr.state_activated},
-                        new int[]{android.R.attr.state_selected},
-                        new int[0]
-                }, new int[]{active, active, inactive});
-    }
-
-    private static void restoreQuickTileChildren(View root) {
-        if (!(root instanceof android.view.ViewGroup)) return;
-        ArrayList<View> stack = new ArrayList<>();
-        stack.add(root);
-        for (int i = 0; i < stack.size() && i < 96; i++) {
-            View child = stack.get(i);
-            if (child instanceof TextView) {
-                TextView text = (TextView) child;
-                if (originalQsTextColors.containsKey(text)) {
-                    text.setTextColor(originalQsTextColors.remove(text));
-                }
-            }
-            if (child instanceof ImageView) {
-                ImageView image = (ImageView) child;
-                if (originalQsImageTints.containsKey(image)) {
-                    image.setImageTintList(originalQsImageTints.remove(image));
-                }
-            }
-            if (child instanceof android.view.ViewGroup) {
-                android.view.ViewGroup group = (android.view.ViewGroup) child;
-                for (int n = 0; n < group.getChildCount() && stack.size() < 96; n++) {
-                    stack.add(group.getChildAt(n));
-                }
-            }
-        }
-    }
-
-    private static void applyQuickTileTheme(View view, int theme) {
-        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
-        if (theme <= 0) {
-            if (originalQsBackgroundTints.containsKey(view)) {
-                view.setBackgroundTintList(originalQsBackgroundTints.remove(view));
-            }
-            restoreQuickTileChildren(view);
-            return;
-        }
-        if (!originalQsBackgroundTints.containsKey(view)) {
-            originalQsBackgroundTints.put(view, view.getBackgroundTintList());
-        }
-        int[] colors = quickSettingsThemeColors(theme);
-        if (colors == null) return;
-        view.setBackgroundTintList(themeStateColors(colors[0], colors[1]));
-        if (view instanceof android.view.ViewGroup) {
-            ArrayList<View> stack = new ArrayList<>();
-            stack.add(view);
-            for (int i = 0; i < stack.size() && i < 96; i++) {
-                View child = stack.get(i);
-                if (child instanceof TextView) {
-                    TextView text = (TextView) child;
-                    if (!originalQsTextColors.containsKey(text)) {
-                        originalQsTextColors.put(text, text.getTextColors());
-                    }
-                    text.setTextColor(themeStateColors(colors[0],
-                            themeSecondaryText(theme)));
-                }
-                if (child instanceof ImageView) {
-                    ImageView image = (ImageView) child;
-                    if (!originalQsImageTints.containsKey(image)) {
-                        originalQsImageTints.put(image, image.getImageTintList());
-                    }
-                    image.setImageTintList(themeStateColors(colors[0],
-                            themeSecondaryText(theme)));
-                }
-                if (child instanceof android.view.ViewGroup) {
-                    android.view.ViewGroup group = (android.view.ViewGroup) child;
-                    for (int n = 0; n < group.getChildCount() && stack.size() < 96; n++) {
-                        stack.add(group.getChildAt(n));
-                    }
-                }
-            }
-        }
-        view.invalidate();
-    }
-
-
-    private static void applyQsTileColumns(View root,
-            android.content.SharedPreferences prefs, boolean enabled) {
-        if (root == null || prefs == null) return;
-        try {
-            ArrayList<View> stack = new ArrayList<>();
-            stack.add(root);
-            for (int i = 0; i < stack.size() && i < 160; i++) {
-                View child = stack.get(i);
-                if ("TileLayout".equals(child.getClass().getSimpleName())) {
-                    Method setter = null;
-                    for (Method method : child.getClass().getDeclaredMethods()) {
-                        if ("setMaxColumns".equals(method.getName())
-                                && method.getParameterTypes().length == 1
-                                && method.getParameterTypes()[0] == int.class) {
-                            setter = method;
-                            break;
-                        }
-                    }
-                    if (setter != null) {
-                        setter.setAccessible(true);
-                        if (!enabled) {
-                            Integer original = originalQsMaxColumns.remove(child);
-                            if (original != null) setter.invoke(child, original);
-                        } else {
-                            if (!originalQsMaxColumns.containsKey(child)) {
-                                int original = 4;
-                                Class<?> type = child.getClass();
-                                while (type != null) {
-                                    try {
-                                        Field field = type.getDeclaredField("mMaxColumns");
-                                        field.setAccessible(true);
-                                        original = field.getInt(child);
-                                        break;
-                                    } catch (Throwable ignored) { type = type.getSuperclass(); }
-                                }
-                                originalQsMaxColumns.put(child, original);
-                            }
-                            int columns = Math.max(2, Math.min(6,
-                                    prefs.getInt("qs17_columns", 4)));
-                            setter.invoke(child, columns);
-                        }
-                        child.requestLayout();
-                        child.invalidate();
-                    }
-                }
-                if (child instanceof android.view.ViewGroup) {
-                    android.view.ViewGroup group = (android.view.ViewGroup) child;
-                    for (int n = 0; n < group.getChildCount() && stack.size() < 160; n++) {
-                        stack.add(group.getChildAt(n));
-                    }
-                }
-            }
-        } catch (Throwable error) {
-            Log.w(TAG, "QS tile column adjustment skipped", error);
-        }
-    }
-
-    private static void applyQuickPanelTheme(View view, int theme) {
-        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
-        if (theme <= 0) {
-            if (originalQsBackgrounds.containsKey(view)) {
-                view.setBackground(originalQsBackgrounds.remove(view));
-            }
-            ArrayList<View> restore = new ArrayList<>();
-            restore.add(view);
-            for (int i = 0; i < restore.size() && i < 128; i++) {
-                View child = restore.get(i);
-                if (child instanceof android.widget.ProgressBar) {
-                    android.widget.ProgressBar bar = (android.widget.ProgressBar) child;
-                    if (originalQsProgressTints.containsKey(bar)) {
-                        bar.setProgressTintList(originalQsProgressTints.remove(bar));
-                    }
-                }
-                if (child instanceof TextView && originalQsTextColors.containsKey(child)) {
-                    TextView text = (TextView) child;
-                    text.setTextColor(originalQsTextColors.remove(text));
-                }
-                if (child instanceof ImageView && originalQsImageTints.containsKey(child)) {
-                    ImageView image = (ImageView) child;
-                    image.setImageTintList(originalQsImageTints.remove(image));
-                }
-                if (child instanceof android.view.ViewGroup) {
-                    android.view.ViewGroup group = (android.view.ViewGroup) child;
-                    for (int n = 0; n < group.getChildCount() && restore.size() < 128; n++) {
-                        restore.add(group.getChildAt(n));
-                    }
-                }
-            }
-            return;
-        }
-        if (!originalQsBackgrounds.containsKey(view)) {
-            originalQsBackgrounds.put(view, view.getBackground());
-        }
-        int surface = themePanelSurface(theme);
-        android.content.SharedPreferences prefs = remotePrefs;
-        int alphaPercent = prefs == null ? 92 : Math.max(20, Math.min(100,
-                prefs.getInt("qs17_panel_alpha", 92)));
-        surface = (surface & 0x00ffffff) | (Math.round(255f * alphaPercent / 100f) << 24);
-        boolean container = hasViewType(view, "QSContainerImpl");
-        GradientDrawable panel = new GradientDrawable();
-        panel.setColor(surface);
-        float density = view.getResources().getDisplayMetrics().density;
-        int panelRadius = prefs == null ? 28 : Math.max(0, Math.min(40,
-                prefs.getInt("qs17_panel_radius", 28)));
-        panel.setCornerRadius((container ? 0 : panelRadius) * density);
-        if (!container) {
-            int[] colors = quickSettingsThemeColors(theme);
-            panel.setStroke(Math.max(1, (int) density),
-                    colors == null ? 0x22000000 : (colors[0] & 0x33ffffff));
-        }
-        view.setBackground(panel);
-
-        ArrayList<View> stack = new ArrayList<>();
-        stack.add(view);
-        for (int i = 0; i < stack.size() && i < 128; i++) {
-            View child = stack.get(i);
-            if (child instanceof TextView) {
-                TextView text = (TextView) child;
-                if (!originalQsTextColors.containsKey(text)) {
-                    originalQsTextColors.put(text, text.getTextColors());
-                }
-                text.setTextColor(themePrimaryText(theme));
-            }
-            if (child instanceof ImageView) {
-                ImageView image = (ImageView) child;
-                if (!originalQsImageTints.containsKey(image)) {
-                    originalQsImageTints.put(image, image.getImageTintList());
-                }
-                image.setImageTintList(android.content.res.ColorStateList.valueOf(
-                        themeSecondaryText(theme)));
-            }
-            if (child instanceof android.widget.ProgressBar) {
-                android.widget.ProgressBar bar = (android.widget.ProgressBar) child;
-                if (!originalQsProgressTints.containsKey(bar)) {
-                    originalQsProgressTints.put(bar, bar.getProgressTintList());
-                }
-                int[] colors = quickSettingsThemeColors(theme);
-                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(
-                        colors == null ? 0xff448aff : colors[0]));
-            }
-            if (child instanceof android.view.ViewGroup) {
-                android.view.ViewGroup group = (android.view.ViewGroup) child;
-                for (int n = 0; n < group.getChildCount() && stack.size() < 128; n++) {
-                    stack.add(group.getChildAt(n));
-                }
-            }
-        }
-        view.invalidate();
-    }
-
-    private static int defaultThemeShape(int theme) {
-        switch (theme) {
-            case 2:
-            case 4: return 2;
-            case 1:
-            case 3:
-            case 5:
-            case 6: return 1;
-            default: return 0;
-        }
-    }
-
-    private static int defaultThemeRadius(int theme) {
-        switch (theme) {
-            case 1: return 20;
-            case 2: return 24;
-            case 3: return 18;
-            case 4: return 22;
-            case 5: return 14;
-            case 6: return 26;
-            default: return 18;
-        }
-    }
-
     private static void applySystemUiCustomization(View view) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
             if (prefs == null || view == null) return;
             boolean quickTile = hasViewType(view, "QSTileView")
                     || hasViewType(view, "QSTileViewImpl");
-            boolean quickPanel = hasViewType(view, "QSPanel")
-                    || hasViewType(view, "QSContainerImpl")
-                    || hasViewType(view, "QuickQSPanel");
             boolean notification = hasViewType(view, "ExpandableNotificationRow")
                     || hasViewType(view, "NotificationRow");
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
@@ -1598,20 +1225,6 @@ public class FingerprintFxEntry extends XposedModule {
             boolean statusClock = view instanceof TextView && isStatusClockView(view);
             if (statusClock) {
                 applyStatusClockBackground((TextView) view, prefs);
-                return;
-            }
-            if (quickPanel) {
-                boolean enabled = prefs.getBoolean("qs17_enabled", false);
-                int theme = prefs.getInt("qs17_theme", 1);
-                int panelAlpha = prefs.getInt("qs17_panel_alpha", 92);
-                int columns = prefs.getInt("qs17_columns", 4);
-                int panelRadius = prefs.getInt("qs17_panel_radius", 28);
-                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha
-                        + "|" + columns + "|" + panelRadius;
-                if (signature.equals(styledSystemUiViews.get(view))) return;
-                applyQsTileColumns(view, prefs, enabled);
-                applyQuickPanelTheme(view, enabled ? theme : 0);
-                styledSystemUiViews.put(view, signature);
                 return;
             }
             if (!notification && !lockscreenClock && !lockscreenShortcut && !quickTile) return;
@@ -1660,17 +1273,8 @@ public class FingerprintFxEntry extends XposedModule {
                 duration = prefs.getInt("lockscreen_duration", 280);
                 kind = clock ? "lockscreen-clock" : "lockscreen-shortcuts";
             }
-            int qsTheme = quickTile && !lockscreenTiles ? prefs.getInt("qs_theme", 0) : 0;
-            int qsShape = quickTile && !lockscreenTiles
-                    ? prefs.getInt("qs_tile_shape", 0) : 0;
-            int qsRadius = prefs.getInt("qs_tile_corner_radius", 18);
-            if (quickTile && qsTheme > 0 && qsShape == 0) {
-                qsShape = defaultThemeShape(qsTheme);
-                qsRadius = defaultThemeRadius(qsTheme);
-            }
             String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
                     + "|" + animate + "|" + duration + "|" + style
-                    + "|" + qsTheme + "|" + qsShape + "|" + qsRadius
                     + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_size", 100) : 100)
                     + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_clock_color_enabled", false) : false)
                     + "|" + (lockscreenClock ? prefs.getString("lockscreen_clock_color", "#FFFFFFFF") : "")
@@ -1689,19 +1293,11 @@ public class FingerprintFxEntry extends XposedModule {
                     view.setScaleY(1f);
                     view.setTranslationY(0f);
                 }
-                if (quickTile) {
-                    applyQuickTileShape(view, 0, qsRadius);
-                    applyQuickTileTheme(view, 0);
-                }
                 styledSystemUiViews.put(view, signature);
                 return;
             }
             float targetAlpha = Math.max(0.15f, Math.min(1f, alphaPercent / 100f));
             float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
-            if (quickTile) {
-                applyQuickTileShape(view, qsShape, qsRadius);
-                applyQuickTileTheme(view, qsTheme);
-            }
             if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
             if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
             view.animate().cancel();
