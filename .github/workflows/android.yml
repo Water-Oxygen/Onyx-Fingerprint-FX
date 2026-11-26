@@ -1,4 +1,4 @@
-name: Build Water 1.21 Dev APK
+name: Build Water 2.0 Release APK
 
 on:
   push:
@@ -98,23 +98,23 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-1.21-Dev-Build-42-API102
+          name: Water-2.0-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
       - name: Publish GitHub Pre-release
-        if: github.ref == 'refs/heads/water-1.7-dev'
+        if: github.ref == 'refs/heads/water-1.7-dev' && github.event.head_commit.message == 'Release Water 2.0'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: water-1.7-dev-build-${{ github.run_number }}
-          name: Water 1.20-Dev 构建 #${{ github.run_number }}
-          prerelease: true
-          make_latest: false
+          tag_name: v2.0.0
+          name: Water 2.0 Release
+          prerelease: false
+          make_latest: true
           generate_release_notes: true
           body: |
-            ## Water 1.21-Dev 自动构建
+            ## Water 2.0 Release
 
-            此版本由 water-1.7-dev 分支的 GitHub Actions 自动构建。
+            此版本为 Water 2.0 正式发布版，由 water-1.7-dev 分支的 GitHub Actions 构建。
             APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
           files: app/build/outputs/apk/debug/*.apk
