@@ -1487,12 +1487,19 @@ public class FingerprintFxEntry extends XposedModule {
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
         android.content.SharedPreferences prefs = remotePrefs;
-        if (prefs == null || (!prefs.getBoolean("volume_glass_enabled", false)
-                && !prefs.getBoolean("status_clock_bg_enabled", false)
-                && !prefs.getBoolean("notification_enabled", false)
-                && !prefs.getBoolean("lockscreen_enabled", false)
-                && !prefs.getBoolean("lockscreen_tiles_enabled", false)
-                && !prefs.getBoolean("qs_enabled", false))) return;
+        if (prefs == null) return;
+        boolean anyCustomizationEnabled = prefs.getBoolean("volume_glass_enabled", false)
+                || prefs.getBoolean("status_clock_bg_enabled", false)
+                || prefs.getBoolean("status_clock_text_bold", false)
+                || prefs.getBoolean("status_clock_text_color_enabled", false)
+                || prefs.getInt("status_clock_text_size", 100) != 100
+                || prefs.getBoolean("notification_enabled", false)
+                || prefs.getBoolean("lockscreen_enabled", false)
+                || prefs.getBoolean("lockscreen_tiles_enabled", false)
+                || prefs.getBoolean("qs_enabled", false);
+        if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
+                && originalStatusClockTextSizes.isEmpty()
+                && originalNotificationOutlineProviders.isEmpty()) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
