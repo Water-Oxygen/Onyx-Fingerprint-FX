@@ -252,6 +252,19 @@ public class FingerprintFxEntry extends XposedModule {
             }
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
+                // A tap on the already-open rail belongs to its app icon/folder views.
+                // Do not let the next edge-gesture DOWN tear the window down first.
+                if (sidebarOverlay != null && sidebarOverlay.containsRawPoint(
+                        event.getRawX(), event.getRawY())) {
+                    return;
+                }
+                // A new outside edge touch dismisses the rail, but must not be mistaken
+                // for a click on one of its children.
+                if (sidebarOverlay != null && sidebarOverlay.isAttached()) {
+                    sidebarOverlay.dismissAnimated();
+                    clearSidebarGesture(false);
+                    return;
+                }
                 clearSidebarGesture();
                 // Only take over a gesture that SystemUI itself accepted as a back gesture.
                 // This avoids reacting to excluded regions, edge touches, or disabled navigation.
@@ -424,6 +437,7 @@ public class FingerprintFxEntry extends XposedModule {
         private final ArrayList<View> rowViews = new ArrayList<>();
         private WindowManager.LayoutParams params;
         private boolean attached;
+        private boolean dismissing;
         private boolean left;
         private boolean showingOtherApps;
         private int selected = -1;
@@ -500,9 +514,25 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 manager.addView(panel, params);
                 attached = true;
-                panel.setTranslationX(left ? -width : width);
-                panel.animate().translationX(0f).setDuration(160L)
+                dismissing = false;
+                panel.setAlpha(0f);
+                panel.setScaleX(0.94f);
+                panel.setScaleY(0.97f);
+                panel.setPivotX(left ? 0f : width);
+                panel.setTranslationX(left ? -dp(14) : dp(14));
+                panel.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
+                        .setDuration(240L)
                         .setInterpolator(new DecelerateInterpolator()).start();
+                // Soft, staggered icon entrance; no layout movement while animating.
+                for (int i = 0; i < rows.getChildCount(); i++) {
+                    View child = rows.getChildAt(i);
+                    child.setAlpha(0f);
+                    child.setScaleX(0.88f);
+                    child.setScaleY(0.88f);
+                    child.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                            .setStartDelay(i * 22L).setDuration(190L)
+                            .setInterpolator(new OvershootInterpolator(0.72f)).start();
+                }
             } catch (Throwable error) {
                 attached = false;
                 Log.w(TAG, "Could not attach gesture sidebar", error);
@@ -779,22 +809,49 @@ public class FingerprintFxEntry extends XposedModule {
 
         private void launchFullscreen(SidebarApp app) {
             try {
+                Intent launch = new Intent(app.intent);
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                // Only close the rail after Android accepted the launch request.
+                context.startActivity(launch);
                 if (remotePrefs != null) {
                     String key = "sidebar_clicks_" + app.packageName;
                     int oldCount = remotePrefs.getInt(key, 0);
                     remotePrefs.edit().putInt(key, Math.min(1000000, oldCount + 1)).apply();
                 }
-                Intent launch = new Intent(app.intent);
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
-                        | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
-                        | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                dismiss();
-                context.startActivity(launch);
                 Log.i(TAG, "Launched app fullscreen from gesture sidebar: " + app.packageName);
+                dismissAnimated();
             } catch (Throwable error) {
                 Log.w(TAG, "Could not launch app from gesture sidebar: " + app.packageName, error);
-                Toast.makeText(context, "无法打开此应用", Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, "无法打开应用：" + app.label, Toast.LENGTH_LONG).show();
+                // Keep the sidebar visible so the user can retry or choose another app.
             }
+        }
+
+        boolean isAttached() {
+            return attached && panel.getParent() != null;
+        }
+
+        void dismissAnimated() {
+            if (!attached || dismissing) return;
+            dismissing = true;
+            panel.animate().cancel();
+            for (int i = 0; i < rows.getChildCount(); i++) {
+                rows.getChildAt(i).animate().cancel();
+            }
+            panel.animate().alpha(0f).scaleX(0.96f).scaleY(0.98f)
+                    .translationX(left ? -dp(12) : dp(12))
+                    .setDuration(180L).setInterpolator(new DecelerateInterpolator())
+                    .withEndAction(() -> {
+                        try {
+                            if (panel.getParent() != null) manager.removeView(panel);
+                        } catch (Throwable error) {
+                            Log.w(TAG, "Could not remove dismissed sidebar", error);
+                        }
+                        attached = false;
+                        dismissing = false;
+                    }).start();
         }
 
         void dismiss() {
@@ -805,6 +862,7 @@ public class FingerprintFxEntry extends XposedModule {
                 } catch (Throwable ignored) { }
             }
             attached = false;
+            dismissing = false;
         }
 
         private static final class SidebarApp {
