@@ -86,7 +86,7 @@ jobs:
           grep -q 'versionName .2.1-Release.' app/build.gradle
 
       - name: Build Water 2.1-Release APK
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
