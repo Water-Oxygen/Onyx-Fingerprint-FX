@@ -1,6 +1,7 @@
 package com.example.fingerprintfx;
 
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Shader;
@@ -31,6 +32,7 @@ import java.util.WeakHashMap;
 final class HyperOsClockStyler {
     private static final String TAG = "WaterClock";
     private static final Map<TextView, Snapshot> ORIGINAL = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<String, Typeface> FONT_CACHE = Collections.synchronizedMap(new java.util.HashMap<>());
     private static final Map<TextView, TextWatcher> WATCHERS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<TextView, Boolean> GUARD = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ViewGroup, TextView> SIGNATURES = Collections.synchronizedMap(new WeakHashMap<>());
@@ -38,14 +40,18 @@ final class HyperOsClockStyler {
     private static final class Snapshot {
         final float size, spacing;
         final Typeface typeface;
-        final int gravity, color;
+        final int gravity, color, textAlignment, visibility;
+        final ColorStateList colors;
         final Shader shader;
         Snapshot(TextView v) {
             size = v.getTextSize();
             spacing = v.getLetterSpacing();
             typeface = v.getTypeface();
             gravity = v.getGravity();
+            textAlignment = v.getTextAlignment();
+            visibility = v.getVisibility();
             color = v.getCurrentTextColor();
+            colors = v.getTextColors();
             shader = v.getPaint().getShader();
         }
     }
@@ -96,7 +102,9 @@ final class HyperOsClockStyler {
                     text.setLetterSpacing(old.spacing);
                     text.setTypeface(old.typeface);
                     text.setGravity(old.gravity);
-                    text.setTextColor(old.color);
+                    text.setTextAlignment(old.textAlignment);
+                    text.setVisibility(old.visibility);
+                    text.setTextColor(old.colors);
                     text.getPaint().setShader(old.shader);
                     text.invalidate();
                     removeRainbow(text);
@@ -104,6 +112,13 @@ final class HyperOsClockStyler {
                 }
 
                 boolean primary = i == 0;
+                boolean dateText = i > 0;
+                if (dateText && !prefs.getBoolean("hyper_clock_show_date", true)) {
+                    text.setVisibility(View.GONE);
+                    continue;
+                } else if (dateText) {
+                    text.setVisibility(old.visibility);
+                }
                 float factor = scale / 100f;
                 float letter = spacing;
                 if (style == 1 && primary) {
@@ -137,7 +152,9 @@ final class HyperOsClockStyler {
                 } else {
                     removeRainbow(text);
                     if (primary && gradient) {
-                        float width = Math.max(text.getWidth(), text.getTextSize() * 3f);
+                        float estimate = Math.max(text.getTextSize() * 3f,
+                                text.getText().length() * text.getTextSize() * 0.65f);
+                        float width = Math.max(text.getWidth(), estimate);
                         text.getPaint().setShader(new LinearGradient(0, 0, width, 0,
                                 gradientStart, gradientEnd, Shader.TileMode.CLAMP));
                     } else {
@@ -232,6 +249,8 @@ final class HyperOsClockStyler {
                 root.getContext().getContentResolver().takePersistableUriPermission(
                         uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (Throwable ignored) { }
+            Typeface cached = FONT_CACHE.get(rawUri);
+            if (cached != null) return cached;
             File file = new File(root.getContext().getCacheDir(),
                     "oxygen-lockscreen-custom-font-" + rawUri.hashCode() + ".font");
             if (!file.isFile() || file.length() == 0) {
@@ -243,7 +262,9 @@ final class HyperOsClockStyler {
                     while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
                 }
             }
-            return Typeface.createFromFile(file);
+            Typeface loaded = Typeface.createFromFile(file);
+            FONT_CACHE.put(rawUri, loaded);
+            return loaded;
         } catch (Throwable error) {
             Log.w(TAG, "Custom clock font unavailable; using system font", error);
             return null;
