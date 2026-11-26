@@ -1,8 +1,8 @@
-name: Build Water 2.0.6 Release APK
+name: Build Water 2.1-Release APK
 
 on:
   push:
-    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev ]
+    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev, 2.1-Release ]
   workflow_dispatch:
 
 concurrency:
@@ -126,13 +126,13 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.0.6-Release-API102
+          name: Water-2.1-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
       - name: Publish GitHub Pre-release
-        if: github.ref == 'refs/heads/water-1.7-dev' && github.event.head_commit.message == 'Restore desktop unlock fly-in animation'
+        if: false
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v2.0.1
