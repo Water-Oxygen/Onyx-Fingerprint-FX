@@ -78,7 +78,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 控制中心整套主题预设：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED。\n• 主题联动磁贴状态配色、形状、圆角和面板底色。\n• 修复 Android 11 快速设置磁贴样式构建问题。\n• 新增醒目的红色安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n• 保留配置备份与恢复、设备信息和模块作用域状态。\n\n注意：不同 ROM 的 QS 背景结构不同，面板底色可能因 ROM 而无法着色；模糊、任意行列数与亮度条资源换肤仍未实现。")
+                    .setMessage("本次更新内容：\n\n• 控制中心整套主题换肤：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED、Water Aqua。\n• 面板背景、磁贴状态配色、形状、图标、文字和亮度条强调色统一联动。\n• 切换主题时保留系统磁贴点击与状态逻辑，并支持恢复系统默认外观。\n• 新增醒目的红色安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n\n注意：不同 ROM 的 QS 内部结构可能不同；实时背景模糊、任意行列数重排和资源级亮度条造型尚未实现。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -432,7 +432,7 @@ public class SettingsActivity extends Activity {
     private void systemUiCustomizationSettings() {
         title("控制中心主题");
         toggle("启用控制中心主题", "开启后统一应用所选主题的磁贴配色、形状和面板底色；关闭时恢复系统默认外观", "qs_enabled", false);
-        choice("整套主题", "qs_theme", new String[]{"系统默认", "Material You", "澎湃 OS", "鸿蒙 OS", "iOS", "AMOLED"}, 0);
+        choice("整套主题", "qs_theme", new String[]{"系统默认", "Material You", "澎湃 OS", "鸿蒙 OS", "iOS", "AMOLED", "Water Aqua"}, 0);
         seek("磁贴透明度", "qs_alpha", 20, 100, 100, "%");
         seek("磁贴大小", "qs_tile_size", 75, 125, 100, "%");
         choice("磁贴形状", "qs_tile_shape",
@@ -451,9 +451,9 @@ public class SettingsActivity extends Activity {
         choice("通知动画样式", "notification_animation_style",
                 new String[]{"淡入缩放", "轻微上浮", "弹性进入"}, 0);
         seek("通知动画时长", "notification_animation_duration", 120, 900, 240, " ms");
-        card("主题说明", "选择主题后，Water 会为快速设置磁贴应用对应的状态配色、背景色和预设形状，并为 QSPanel / QuickQSPanel 尝试应用协调的半透明底色。可继续手动覆盖磁贴形状、圆角、透明度和大小。");
-        card("主题风格", "Material You：紫色动态色系；澎湃 OS：蓝色清爽配色与胶囊磁贴；鸿蒙 OS：蓝白简洁配色；iOS：系统蓝与柔和灰；AMOLED：黑色底与紫色强调色。主题会保留磁贴原有点击与状态逻辑。");
-        card("Android 11 兼容边界", "本实现通过 SystemUI 的 QSPanel、QuickQSPanel 与 QSTileView 视图层调整外观，不替换系统磁贴服务。不同 crDroid / ROM 的背景结构可能不同：若面板本身没有可着色背景，面板底色可能不会显示；模糊、任意行列数和亮度条资源换肤尚未实现。");
+        card("主题说明", "选择主题后会整套重绘控制中心的视觉层：面板底色与圆角、磁贴激活/未激活配色、图标与文字色、亮度条强调色及磁贴形状。主题切换会保留磁贴点击和系统状态逻辑；切回系统默认可恢复原样式。");
+        card("主题风格", "Material You：柔和紫色与大圆角；澎湃 OS：明亮蓝色与胶囊磁贴；鸿蒙 OS：蓝白清爽布局；iOS：系统蓝与柔和灰；AMOLED：纯黑面板与紫色强调；Water Aqua：自定义青蓝色系与深海色面板。不同主题会同时协调面板、磁贴、图标、文字和亮度条色彩。");
+        card("Android 11 兼容边界", "本实现直接适配 Android 11 的 QSPanel、QuickQSPanel、QSTileView 视图树：统一更换面板背景、磁贴状态色、图标/文字颜色和亮度进度强调色，不替换系统磁贴服务。不同 crDroid / ROM 的内部布局可能不同，部分子视图可能无法匹配；实时背景模糊、任意行列数重排和资源级亮度条造型仍不属于本版支持范围。");
         card("默认状态", "本分类所有功能默认关闭。开启后如遇到控制中心显示异常，可关闭对应开关并重启 SystemUI。");
     }
 
@@ -494,7 +494,7 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("1.13-Dev · Build 34\n\n• 控制中心整套主题预设：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED。\n• 主题联动磁贴状态配色、形状、圆角和面板底色。\n• Android 11 QS 视图样式适配与构建修复。\n• 增加醒目的红色安全警告。\n\n注意：不同 ROM 的 QS 背景结构不同，面板底色可能因 ROM 而无法着色；模糊、任意行列数与亮度条资源换肤仍未实现。")
+                .setMessage("1.14-Dev · Build 35\n\n• 控制中心整套主题换肤：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED、Water Aqua。\n• 面板背景、磁贴状态配色、形状、图标、文字和亮度条强调色统一联动。\n• 主题切换可恢复系统默认样式。\n• 加入醒目的红色模块安全警告。\n\n注意：不同 ROM 的 QS 内部结构可能不同；实时背景模糊、任意行列数重排和资源级亮度条造型尚未实现。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
