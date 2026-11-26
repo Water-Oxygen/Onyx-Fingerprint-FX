@@ -285,12 +285,11 @@ public class FingerprintFxEntry extends XposedModule {
                 }
                 if (action == MotionEvent.ACTION_UP) {
                     if (sidebarOverlay != null) {
-                        sidebarOverlay.finishAndLaunch(event.getRawX(), event.getRawY());
+                        sidebarOverlay.finishGestureAt(event.getRawX(), event.getRawY());
                     }
-                    clearSidebarGesture();
+                    clearSidebarGesture(false);
                 } else if (action == MotionEvent.ACTION_CANCEL
                         || action == MotionEvent.ACTION_POINTER_DOWN) {
-                    if (sidebarOverlay != null) sidebarOverlay.dismiss();
                     clearSidebarGesture();
                 }
                 return;
@@ -360,7 +359,7 @@ public class FingerprintFxEntry extends XposedModule {
             }
             if (sidebarOverlay == null) sidebarOverlay = new SidebarOverlay(context);
             sidebarOverlay.show(sidebarLeft,
-                    Math.max(3, Math.min(8, remotePrefs.getInt("sidebar_max_apps", 6))));
+                    Math.max(3, Math.min(8, remotePrefs.getInt("sidebar_visible_apps", 5))));
             sidebarOverlay.selectAt(last.getRawX(), sidebarLastY);
             Log.i(TAG, "Gesture sidebar activated on " + (sidebarLeft ? "left" : "right"));
         } catch (Throwable error) {
@@ -395,7 +394,11 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private static void clearSidebarGesture() {
-        if (sidebarOverlay != null) sidebarOverlay.dismiss();
+        clearSidebarGesture(true);
+    }
+
+    private static void clearSidebarGesture(boolean dismissOverlay) {
+        if (dismissOverlay && sidebarOverlay != null) sidebarOverlay.dismiss();
         Handler handler = mainHandler;
         Runnable pending = sidebarHoldRunnable;
         if (handler != null && pending != null) handler.removeCallbacks(pending);
@@ -422,10 +425,13 @@ public class FingerprintFxEntry extends XposedModule {
         private WindowManager.LayoutParams params;
         private boolean attached;
         private boolean left;
+        private boolean showingOtherApps;
         private int selected = -1;
         private int topOnScreen;
         private int panelHeight;
         private int rowHeight;
+        private int visibleAppCount = 5;
+        private int pageHeight;
         private float lastTouchY = -1f;
 
         SidebarOverlay(Context context) {
@@ -434,9 +440,9 @@ public class FingerprintFxEntry extends XposedModule {
             packageManager = context.getPackageManager();
             panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(4), dp(4), dp(4), dp(4));
-            panel.setBackground(sidebarBackground(0xee202127, 22));
-            panel.setElevation(dp(16));
+            panel.setPadding(dp(3), dp(3), dp(3), dp(3));
+            panel.setBackground(sidebarBackground(0xee202127, 18));
+            panel.setElevation(dp(12));
             scrollView = new ScrollView(context);
             scrollView.setFillViewport(false);
             scrollView.setVerticalScrollBarEnabled(false);
@@ -455,13 +461,14 @@ public class FingerprintFxEntry extends XposedModule {
             GradientDrawable drawable = new GradientDrawable();
             drawable.setColor(color);
             drawable.setCornerRadius(dp(radius));
-            drawable.setStroke(dp(1), 0x55ffffff);
             return drawable;
         }
 
-        void show(boolean fromLeft, int ignoredMaxApps) {
+        void show(boolean fromLeft, int count) {
             dismiss();
             left = fromLeft;
+            showingOtherApps = false;
+            visibleAppCount = Math.max(3, Math.min(8, count));
             selected = -1;
             lastTouchY = -1f;
             apps.clear();
@@ -469,16 +476,19 @@ public class FingerprintFxEntry extends XposedModule {
             rows.removeAllViews();
             scrollView.scrollTo(0, 0);
             loadRecentApps();
-            for (int i = 0; i < apps.size(); i++) addAppRow(apps.get(i), i);
+            buildMainRail();
+            rowHeight = dp(43);
+            panelHeight = Math.max(dp(90), (Math.min(visibleAppCount, apps.size()) + 1) * rowHeight + dp(8));
+            panelHeight = Math.min(panelHeight, dp(420));
+            attachPanel(dp(58), panelHeight);
+        }
 
-            rowHeight = dp(52);
+        private void attachPanel(int width, int height) {
             android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-            int maxHeight = Math.max(dp(220), Math.round(metrics.heightPixels * 0.72f));
-            int contentHeight = Math.max(rowHeight, apps.size() * rowHeight);
-            panelHeight = Math.min(maxHeight, contentHeight + dp(8));
+            panelHeight = height;
             topOnScreen = Math.max(dp(12), (metrics.heightPixels - panelHeight) / 2);
             params = new WindowManager.LayoutParams(
-                    dp(72), panelHeight, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                    width, panelHeight, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -490,12 +500,149 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 manager.addView(panel, params);
                 attached = true;
-                panel.setTranslationX(left ? -dp(72) : dp(72));
-                panel.animate().translationX(0f).setDuration(180L)
+                panel.setTranslationX(left ? -width : width);
+                panel.animate().translationX(0f).setDuration(160L)
                         .setInterpolator(new DecelerateInterpolator()).start();
             } catch (Throwable error) {
                 attached = false;
                 Log.w(TAG, "Could not attach gesture sidebar", error);
+            }
+        }
+
+        private void buildMainRail() {
+            rows.removeAllViews();
+            rowViews.clear();
+            int shown = Math.min(visibleAppCount, apps.size());
+            rowHeight = dp(43);
+            for (int i = 0; i < shown; i++) addCompactAppRow(apps.get(i), i);
+            addOtherAppsFolder();
+        }
+
+        private void addCompactAppRow(SidebarApp app, int index) {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER);
+            row.setBackground(sidebarBackground(0x00202127, 12));
+            ImageView icon = new ImageView(context);
+            icon.setImageDrawable(app.icon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(31), dp(31)));
+            rows.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
+            rowViews.add(row);
+            row.setContentDescription(app.label);
+            row.setOnClickListener(v -> launchFullscreen(app));
+        }
+
+        private void addOtherAppsFolder() {
+            LinearLayout row = new LinearLayout(context);
+            row.setGravity(Gravity.CENTER);
+            row.setBackground(sidebarBackground(0x00202127, 12));
+            AppsFolderIcon icon = new AppsFolderIcon(context);
+            row.addView(icon, new LinearLayout.LayoutParams(dp(30), dp(30)));
+            rows.addView(row, new LinearLayout.LayoutParams(-1, rowHeight));
+            row.setContentDescription("其他应用");
+            row.setOnClickListener(v -> showOtherApps());
+        }
+
+        private void showOtherApps() {
+            showingOtherApps = true;
+            rows.removeAllViews();
+            rowViews.clear();
+            TextView header = new TextView(context);
+            header.setText("‹");
+            header.setTextSize(25);
+            header.setGravity(Gravity.CENTER);
+            header.setTextColor(0xfff4f0fa);
+            header.setOnClickListener(v -> returnToMain());
+            rows.addView(header, new LinearLayout.LayoutParams(-1, dp(34)));
+
+            LinearLayout pages = new LinearLayout(context);
+            pages.setOrientation(LinearLayout.VERTICAL);
+            ArrayList<SidebarApp> rest = new ArrayList<>();
+            for (int i = Math.min(visibleAppCount, apps.size()); i < apps.size(); i++) {
+                rest.add(apps.get(i));
+            }
+            int pageCount = Math.max(1, (rest.size() + 8) / 9);
+            pageHeight = dp(3 * 66);
+            for (int page = 0; page < pageCount; page++) {
+                LinearLayout pageLayout = new LinearLayout(context);
+                pageLayout.setOrientation(LinearLayout.VERTICAL);
+                pageLayout.setGravity(Gravity.CENTER);
+                for (int r = 0; r < 3; r++) {
+                    LinearLayout line = new LinearLayout(context);
+                    line.setGravity(Gravity.CENTER);
+                    for (int c = 0; c < 3; c++) {
+                        int index = page * 9 + r * 3 + c;
+                        LinearLayout cell = new LinearLayout(context);
+                        cell.setOrientation(LinearLayout.VERTICAL);
+                        cell.setGravity(Gravity.CENTER);
+                        cell.setBackground(sidebarBackground(0x00202127, 10));
+                        if (index < rest.size()) {
+                            SidebarApp app = rest.get(index);
+                            ImageView image = new ImageView(context);
+                            image.setImageDrawable(app.icon);
+                            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                            cell.addView(image, new LinearLayout.LayoutParams(dp(31), dp(31)));
+                            TextView label = new TextView(context);
+                            label.setText(app.label);
+                            label.setTextSize(9);
+                            label.setTextColor(0xfff4f0fa);
+                            label.setGravity(Gravity.CENTER);
+                            label.setSingleLine(true);
+                            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                            cell.addView(label, new LinearLayout.LayoutParams(-1, dp(16)));
+                            cell.setContentDescription(app.label);
+                            cell.setOnClickListener(v -> launchFullscreen(app));
+                        }
+                        line.addView(cell, new LinearLayout.LayoutParams(0, dp(66), 1f));
+                    }
+                    pageLayout.addView(line, new LinearLayout.LayoutParams(-1, dp(66)));
+                }
+                pages.addView(pageLayout, new LinearLayout.LayoutParams(-1, pageHeight));
+            }
+            scrollView.setOnTouchListener(new View.OnTouchListener() {
+                private float downY;
+                @Override public boolean onTouch(View v, MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        downY = event.getY();
+                        return false;
+                    }
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                        float delta = event.getY() - downY;
+                        if (Math.abs(delta) > dp(36)) {
+                            int current = Math.round(scrollView.getScrollY() / (float) pageHeight);
+                            int next = delta < 0 ? Math.min(pageCount - 1, current + 1)
+                                    : Math.max(0, current - 1);
+                            scrollView.smoothScrollTo(0, next * pageHeight);
+                        }
+                    }
+                    return false;
+                }
+            });
+            rows.addView(pages, new LinearLayout.LayoutParams(-1, pageHeight * pageCount));
+            scrollView.scrollTo(0, 0);
+            int otherHeight = Math.min(dp(250), dp(34) + Math.min(pageCount, 3) * pageHeight);
+            updatePanelSize(dp(188), otherHeight);
+        }
+
+        private void returnToMain() {
+            showingOtherApps = false;
+            rows.removeAllViews();
+            buildMainRail();
+            updatePanelSize(dp(58), (Math.min(visibleAppCount, apps.size()) + 1) * rowHeight + dp(8));
+        }
+
+        private void updatePanelSize(int width, int height) {
+            if (!attached || params == null) return;
+            panelHeight = height;
+            params.width = width;
+            params.height = height;
+            android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            topOnScreen = Math.max(dp(12), (metrics.heightPixels - height) / 2);
+            params.y = topOnScreen;
+            try {
+                manager.updateViewLayout(panel, params);
+            } catch (Throwable error) {
+                Log.w(TAG, "Could not resize app sidebar", error);
             }
         }
 
@@ -525,7 +672,6 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                 }
 
-                // Read active notifications once when the rail opens. No timer or polling loop.
                 Set<String> notifiedPackages = new java.util.HashSet<>();
                 try {
                     android.app.NotificationManager notificationManager =
@@ -543,8 +689,7 @@ public class FingerprintFxEntry extends XposedModule {
                         }
                     }
                 } catch (Throwable notificationError) {
-                    Log.i(TAG, "Notification priority unavailable; skipping notification group",
-                            notificationError);
+                    Log.i(TAG, "Notification priority unavailable", notificationError);
                 }
 
                 ArrayList<SidebarApp> backgroundApps = new ArrayList<>();
@@ -552,7 +697,6 @@ public class FingerprintFxEntry extends XposedModule {
                 ArrayList<SidebarApp> notifiedApps = new ArrayList<>();
                 ArrayList<SidebarApp> ordinaryApps = new ArrayList<>();
                 Set<String> seen = new java.util.HashSet<>();
-
                 Intent launcherQuery = new Intent(Intent.ACTION_MAIN);
                 launcherQuery.addCategory(Intent.CATEGORY_LAUNCHER);
                 List<android.content.pm.ResolveInfo> launchables =
@@ -580,44 +724,6 @@ public class FingerprintFxEntry extends XposedModule {
                         else ordinaryApps.add(app);
                     } catch (PackageManager.NameNotFoundException ignored) { }
                 }
-
-                // Fallback for launchable recent tasks not returned by the launcher query.
-                if (activityManager != null) {
-                    try {
-                        List<ActivityManager.RecentTaskInfo> tasks = activityManager.getRecentTasks(
-                                64, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
-                        for (ActivityManager.RecentTaskInfo task : tasks) {
-                            ComponentName component = task.topActivity != null
-                                    ? task.topActivity
-                                    : (task.baseIntent == null ? null : task.baseIntent.getComponent());
-                            if (component == null) continue;
-                            String packageName = component.getPackageName();
-                            if (packageName == null || packageName.equals(MODULE)
-                                    || packageName.equals("com.android.systemui")
-                                    || packageName.equals("com.android.launcher3")
-                                    || !seen.add(packageName)) continue;
-                            Intent launch = packageManager.getLaunchIntentForPackage(packageName);
-                            if (launch == null) continue;
-                            try {
-                                Drawable icon = packageManager.getApplicationIcon(packageName);
-                                CharSequence appLabel = packageManager.getApplicationLabel(
-                                        packageManager.getApplicationInfo(packageName, 0));
-                                String label = appLabel == null ? packageName : appLabel.toString();
-                                int clicks = remotePrefs == null ? 0
-                                        : remotePrefs.getInt("sidebar_clicks_" + packageName, 0);
-                                SidebarApp app = new SidebarApp(packageName, label, icon, launch,
-                                        clicks, notifiedPackages.contains(packageName));
-                                if (backgroundPackages.contains(packageName)) backgroundApps.add(app);
-                                else if (clicks > 0) frequentApps.add(app);
-                                else if (app.hasNotification) notifiedApps.add(app);
-                                else ordinaryApps.add(app);
-                            } catch (PackageManager.NameNotFoundException ignored) { }
-                        }
-                    } catch (Throwable recentError) {
-                        Log.i(TAG, "Recent task fallback unavailable", recentError);
-                    }
-                }
-
                 java.util.Comparator<SidebarApp> byLabel =
                         (a, b) -> a.label.compareToIgnoreCase(b.label);
                 java.util.Collections.sort(frequentApps, (a, b) -> {
@@ -640,19 +746,6 @@ public class FingerprintFxEntry extends XposedModule {
             }
         }
 
-        private void addAppRow(SidebarApp app, int index) {
-            LinearLayout row = new LinearLayout(context);
-            row.setGravity(Gravity.CENTER);
-            row.setPadding(dp(4), dp(4), dp(4), dp(4));
-            row.setBackground(sidebarBackground(0x00202127, 14));
-            ImageView icon = new ImageView(context);
-            icon.setImageDrawable(app.icon);
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-            rows.addView(row, new LinearLayout.LayoutParams(-1, rowHeight > 0 ? rowHeight : dp(52)));
-            rowViews.add(row);
-        }
-
         boolean containsRawPoint(float rawX, float rawY) {
             if (!attached) return false;
             float screenWidth = context.getResources().getDisplayMetrics().widthPixels;
@@ -662,35 +755,26 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void selectAt(float rawX, float rawY) {
-            if (!containsRawPoint(rawX, rawY) || apps.isEmpty()) return;
+            if (!containsRawPoint(rawX, rawY) || apps.isEmpty() || showingOtherApps) return;
             if (lastTouchY >= 0f) {
-                // Follow the finger directly: a downward drag advances through the full app list.
                 scrollView.scrollBy(0, Math.round(rawY - lastTouchY));
             }
             lastTouchY = rawY;
             float localY = rawY - topOnScreen;
-            float clampedY = Math.max(dp(8),
-                    Math.min(panelHeight - dp(8), localY));
-            int contentY = Math.round(clampedY - panel.getPaddingTop() + scrollView.getScrollY());
-            int index = contentY / Math.max(1, rowHeight);
-            if (index < 0 || index >= apps.size()) index = -1;
-            if (selected == index) return;
+            int index = Math.round((localY - dp(3)) / Math.max(1, rowHeight));
+            if (index < 0 || index >= Math.min(visibleAppCount, apps.size())) index = -1;
             selected = index;
-            for (int i = 0; i < rowViews.size(); i++) {
-                rowViews.get(i).setBackground(sidebarBackground(
-                        i == selected ? 0xff51436f : 0x00202127, 14));
-            }
         }
 
-        void finishAndLaunch(float rawX, float rawY) {
-            if (!containsRawPoint(rawX, rawY)) {
-                dismiss();
-                return;
+        void finishGestureAt(float rawX, float rawY) {
+            // Releasing over empty space deliberately leaves the rail open.
+            if (!containsRawPoint(rawX, rawY) || showingOtherApps) return;
+            float localY = rawY - topOnScreen - dp(3);
+            int index = (int) (localY / Math.max(1, rowHeight));
+            if (index >= 0 && index < Math.min(visibleAppCount, apps.size())) {
+                launchFullscreen(apps.get(index));
             }
-            selectAt(rawX, rawY);
-            SidebarApp chosen = selected >= 0 && selected < apps.size() ? apps.get(selected) : null;
-            dismiss();
-            if (chosen != null) launchFullscreen(chosen);
+            // Folder and blank space remain open; the folder is activated by a tap.
         }
 
         private void launchFullscreen(SidebarApp app) {
@@ -704,6 +788,7 @@ public class FingerprintFxEntry extends XposedModule {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                         | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
                         | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                dismiss();
                 context.startActivity(launch);
                 Log.i(TAG, "Launched app fullscreen from gesture sidebar: " + app.packageName);
             } catch (Throwable error) {
@@ -737,6 +822,28 @@ public class FingerprintFxEntry extends XposedModule {
                 this.intent = intent;
                 this.clickCount = clickCount;
                 this.hasNotification = hasNotification;
+            }
+        }
+
+        private final class AppsFolderIcon extends View {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            AppsFolderIcon(Context context) { super(context); }
+            @Override protected void onDraw(Canvas canvas) {
+                float size = Math.min(getWidth(), getHeight()) * 0.82f;
+                float cell = size * 0.38f;
+                float gap = size * 0.12f;
+                float startX = (getWidth() - (cell * 2 + gap)) / 2f;
+                float startY = (getHeight() - (cell * 2 + gap)) / 2f;
+                paint.setColor(0xffe7e0ef);
+                paint.setStyle(Paint.Style.FILL);
+                for (int y = 0; y < 2; y++) {
+                    for (int x = 0; x < 2; x++) {
+                        float l = startX + x * (cell + gap);
+                        float t = startY + y * (cell + gap);
+                        canvas.drawRoundRect(l, t, l + cell, t + cell, cell * 0.24f,
+                                cell * 0.24f, paint);
+                    }
+                }
             }
         }
     }
