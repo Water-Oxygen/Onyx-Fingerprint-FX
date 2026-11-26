@@ -78,7 +78,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 新增中文版本更新日志：每次更新后首次打开时显示，同一版本只提示一次。\n• 新增配置备份与恢复：可将当前设置导出为文件，也可从备份文件恢复。\n• 调整页面布局：版本号仅在“关于”页面显示。\n• 状态页面改为显示设备基本信息与模块作用域状态。\n• 优化设置保存与跨进程同步。")
+                    .setMessage("本次更新内容：\n\n• 控制中心磁贴外观选项：形状、圆角、透明度与尺寸。\n• 修复 Android 11 快速设置磁贴样式代码的编译问题。\n• 新增醒目的模块安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n• 保留配置备份与恢复、设备信息和模块作用域状态。\n\n注意：控制中心完整主题换肤仍在适配中，本版本不会把尚未实现的模糊、布局重排或亮度条换肤标记为已完成。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -344,10 +344,47 @@ public class SettingsActivity extends Activity {
     }
 
     private void protectionSettings() {
+        safetyWarningCard();
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
         actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start_elapsed", 0L).putLong("restart_boot_marker_ms", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
         card("安全边界", "Water 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
+    }
+
+    private void safetyWarningCard() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(18), dp(18), dp(18));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.rgb(65, 12, 16));
+        bg.setCornerRadius(dp(20));
+        bg.setStroke(dp(1), Color.rgb(220, 55, 65));
+        box.setBackground(bg);
+        box.setElevation(dp(2));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = new TextView(this);
+        mark.setText("❗");
+        mark.setTextSize(22);
+        mark.setTextColor(Color.RED);
+        TextView title = new TextView(this);
+        title.setText("安全警告");
+        title.setTextColor(Color.rgb(255, 92, 100));
+        title.setTextSize(17);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(dp(8), 0, 0, 0);
+        heading.addView(mark);
+        heading.addView(title);
+        TextView body = new TextView(this);
+        body.setText("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块");
+        body.setTextColor(Color.rgb(255, 125, 130));
+        body.setTextSize(13);
+        body.setLineSpacing(dp(3), 1.0f);
+        body.setPadding(0, dp(10), 0, 0);
+        box.addView(heading);
+        box.addView(body);
+        addBox(box);
     }
 
     private void lockScreenSettings() {
