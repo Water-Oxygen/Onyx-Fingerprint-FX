@@ -489,7 +489,13 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         private int dp(float value) {
-            return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
+            float scale = 1.0f;
+            try {
+                android.content.SharedPreferences prefs = remotePrefs;
+                if (prefs != null) scale = Math.max(0.70f, Math.min(1.30f,
+                        prefs.getInt("sidebar_size_percent", 100) / 100f));
+            } catch (Throwable ignored) { }
+            return (int) (value * scale * context.getResources().getDisplayMetrics().density + 0.5f);
         }
 
         private GradientDrawable sidebarBackground(int color, int radius) {
