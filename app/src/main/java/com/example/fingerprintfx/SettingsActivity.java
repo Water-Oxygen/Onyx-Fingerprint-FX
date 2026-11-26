@@ -505,6 +505,8 @@ public class SettingsActivity extends Activity {
         choice("面板主题", "qs17_theme",
                 new String[]{"系统默认", "Material You", "Pixel Blue", "HyperOS Blue", "iOS", "AMOLED", "Water Aqua"}, 1);
         seek("面板透明度", "qs17_panel_alpha", 20, 100, 92, "%");
+        seek("面板圆角", "qs17_panel_radius", 0, 40, 28, " dp");
+        seek("每行磁贴数量", "qs17_columns", 2, 6, 4, " 个");
 
         title("快捷磁贴");
         toggle("启用磁贴样式调整", "修改快捷开关磁贴的颜色、形状、透明度与大小", "qs_enabled", false);
