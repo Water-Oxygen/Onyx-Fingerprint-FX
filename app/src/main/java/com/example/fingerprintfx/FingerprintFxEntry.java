@@ -29,6 +29,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.ProgressBar;
 import android.widget.Toast;
@@ -409,6 +410,7 @@ public class FingerprintFxEntry extends XposedModule {
         private final WindowManager manager;
         private final PackageManager packageManager;
         private final LinearLayout panel;
+        private final ScrollView scrollView;
         private final LinearLayout rows;
         private final ArrayList<SidebarApp> apps = new ArrayList<>();
         private final ArrayList<View> rowViews = new ArrayList<>();
@@ -417,7 +419,7 @@ public class FingerprintFxEntry extends XposedModule {
         private boolean left;
         private int selected = -1;
         private int topOnScreen;
-        private int headerHeight;
+        private int panelHeight;
         private int rowHeight;
 
         SidebarOverlay(Context context) {
@@ -426,20 +428,17 @@ public class FingerprintFxEntry extends XposedModule {
             packageManager = context.getPackageManager();
             panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(10), dp(10), dp(10), dp(10));
-            panel.setBackground(sidebarBackground(0xee202127, 24));
+            panel.setPadding(dp(4), dp(4), dp(4), dp(4));
+            panel.setBackground(sidebarBackground(0xee202127, 22));
             panel.setElevation(dp(16));
-            TextView header = new TextView(context);
-            header.setText("▣  释放以打开");
-            header.setTextColor(0xffe8def8);
-            header.setTextSize(13);
-            header.setTypeface(null, android.graphics.Typeface.BOLD);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setPadding(dp(7), 0, dp(7), 0);
-            panel.addView(header, new LinearLayout.LayoutParams(-1, dp(38)));
+            scrollView = new ScrollView(context);
+            scrollView.setFillViewport(false);
+            scrollView.setVerticalScrollBarEnabled(false);
+            scrollView.setOverScrollMode(View.OVER_SCROLL_NEVER);
             rows = new LinearLayout(context);
             rows.setOrientation(LinearLayout.VERTICAL);
-            panel.addView(rows);
+            scrollView.addView(rows, new ScrollView.LayoutParams(-1, -2));
+            panel.addView(scrollView, new LinearLayout.LayoutParams(-1, -1));
         }
 
         private int dp(float value) {
@@ -454,42 +453,37 @@ public class FingerprintFxEntry extends XposedModule {
             return drawable;
         }
 
-        void show(boolean fromLeft, int maxApps) {
+        void show(boolean fromLeft, int ignoredMaxApps) {
             dismiss();
             left = fromLeft;
             selected = -1;
             apps.clear();
             rowViews.clear();
             rows.removeAllViews();
-            loadRecentApps(maxApps);
-            if (apps.isEmpty()) {
-                TextView empty = new TextView(context);
-                empty.setText("暂无可用应用");
-                empty.setTextColor(0xffcac4d0);
-                empty.setGravity(Gravity.CENTER);
-                rows.addView(empty, new LinearLayout.LayoutParams(-1, dp(56)));
-            } else {
-                for (int i = 0; i < apps.size(); i++) addAppRow(apps.get(i), i);
-            }
-            headerHeight = dp(38) + dp(20);
-            rowHeight = dp(56);
-            int height = dp(58) + Math.max(1, apps.size()) * rowHeight;
+            scrollView.scrollTo(0, 0);
+            loadRecentApps();
+            for (int i = 0; i < apps.size(); i++) addAppRow(apps.get(i), i);
+
+            rowHeight = dp(52);
             android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-            topOnScreen = Math.max(0, (metrics.heightPixels - height) / 2);
+            int maxHeight = Math.max(dp(220), Math.round(metrics.heightPixels * 0.72f));
+            int contentHeight = Math.max(rowHeight, apps.size() * rowHeight);
+            panelHeight = Math.min(maxHeight, contentHeight + dp(8));
+            topOnScreen = Math.max(dp(12), (metrics.heightPixels - panelHeight) / 2);
             params = new WindowManager.LayoutParams(
-                    dp(208), height, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                    dp(72), panelHeight, WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                     PixelFormat.TRANSLUCENT);
-            params.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            params.gravity = (left ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
             params.x = 0;
-            params.y = 0;
+            params.y = topOnScreen;
             try {
                 manager.addView(panel, params);
                 attached = true;
-                panel.setTranslationX(left ? -dp(208) : dp(208));
+                panel.setTranslationX(left ? -dp(72) : dp(72));
                 panel.animate().translationX(0f).setDuration(180L)
                         .setInterpolator(new DecelerateInterpolator()).start();
             } catch (Throwable error) {
@@ -498,14 +492,43 @@ public class FingerprintFxEntry extends XposedModule {
             }
         }
 
-        private void loadRecentApps(int maxApps) {
+        private void loadRecentApps() {
             try {
                 ActivityManager activityManager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
                 if (activityManager == null) return;
+
+                // Android's task list is ordered with the foreground task first.
+                // Put other currently running/background tasks ahead of the ordinary
+                // recent-app list, while still retaining the rest of the recent apps.
+                Set<String> backgroundPackages = new java.util.LinkedHashSet<>();
+                try {
+                    List<ActivityManager.RunningTaskInfo> running =
+                            activityManager.getRunningTasks(64);
+                    boolean first = true;
+                    for (ActivityManager.RunningTaskInfo task : running) {
+                        ComponentName component = task.topActivity != null
+                                ? task.topActivity : task.baseActivity;
+                        if (component == null) continue;
+                        String pkg = component.getPackageName();
+                        if (pkg == null || pkg.equals(MODULE)
+                                || pkg.equals("com.android.systemui")
+                                || pkg.equals("com.android.launcher3")) continue;
+                        if (first) {
+                            first = false; // Keep the foreground app in the normal recent list.
+                        } else {
+                            backgroundPackages.add(pkg);
+                        }
+                    }
+                } catch (Throwable runningError) {
+                    Log.w(TAG, "Running-task priority unavailable; using recent-task order", runningError);
+                }
+
                 List<ActivityManager.RecentTaskInfo> tasks =
-                        activityManager.getRecentTasks(32, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
+                        activityManager.getRecentTasks(64, ActivityManager.RECENT_IGNORE_UNAVAILABLE);
                 Set<String> seen = new LinkedHashSet<>();
+                ArrayList<SidebarApp> backgroundApps = new ArrayList<>();
+                ArrayList<SidebarApp> recentApps = new ArrayList<>();
                 for (ActivityManager.RecentTaskInfo task : tasks) {
                     ComponentName component = task.topActivity != null
                             ? task.topActivity
@@ -519,8 +542,6 @@ public class FingerprintFxEntry extends XposedModule {
                     Intent launch = packageManager.getLaunchIntentForPackage(packageName);
                     if (launch == null) continue;
                     try {
-                        CharSequence label = packageManager.getApplicationLabel(
-                                packageManager.getApplicationInfo(packageName, 0));
                         Drawable icon = packageManager.getApplicationIcon(packageName);
                         Intent intent = task.baseIntent == null
                                 ? launch : new Intent(task.baseIntent);
@@ -528,11 +549,13 @@ public class FingerprintFxEntry extends XposedModule {
                         intent.setPackage(packageName);
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                                 | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-                        apps.add(new SidebarApp(packageName, label == null
-                                ? packageName : label.toString(), icon, intent));
-                        if (apps.size() >= maxApps) break;
+                        SidebarApp app = new SidebarApp(packageName, icon, intent);
+                        if (backgroundPackages.contains(packageName)) backgroundApps.add(app);
+                        else recentApps.add(app);
                     } catch (PackageManager.NameNotFoundException ignored) { }
                 }
+                apps.addAll(backgroundApps);
+                apps.addAll(recentApps);
             } catch (Throwable error) {
                 Log.w(TAG, "Could not read recent tasks for gesture sidebar", error);
             }
@@ -540,27 +563,30 @@ public class FingerprintFxEntry extends XposedModule {
 
         private void addAppRow(SidebarApp app, int index) {
             LinearLayout row = new LinearLayout(context);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8), dp(5), dp(8), dp(5));
+            row.setGravity(Gravity.CENTER);
+            row.setPadding(dp(4), dp(4), dp(4), dp(4));
             row.setBackground(sidebarBackground(0x00202127, 14));
             ImageView icon = new ImageView(context);
             icon.setImageDrawable(app.icon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             row.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
-            TextView label = new TextView(context);
-            label.setText(app.label);
-            label.setTextColor(0xfff4effa);
-            label.setTextSize(14);
-            label.setSingleLine(true);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            label.setPadding(dp(10), 0, 0, 0);
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-            rows.addView(row, new LinearLayout.LayoutParams(-1, dp(56)));
+            rows.addView(row, new LinearLayout.LayoutParams(-1, rowHeight > 0 ? rowHeight : dp(52)));
             rowViews.add(row);
         }
 
         void selectAt(float rawY) {
             if (!attached || apps.isEmpty()) return;
-            int index = (int) ((rawY - topOnScreen - headerHeight) / Math.max(1, rowHeight));
+            float localY = rawY - topOnScreen;
+            int edgeZone = dp(44);
+            // The SystemUI edge gesture owns the finger, so emulate list scrolling:
+            // dragging into the lower/upper edge scrolls the icon rail continuously.
+            if (localY > panelHeight - edgeZone) {
+                scrollView.scrollBy(0, dp(8));
+            } else if (localY < edgeZone) {
+                scrollView.scrollBy(0, -dp(8));
+            }
+            int contentY = Math.round(localY - panel.getPaddingTop() + scrollView.getScrollY());
+            int index = contentY / Math.max(1, rowHeight);
             if (index < 0 || index >= apps.size()) index = -1;
             if (selected == index) return;
             selected = index;
@@ -603,12 +629,10 @@ public class FingerprintFxEntry extends XposedModule {
 
         private static final class SidebarApp {
             final String packageName;
-            final String label;
             final Drawable icon;
             final Intent intent;
-            SidebarApp(String packageName, String label, Drawable icon, Intent intent) {
+            SidebarApp(String packageName, Drawable icon, Intent intent) {
                 this.packageName = packageName;
-                this.label = label;
                 this.icon = icon;
                 this.intent = intent;
             }
