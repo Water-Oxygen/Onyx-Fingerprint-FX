@@ -3015,7 +3015,8 @@ public class FingerprintFxEntry extends XposedModule {
                 if (view == null || !attached) return;
                 view.configure(duration, alpha, size, position, text, style,
                         prefs.getInt("color_theme", 0), prefs.getInt("glow", 65),
-                        prefs.getInt("text_size", 10), prefs.getInt("motion_curve", 1));
+                        prefs.getInt("text_size", 10), prefs.getInt("motion_curve", 1),
+                        prefs.getInt("fingerprint_blur", 0));
                 view.setResult(success);
                 view.setVisibility(View.VISIBLE);
                 view.animateEffect();
