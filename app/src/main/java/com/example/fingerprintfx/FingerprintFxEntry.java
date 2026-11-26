@@ -1235,27 +1235,120 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static final java.util.WeakHashMap<View, Drawable> originalVolumeChildBackgrounds =
+            new java.util.WeakHashMap<>();
+
+    private static Drawable createVolumeGlassDrawable(View target,
+            android.content.SharedPreferences prefs, boolean compact) {
+        int base = android.graphics.Color.parseColor(
+                prefs.getString("volume_glass_color", "#B820242C"));
+        int alpha = Math.max(10, Math.min(100, prefs.getInt("volume_glass_alpha", 72)));
+        int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+        int edgeAlpha = Math.max(0, Math.min(100,
+                prefs.getInt("volume_glass_stroke_alpha", 42)));
+        int stroke = (Math.round(255f * edgeAlpha / 100f) << 24) | 0x00ffffff;
+        float density = target.getResources().getDisplayMetrics().density;
+        float radius = Math.max(8, Math.min(64,
+                prefs.getInt("volume_glass_radius", 28))) * density;
+        GradientDrawable glass = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{fill | 0x10000000, fill, fill});
+        glass.setCornerRadius(compact ? Math.min(radius, dpFor(target, 22)) : radius);
+        glass.setStroke(Math.max(1, (int) density), stroke);
+        return glass;
+    }
+
+    private static int dpFor(View view, int value) {
+        return Math.round(value * view.getResources().getDisplayMetrics().density);
+    }
+
+    private static void styleVolumeTree(View root,
+            android.content.SharedPreferences prefs, boolean isRoot) {
+        if (root == null) return;
+        if (!originalVolumeChildBackgrounds.containsKey(root)) {
+            originalVolumeChildBackgrounds.put(root, root.getBackground());
+        }
+        if (root instanceof android.widget.SeekBar) {
+            android.widget.SeekBar seek = (android.widget.SeekBar) root;
+            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
+            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x55ffffff));
+            if (android.os.Build.VERSION.SDK_INT >= 21) {
+                seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2f2f7));
+            }
+        } else if (root instanceof android.widget.ImageButton
+                || (root.isClickable() && root.getClass().getSimpleName().contains("Button"))) {
+            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
+            root.setPadding(dpFor(root, 7), dpFor(root, 7),
+                    dpFor(root, 7), dpFor(root, 7));
+        } else if (!isRoot && root instanceof android.view.ViewGroup
+                && root.getVisibility() == View.VISIBLE) {
+            // Each native volume row becomes its own glass surface; no extra overlay view is added.
+            root.setBackground(createVolumeGlassDrawable(root, prefs, true));
+            root.setClipToOutline(true);
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                styleVolumeTree(group.getChildAt(i), prefs, false);
+            }
+        }
+    }
+
+    private static void restoreVolumeTree(View root) {
+        if (root == null) return;
+        if (originalVolumeChildBackgrounds.containsKey(root)) {
+            root.setBackground(originalVolumeChildBackgrounds.remove(root));
+        }
+        if (root instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) restoreVolumeTree(group.getChildAt(i));
+        }
+    }
+
     private static void applyVolumeDialogGlass(Object owner) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
             if (owner == null || prefs == null) return;
+            View dialog = null;
+            View rows = null;
             Class<?> type = owner.getClass();
             while (type != null) {
                 try {
                     Field field = type.getDeclaredField("mDialogView");
                     field.setAccessible(true);
                     Object value = field.get(owner);
-                    if (value instanceof View) {
-                        applyGlassBackground((View) value, prefs);
-                        return;
-                    }
-                } catch (NoSuchFieldException ignored) {
-                    type = type.getSuperclass();
-                }
+                    if (value instanceof View) dialog = (View) value;
+                } catch (NoSuchFieldException ignored) { }
+                try {
+                    Field field = type.getDeclaredField("mDialogRowsView");
+                    field.setAccessible(true);
+                    Object value = field.get(owner);
+                    if (value instanceof View) rows = (View) value;
+                } catch (NoSuchFieldException ignored) { }
+                type = type.getSuperclass();
             }
-            Log.w(TAG, "VolumeDialogImpl.mDialogView not found; no window changes made");
+            if (dialog == null) {
+                Log.w(TAG, "VolumeDialogImpl.mDialogView not found");
+                return;
+            }
+            if (!prefs.getBoolean("volume_glass_enabled", false)) {
+                restoreVolumeTree(dialog);
+                if (originalVolumeBackgrounds.containsKey(dialog)) {
+                    dialog.setBackground(originalVolumeBackgrounds.remove(dialog));
+                }
+                return;
+            }
+            // Keep the real SystemUI hierarchy and touch targets. Glass is applied to
+            // the dialog surface, each volume row, sliders and their native buttons.
+            if (!originalVolumeBackgrounds.containsKey(dialog)) {
+                originalVolumeBackgrounds.put(dialog, dialog.getBackground());
+            }
+            dialog.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            if (rows != null) styleVolumeTree(rows, prefs, true);
+            else styleVolumeTree(dialog, prefs, true);
+            dialog.invalidate();
         } catch (Throwable error) {
-            Log.w(TAG, "Volume glass view styling skipped", error);
+            Log.w(TAG, "Volume glass styling skipped", error);
         }
     }
 
@@ -1709,19 +1802,19 @@ public class FingerprintFxEntry extends XposedModule {
             }
             groupCenterY /= icons.size();
 
-            int gapDp = Math.max(0, Math.min(24,
+            int gapDp = Math.max(0, Math.min(48,
                     prefs.getInt("dock_glass_icon_gap", 8)));
             int gapPx = Math.round(gapDp * density);
             int groupWidth = totalIconWidth + gapPx * Math.max(0, icons.size() - 1);
-            int paddingH = Math.max(0, Math.min(32,
+            int paddingH = Math.max(0, Math.min(64,
                     prefs.getInt("dock_glass_padding_h", 8)));
-            int paddingV = Math.max(0, Math.min(24,
+            int paddingV = Math.max(0, Math.min(48,
                     prefs.getInt("dock_glass_padding_v", 8)));
-            int customWidth = Math.max(120, Math.min(420,
+            int customWidth = Math.max(120, Math.min(600,
                     prefs.getInt("dock_glass_width", 240)));
-            int customHeight = Math.max(44, Math.min(120,
+            int customHeight = Math.max(44, Math.min(180,
                     prefs.getInt("dock_glass_height", 64)));
-            int offsetY = Math.max(-48, Math.min(48,
+            int offsetY = Math.max(-100, Math.min(100,
                     prefs.getInt("dock_glass_offset_y", -10)));
             int barWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
                     Math.round(customWidth * density));
@@ -1807,7 +1900,7 @@ public class FingerprintFxEntry extends XposedModule {
             GradientDrawable capsule = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
                     new int[]{fill | 0x10000000, fill});
-            capsule.setCornerRadius(Math.max(8, Math.min(60,
+            capsule.setCornerRadius(Math.max(4, Math.min(100,
                     prefs.getInt("dock_glass_radius", 32))) * density);
             capsule.setStroke(Math.max(1, Math.round(density)),
                     (Math.max(0, Math.min(100,
