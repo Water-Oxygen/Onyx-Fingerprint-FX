@@ -1590,7 +1590,9 @@ public class FingerprintFxEntry extends XposedModule {
                 duration = prefs.getInt("lockscreen_duration", 280);
                 kind = clock ? "lockscreen-clock" : "lockscreen-shortcuts";
             }
+            if (notification) applyNotificationCornerRadius(view, prefs, enabled);
             String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
+                    + "|" + (notification ? prefs.getInt("notification_radius", 24) : 24)
                     + "|" + animate + "|" + duration + "|" + style
                     + "|" + (lockscreenClock ? prefs.getInt("lockscreen_clock_size", 100) : 100)
                     + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_clock_color_enabled", false) : false)
@@ -1730,27 +1732,93 @@ public class FingerprintFxEntry extends XposedModule {
         } catch (Throwable ignored) { return false; }
     }
 
+    private static final java.util.WeakHashMap<TextView, Float> originalStatusClockTextSizes =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<TextView, android.graphics.Typeface> originalStatusClockTypefaces =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<TextView, android.content.res.ColorStateList> originalStatusClockTextColors =
+            new java.util.WeakHashMap<>();
+
     private static void applyStatusClockBackground(TextView clock,
             android.content.SharedPreferences prefs) {
-        if (!prefs.getBoolean("status_clock_bg_enabled", false)) {
-            clock.setBackground(null);
-            return;
+        if (!originalStatusClockTextSizes.containsKey(clock)) {
+            originalStatusClockTextSizes.put(clock, clock.getTextSize());
+            originalStatusClockTypefaces.put(clock, clock.getTypeface());
+            originalStatusClockTextColors.put(clock, clock.getTextColors());
         }
+        boolean backgroundEnabled = prefs.getBoolean("status_clock_bg_enabled", false);
+        boolean bold = prefs.getBoolean("status_clock_text_bold", false);
+        boolean customColor = prefs.getBoolean("status_clock_text_color_enabled", false);
         try {
-            int base = android.graphics.Color.parseColor(
-                    prefs.getString("status_clock_bg_color", "#80333333"));
-            int alpha = Math.max(10, Math.min(100, prefs.getInt("status_clock_bg_alpha", 55)));
-            int color = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(color);
-            float density = clock.getResources().getDisplayMetrics().density;
-            bg.setCornerRadius(Math.max(0, Math.min(30,
-                    prefs.getInt("status_clock_bg_radius", 12))) * density);
-            clock.setBackground(bg);
-            int pad = Math.max(0, Math.min(20,
-                    prefs.getInt("status_clock_bg_padding", 6))) * (int) density;
-            clock.setPadding(pad, clock.getPaddingTop(), pad, clock.getPaddingBottom());
-        } catch (Throwable error) { Log.w(TAG, "Status clock background skipped", error); }
+            if (!backgroundEnabled) {
+                clock.setBackground(null);
+            } else {
+                int base = android.graphics.Color.parseColor(
+                        prefs.getString("status_clock_bg_color", "#80333333"));
+                int alpha = Math.max(10, Math.min(100, prefs.getInt("status_clock_bg_alpha", 55)));
+                int color = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(color);
+                float density = clock.getResources().getDisplayMetrics().density;
+                bg.setCornerRadius(Math.max(0, Math.min(30,
+                        prefs.getInt("status_clock_bg_radius", 12))) * density);
+                clock.setBackground(bg);
+                int pad = Math.max(0, Math.min(20,
+                        prefs.getInt("status_clock_bg_padding", 6))) * (int) density;
+                clock.setPadding(pad, clock.getPaddingTop(), pad, clock.getPaddingBottom());
+            }
+            float originalSize = originalStatusClockTextSizes.get(clock);
+            int sizePercent = Math.max(75, Math.min(125,
+                    prefs.getInt("status_clock_text_size", 100)));
+            clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                    originalSize * sizePercent / 100f);
+            android.graphics.Typeface originalTypeface = originalStatusClockTypefaces.get(clock);
+            clock.setTypeface(bold
+                    ? android.graphics.Typeface.create(originalTypeface, android.graphics.Typeface.BOLD)
+                    : originalTypeface);
+            if (customColor) {
+                clock.setTextColor(android.graphics.Color.parseColor(
+                        prefs.getString("status_clock_text_color", "#FFFFFFFF")));
+            } else {
+                android.content.res.ColorStateList originalColors = originalStatusClockTextColors.get(clock);
+                if (originalColors != null) clock.setTextColor(originalColors);
+            }
+        } catch (Throwable error) { Log.w(TAG, "Status clock styling skipped", error); }
+    }
+
+    private static final java.util.WeakHashMap<View, android.view.ViewOutlineProvider>
+            originalNotificationOutlineProviders = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, Boolean> originalNotificationClipStates =
+            new java.util.WeakHashMap<>();
+
+    private static void applyNotificationCornerRadius(View view,
+            android.content.SharedPreferences prefs, boolean enabled) {
+        if (view == null || prefs == null) return;
+        try {
+            if (!enabled) {
+                if (originalNotificationOutlineProviders.containsKey(view)) {
+                    view.setOutlineProvider(originalNotificationOutlineProviders.remove(view));
+                    Boolean clipped = originalNotificationClipStates.remove(view);
+                    view.setClipToOutline(Boolean.TRUE.equals(clipped));
+                    view.invalidateOutline();
+                }
+                return;
+            }
+            if (!originalNotificationOutlineProviders.containsKey(view)) {
+                originalNotificationOutlineProviders.put(view, view.getOutlineProvider());
+                originalNotificationClipStates.put(view, view.getClipToOutline());
+            }
+            final float radius = Math.max(0, Math.min(48,
+                    prefs.getInt("notification_radius", 24)))
+                    * view.getResources().getDisplayMetrics().density;
+            view.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View target, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, target.getWidth(), target.getHeight(), radius);
+                }
+            });
+            view.setClipToOutline(true);
+            view.invalidateOutline();
+        } catch (Throwable error) { Log.w(TAG, "Notification corner styling skipped", error); }
     }
 
     private static final java.util.WeakHashMap<View, Drawable> originalVolumeBackgrounds =
