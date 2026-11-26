@@ -1389,11 +1389,20 @@ public class FingerprintFxEntry extends XposedModule {
         float density = target.getResources().getDisplayMetrics().density;
         float radius = Math.max(8, Math.min(64,
                 prefs.getInt("volume_glass_radius", 28))) * density;
+        boolean highlightEnabled = prefs.getBoolean("volume_glass_highlight_enabled", true);
+        int highlightStrength = Math.max(0, Math.min(100,
+                prefs.getInt("volume_glass_highlight_strength", 24)));
+        // A restrained top-edge sheen, not a perimeter stroke.
+        float sheen = highlightEnabled ? (highlightStrength / 100f) * 0.18f : 0f;
+        int top = android.graphics.Color.argb(android.graphics.Color.alpha(fill),
+                Math.round(android.graphics.Color.red(fill) * (1f - sheen) + 255f * sheen),
+                Math.round(android.graphics.Color.green(fill) * (1f - sheen) + 255f * sheen),
+                Math.round(android.graphics.Color.blue(fill) * (1f - sheen) + 255f * sheen));
         GradientDrawable glass = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{fill | 0x10000000, fill, fill});
+                new int[]{top, fill, fill});
         glass.setCornerRadius(compact ? Math.min(radius, dpFor(target, 22)) : radius);
-        // Intentionally no setStroke(): this is the border-removal point.
+        glass.setStroke(0, android.graphics.Color.TRANSPARENT);
         return glass;
     }
 
@@ -1433,11 +1442,13 @@ public class FingerprintFxEntry extends XposedModule {
             root.setBackground(createVolumeGlassDrawable(root, prefs, true));
             int pad = dpFor(root, 7);
             root.setPadding(pad, pad, pad, pad);
-        } else if (!isRoot && depth == 1 && root instanceof android.view.ViewGroup
-                && root.getVisibility() == View.VISIBLE) {
-            // Keep Build 41's native row-level glass fill, without its outline.
+        } else if (!isRoot && root instanceof android.view.ViewGroup
+                && root.getVisibility() == View.VISIBLE
+                && "row".equals(String.valueOf(root.getTag()))) {
+            // Style only the actual volume row. Styling every depth-1 wrapper
+            // produced nested rounded surfaces that looked like faint borders.
             root.setBackground(createVolumeGlassDrawable(root, prefs, true));
-            root.setClipToOutline(true);
+            root.setClipToOutline(false);
         }
         if (root instanceof android.view.ViewGroup) {
             android.view.ViewGroup group = (android.view.ViewGroup) root;
@@ -1513,7 +1524,7 @@ public class FingerprintFxEntry extends XposedModule {
             }
             // Preserve Build 41's dialog glass fill; its border stroke is removed.
             dialog.setBackground(createVolumeGlassDrawable(dialog, prefs, false));
-            dialog.setClipToOutline(true);
+            dialog.setClipToOutline(false);
             if (rows != null) styleVolumeTree(rows, prefs, true);
             else styleVolumeTree(dialog, prefs, true);
             dialog.invalidate();
