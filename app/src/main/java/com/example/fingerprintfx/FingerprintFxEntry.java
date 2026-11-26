@@ -1388,57 +1388,161 @@ public class FingerprintFxEntry extends XposedModule {
         return Math.round(value * view.getResources().getDisplayMetrics().density);
     }
 
+    /**
+     * A dedicated glass track for the Android 11 volume SeekBar.
+     *
+     * The supplied SystemUI resource volume_dialog_seekbar.xml is a selector
+     * whose children contain layer-lists. getProgressDrawable() can therefore
+     * return a StateListDrawable rather than a LayerDrawable. Do not cast or
+     * mutate that implementation-specific wrapper: install a small, known
+     * LayerDrawable with the standard android.R.id.background/progress IDs.
+     * SeekBar continues to own progress, touch handling and its native thumb.
+     */
+    private static final class VolumeGlassTrackDrawable extends Drawable {
+        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean active;
+        private final int baseColor;
+        private final int alpha;
+        private final float radius;
+        private final float density;
+
+        VolumeGlassTrackDrawable(View target,
+                android.content.SharedPreferences prefs, boolean active) {
+            this.active = active;
+            density = target.getResources().getDisplayMetrics().density;
+            int color;
+            try {
+                color = android.graphics.Color.parseColor(
+                        prefs.getString("volume_glass_color", "#B820242C"));
+            } catch (Throwable ignored) {
+                color = 0xB820242C;
+            }
+            baseColor = color;
+            alpha = Math.max(10, Math.min(100,
+                    prefs.getInt("volume_glass_alpha", 72)));
+            float requestedRadius = Math.max(8, Math.min(64,
+                    prefs.getInt("volume_glass_radius", 28))) * density;
+            radius = Math.min(requestedRadius, 12f * density);
+            fillPaint.setStyle(Paint.Style.FILL);
+            rimPaint.setStyle(Paint.Style.STROKE);
+            rimPaint.setStrokeWidth(Math.max(0.65f, 0.8f * density));
+            shinePaint.setStyle(Paint.Style.STROKE);
+            shinePaint.setStrokeCap(Paint.Cap.ROUND);
+            shinePaint.setStrokeWidth(Math.max(0.7f, 1f * density));
+        }
+
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            if (b.isEmpty()) return;
+            float inset = Math.max(0.5f, density * 0.5f);
+            RectF r = new RectF(b.left + inset, b.top + inset,
+                    b.right - inset, b.bottom - inset);
+            if (r.width() <= 0f || r.height() <= 0f) return;
+            float cr = Math.min(radius, r.height() * 0.5f);
+
+            int sourceAlpha = android.graphics.Color.alpha(baseColor);
+            int overall = Math.round(255f * alpha / 100f);
+            int a = Math.min(255, Math.round(sourceAlpha * overall / 255f));
+            int red = android.graphics.Color.red(baseColor);
+            int green = android.graphics.Color.green(baseColor);
+            int blue = android.graphics.Color.blue(baseColor);
+            if (active) {
+                red = Math.min(255, red + 28);
+                green = Math.min(255, green + 34);
+                blue = Math.min(255, blue + 42);
+            }
+            int top = android.graphics.Color.argb(
+                    Math.min(255, a + (active ? 38 : 22)),
+                    Math.min(255, red + 18), Math.min(255, green + 20),
+                    Math.min(255, blue + 24));
+            int middle = android.graphics.Color.argb(a, red, green, blue);
+            int bottom = android.graphics.Color.argb(
+                    Math.max(0, a - (active ? 8 : 12)), red, green, blue);
+            fillPaint.setShader(new android.graphics.LinearGradient(
+                    0, r.top, 0, r.bottom, top, middle,
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(r, cr, cr, fillPaint);
+            fillPaint.setShader(null);
+
+            // Fine glass rim: intentionally drawn on the slider itself only.
+            rimPaint.setColor(android.graphics.Color.argb(
+                    active ? 76 : 48, 255, 255, 255));
+            canvas.drawRoundRect(r, cr, cr, rimPaint);
+
+            // A narrow upper reflection and a softer lower reflection create
+            // the liquid-glass highlight without adding a surrounding panel.
+            float left = r.left + cr * 0.75f;
+            float right = r.right - cr * 0.75f;
+            if (right > left) {
+                shinePaint.setColor(android.graphics.Color.argb(
+                        active ? 112 : 76, 255, 255, 255));
+                canvas.drawLine(left, r.top + Math.max(1f, r.height() * 0.22f),
+                        right, r.top + Math.max(1f, r.height() * 0.22f), shinePaint);
+                shinePaint.setColor(android.graphics.Color.argb(
+                        active ? 38 : 24, 255, 255, 255));
+                canvas.drawLine(left + cr * 0.35f,
+                        r.bottom - Math.max(1f, r.height() * 0.18f),
+                        right - cr * 0.35f,
+                        r.bottom - Math.max(1f, r.height() * 0.18f), shinePaint);
+            }
+        }
+
+        @Override public int getIntrinsicHeight() {
+            return Math.max(1, Math.round(6f * density));
+        }
+        @Override public int getIntrinsicWidth() { return -1; }
+        @Override public void setAlpha(int value) { fillPaint.setAlpha(value); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {
+            fillPaint.setColorFilter(filter);
+            rimPaint.setColorFilter(filter);
+            shinePaint.setColorFilter(filter);
+            invalidateSelf();
+        }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private static void applyVolumeGlassToSeekBar(android.widget.SeekBar seek,
             android.content.SharedPreferences prefs) {
         try {
+            if (seek == null || prefs == null) return;
             if (!originalVolumeProgressDrawables.containsKey(seek)) {
                 originalVolumeProgressDrawables.put(seek, seek.getProgressDrawable());
             }
-            Drawable original = originalVolumeProgressDrawables.get(seek);
-            if (original == null) return;
-            Drawable.ConstantState state = original.getConstantState();
-            Drawable working = state != null
-                    ? state.newDrawable(seek.getResources()).mutate() : original.mutate();
-            if (!(working instanceof android.graphics.drawable.LayerDrawable)) {
-                Log.w(TAG, "Volume SeekBar progress drawable is not a LayerDrawable: "
-                        + working.getClass().getName());
-                return;
-            }
-            android.graphics.drawable.LayerDrawable layers =
-                    (android.graphics.drawable.LayerDrawable) working;
-            int index = layers.findIndexByLayerId(android.R.id.background);
-            if (index < 0) {
-                Log.w(TAG, "Volume SeekBar has no android.R.id.background track layer");
-                return;
-            }
-            Drawable track = createVolumeGlassDrawable(seek, prefs, true);
-            Drawable originalTrack = layers.getDrawable(index);
-            int left = layers.getLayerInsetLeft(index);
-            int top = layers.getLayerInsetTop(index);
-            int right = layers.getLayerInsetRight(index);
-            int bottom = layers.getLayerInsetBottom(index);
-            // AOSP volume_row_seekbar.xml may wrap its track in an InsetDrawable.
-            // Keep that exact wrapper and its resource-defined insets; replacing
-            // only its child avoids unsupported inset getter calls and preserves
-            // the original track geometry on Android 11.
-            Drawable insetTrack;
-            if (originalTrack instanceof android.graphics.drawable.InsetDrawable) {
-                android.graphics.drawable.InsetDrawable oldInset =
-                        (android.graphics.drawable.InsetDrawable) originalTrack;
-                oldInset.setDrawable(track);
-                insetTrack = oldInset;
-            } else {
-                insetTrack = new android.graphics.drawable.InsetDrawable(
-                        track, left, top, right, bottom);
-            }
-            if (!layers.setDrawableByLayerId(android.R.id.background, insetTrack)) {
-                Log.w(TAG, "Could not replace native volume track background layer");
-                return;
-            }
-            seek.setProgressDrawable(layers);
+
+            // Keep the original SeekBar's layout/hit area and native thumb.
+            int paddingLeft = seek.getPaddingLeft();
+            int paddingTop = seek.getPaddingTop();
+            int paddingRight = seek.getPaddingRight();
+            int paddingBottom = seek.getPaddingBottom();
+            int thickness = Math.max(1, Math.round(
+                    6f * seek.getResources().getDisplayMetrics().density));
+
+            Drawable background = new VolumeGlassTrackDrawable(seek, prefs, false);
+            Drawable progress = new VolumeGlassTrackDrawable(seek, prefs, true);
+            Drawable clippedProgress = new android.graphics.drawable.ClipDrawable(
+                    progress, Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+
+            android.graphics.drawable.LayerDrawable glassTrack =
+                    new android.graphics.drawable.LayerDrawable(
+                            new Drawable[]{background, clippedProgress});
+            glassTrack.setId(0, android.R.id.background);
+            glassTrack.setId(1, android.R.id.progress);
+            glassTrack.setLayerWidth(0, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            glassTrack.setLayerWidth(1, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            glassTrack.setLayerHeight(0, thickness);
+            glassTrack.setLayerHeight(1, thickness);
+            glassTrack.setLayerGravity(0, Gravity.CENTER_VERTICAL);
+            glassTrack.setLayerGravity(1, Gravity.CENTER_VERTICAL);
+
+            seek.setProgressDrawable(glassTrack);
+            seek.setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom);
             seek.invalidate();
+            Log.i(TAG, "Liquid-glass volume track installed on "
+                    + seek.getClass().getName());
         } catch (Throwable error) {
-            Log.w(TAG, "Could not apply glass to native volume track", error);
+            Log.w(TAG, "Could not install liquid-glass volume track", error);
         }
     }
 
