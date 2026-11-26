@@ -63,6 +63,8 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, Boolean> originalQsClip =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, android.content.res.ColorStateList> originalQsBackgroundTints =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1172,18 +1174,108 @@ public class FingerprintFxEntry extends XposedModule {
         view.invalidate();
     }
 
+    private static int[] quickSettingsThemeColors(int theme) {
+        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        switch (theme) {
+            case 1: return dark ? new int[]{0xffd0bcff, 0xff49454f, 0x223d315c}
+                    : new int[]{0xff6750a4, 0xffe8def8, 0x226750a4};
+            case 2: return dark ? new int[]{0xff79b8ff, 0xff343a46, 0x223487f7}
+                    : new int[]{0xff3487f7, 0xffe5edf8, 0x223487f7};
+            case 3: return dark ? new int[]{0xff8ab4f8, 0xff343943, 0x222b6de9}
+                    : new int[]{0xff2b6de9, 0xfff1f3f7, 0x222b6de9};
+            case 4: return dark ? new int[]{0xff64aaff, 0xff3a3a3c, 0x22007aff}
+                    : new int[]{0xff007aff, 0xffe5e5ea, 0x22007aff};
+            case 5: return new int[]{0xffbb86fc, 0xff171717, 0x33bb86fc};
+            default: return null;
+        }
+    }
+
+    private static void applyQuickTileTheme(View view, int theme) {
+        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
+        if (theme <= 0) {
+            if (originalQsBackgroundTints.containsKey(view)) {
+                view.setBackgroundTintList(originalQsBackgroundTints.remove(view));
+            }
+            return;
+        }
+        if (!originalQsBackgroundTints.containsKey(view)) {
+            originalQsBackgroundTints.put(view, view.getBackgroundTintList());
+        }
+        int[] colors = quickSettingsThemeColors(theme);
+        if (colors == null) return;
+        android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_activated},
+                        new int[]{android.R.attr.state_selected},
+                        new int[0]
+                },
+                new int[]{colors[0], colors[0], colors[1]});
+        view.setBackgroundTintList(tint);
+        view.invalidate();
+    }
+
+    private static void applyQuickPanelTheme(View view, int theme) {
+        if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
+        if (theme <= 0) {
+            if (originalQsBackgroundTints.containsKey(view)) {
+                view.setBackgroundTintList(originalQsBackgroundTints.remove(view));
+            }
+            return;
+        }
+        if (!originalQsBackgroundTints.containsKey(view)) {
+            originalQsBackgroundTints.put(view, view.getBackgroundTintList());
+        }
+        int[] colors = quickSettingsThemeColors(theme);
+        if (colors != null) {
+            view.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colors[2]));
+            view.invalidate();
+        }
+    }
+
+    private static int defaultThemeShape(int theme) {
+        switch (theme) {
+            case 2:
+            case 4: return 2;
+            case 1:
+            case 3:
+            case 5: return 1;
+            default: return 0;
+        }
+    }
+
+    private static int defaultThemeRadius(int theme) {
+        switch (theme) {
+            case 1: return 20;
+            case 2: return 24;
+            case 3: return 18;
+            case 4: return 22;
+            case 5: return 14;
+            default: return 18;
+        }
+    }
+
     private static void applySystemUiCustomization(View view) {
         try {
             android.content.SharedPreferences prefs = remotePrefs;
             if (prefs == null || view == null) return;
             boolean quickTile = hasViewType(view, "QSTileView")
                     || hasViewType(view, "QSTileViewImpl");
+            boolean quickPanel = hasViewType(view, "QSPanel")
+                    || hasViewType(view, "QSContainerImpl")
+                    || hasViewType(view, "QuickQSPanel");
             boolean notification = hasViewType(view, "ExpandableNotificationRow")
                     || hasViewType(view, "NotificationRow");
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
                     || hasViewType(view, "KeyguardStatusView");
             boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
-            if (!quickTile && !notification && !lockscreenClock && !lockscreenShortcut) return;
+            if (!quickTile && !quickPanel && !notification && !lockscreenClock && !lockscreenShortcut) return;
+            if (quickPanel) {
+                applyQuickPanelTheme(view, prefs.getBoolean("qs_enabled", false)
+                        ? prefs.getInt("qs_theme", 0) : 0);
+                return;
+            }
 
             boolean enabled;
             int alphaPercent;
@@ -1229,12 +1321,17 @@ public class FingerprintFxEntry extends XposedModule {
                 duration = prefs.getInt("lockscreen_duration", 280);
                 kind = clock ? "lockscreen-clock" : "lockscreen-shortcuts";
             }
+            int qsTheme = quickTile && !lockscreenTiles ? prefs.getInt("qs_theme", 0) : 0;
             int qsShape = quickTile && !lockscreenTiles
                     ? prefs.getInt("qs_tile_shape", 0) : 0;
             int qsRadius = prefs.getInt("qs_tile_corner_radius", 18);
+            if (quickTile && qsTheme > 0 && qsShape == 0) {
+                qsShape = defaultThemeShape(qsTheme);
+                qsRadius = defaultThemeRadius(qsTheme);
+            }
             String signature = kind + "|" + enabled + "|" + alphaPercent + "|" + scalePercent
                     + "|" + animate + "|" + duration + "|" + style
-                    + "|" + qsShape + "|" + qsRadius;
+                    + "|" + qsTheme + "|" + qsShape + "|" + qsRadius;
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
             if (!enabled) {
@@ -1245,13 +1342,19 @@ public class FingerprintFxEntry extends XposedModule {
                     view.setScaleY(1f);
                     view.setTranslationY(0f);
                 }
-                if (quickTile) applyQuickTileShape(view, 0, qsRadius);
+                if (quickTile) {
+                    applyQuickTileShape(view, 0, qsRadius);
+                    applyQuickTileTheme(view, 0);
+                }
                 styledSystemUiViews.put(view, signature);
                 return;
             }
             float targetAlpha = Math.max(0.15f, Math.min(1f, alphaPercent / 100f));
             float targetScale = Math.max(0.75f, Math.min(1.25f, scalePercent / 100f));
-            if (quickTile) applyQuickTileShape(view, qsShape, qsRadius);
+            if (quickTile) {
+                applyQuickTileShape(view, qsShape, qsRadius);
+                applyQuickTileTheme(view, qsTheme);
+            }
             if (view.getWidth() > 0) view.setPivotX(view.getWidth() / 2f);
             if (view.getHeight() > 0) view.setPivotY(view.getHeight() / 2f);
             view.animate().cancel();
