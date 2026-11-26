@@ -255,7 +255,8 @@ public class SettingsActivity extends Activity {
                 toggle("启用手势侧边栏", "从屏幕左右边缘向内滑并保持呼出；手指仍在侧栏范围内松手才打开应用，移出范围后松手则关闭", "sidebar_enabled", false);
                 seek("触发等待时间", "sidebar_hold_ms", 250, 1000, 380, " ms");
                 seek("主侧栏显示应用数", "sidebar_visible_apps", 3, 8, 5, " 个");
-                card("手势与外观", "侧栏已缩窄并缩小图标，采用圆角无描边样式。呼出后松手在空白区域不会关闭；点击应用才会打开，点击底部四宫格图标进入其他应用。");
+                seek("侧栏整体大小", "sidebar_size_percent", 70, 130, 100, "%");
+                card("手势与外观", "可调整侧栏整体大小（70%–130%），宽度、图标、行高、间距与圆角会同步缩放。默认 100%。呼出后松手在空白区域不会关闭；点击应用才会打开，点击底部四宫格图标进入其他应用。");
                 card("其他应用", "点击侧栏底部四宫格打开九宫格，主侧栏会保留在左侧；再次点击四宫格只关闭九宫格。九宫格每页九个应用，支持上下滑动翻页。");
                 card("应用列表与排序", "显示设备上可启动的其他应用。排序为：后台应用 → 点击次数较多的应用 → 有通知的应用 → 普通应用。通知状态只在侧栏打开时读取一次，不进行高频检测。");
                 break;
@@ -435,6 +436,7 @@ public class SettingsActivity extends Activity {
             card("当前版本", (info.versionName == null ? "未知" : info.versionName) + " · Build " + code);
         } catch (Throwable ignored) { card("当前版本", "无法读取"); }
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
+        card("开发者", "梦");
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
         actionCard("保存配置到文件", "导出当前全部设置，建议复制到安全位置保存，重装或更新后可恢复", this::chooseExportConfig);
