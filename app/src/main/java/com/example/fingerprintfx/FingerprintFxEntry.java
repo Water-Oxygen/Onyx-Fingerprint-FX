@@ -53,6 +53,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile BottomOverlay bottomOverlay;
     private static volatile android.content.SharedPreferences launcherPrefs;
     private static volatile long lastDesktopAnimation;
+    private static volatile long lastAppTransitionEnter;
     private static volatile boolean desktopAnimationPending;
     private static volatile android.content.SharedPreferences remotePrefs;
     private static final java.util.Map<View, String> styledSystemUiViews =
@@ -1256,6 +1257,7 @@ public class FingerprintFxEntry extends XposedModule {
                         if (owner instanceof Activity) {
                             launcherActivity = new WeakReference<>((Activity) owner);
                             scheduleDesktopAnimation((Activity) owner);
+                            scheduleAppTransitionEnter((Activity) owner);
                         }
                         return result;
                     });
@@ -1278,10 +1280,132 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                     return result;
                 });
+            Method leaveHint = activityClass.getDeclaredMethod("onUserLeaveHint");
+            leaveHint.setAccessible(true);
+            hook(leaveHint).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object owner = chain.getThisObject();
+                        if (launcher.isInstance(owner) && owner instanceof Activity) {
+                            Activity activity = (Activity) owner;
+                            android.content.SharedPreferences prefs = launcherPrefs;
+                            if (prefs != null && prefs.getBoolean("transition_enabled", false)
+                                    && !prefs.getBoolean("auto_disabled", false)) {
+                                long stamp = System.currentTimeMillis();
+                                prefs.edit().putLong("last_app_transition_leave", stamp).apply();
+                                animateLauncherTransition(activity, prefs, false);
+                            }
+                        }
+                        return chain.proceed();
+                    });
             log(Log.INFO, TAG, "Launcher animation hooks installed: onResume=" + resumeHooks
-                    + ", onWindowFocusChanged=true");
+                    + ", onWindowFocusChanged=true, onUserLeaveHint=true");
         } catch (Throwable error) {
             log(Log.WARN, TAG, "Launcher icon animation hook unavailable", error);
+        }
+    }
+
+    private static void scheduleAppTransitionEnter(Activity activity) {
+        try {
+            android.content.SharedPreferences prefs = launcherPrefs;
+            if (activity == null || prefs == null
+                    || !prefs.getBoolean("transition_enabled", false)
+                    || prefs.getBoolean("auto_disabled", false)) return;
+            long stamp = prefs.getLong("last_app_transition_leave", 0L);
+            long now = System.currentTimeMillis();
+            if (stamp <= lastAppTransitionEnter || now < stamp || now - stamp > 12000L) return;
+            lastAppTransitionEnter = stamp;
+            Handler handler = mainHandler;
+            if (handler != null) handler.post(() -> {
+                if (!activity.isFinishing() && !activity.isDestroyed()) {
+                    animateLauncherTransition(activity, prefs, true);
+                    Log.i(TAG, "Launcher app-return transition started; style="
+                            + prefs.getInt("transition_style", 0));
+                }
+            });
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not schedule app-return transition", error);
+        }
+    }
+
+    /**
+     * Launcher-side continuity motion for leaving/returning to an app.
+     * This safe fallback animates Workspace and Hotseat only; the ROM retains
+     * control of actual app-window and SystemUI transitions.
+     */
+    private static void animateLauncherTransition(Activity activity,
+            android.content.SharedPreferences prefs, boolean entering) {
+        try {
+            if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+            int style = Math.max(0, Math.min(4, prefs.getInt("transition_style", 0)));
+            if (style == 0) return;
+            android.content.res.Resources resources = activity.getResources();
+            String packageName = activity.getPackageName();
+            View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+            if (decor == null) return;
+            int workspaceId = resources.getIdentifier("workspace", "id", packageName);
+            int hotseatId = resources.getIdentifier("hotseat", "id", packageName);
+            ArrayList<View> roots = new ArrayList<>();
+            View workspace = workspaceId == 0 ? null : decor.findViewById(workspaceId);
+            View hotseat = hotseatId == 0 ? null : decor.findViewById(hotseatId);
+            if (workspace != null) roots.add(workspace);
+            if (hotseat != null && hotseat != workspace) roots.add(hotseat);
+            if (roots.isEmpty()) {
+                Log.w(TAG, "Transition skipped: Launcher Workspace/Hotseat roots not found");
+                return;
+            }
+
+            float density = resources.getDisplayMetrics().density;
+            long duration;
+            float startScale, startAlpha, startY;
+            android.animation.TimeInterpolator interpolator;
+            switch (style) {
+                case 1:
+                    duration = 360L; startScale = 0.93f; startAlpha = 0.92f; startY = 8f * density;
+                    interpolator = entering ? new OvershootInterpolator(0.38f)
+                            : new CubicBezierInterpolator(0.25f, 0.1f, 0.25f, 1f);
+                    break;
+                case 2:
+                    duration = 430L; startScale = 0.88f; startAlpha = 0.78f; startY = 14f * density;
+                    interpolator = new CubicBezierInterpolator(0.22f, 0.08f, 0.18f, 1f);
+                    break;
+                case 3:
+                    duration = 390L; startScale = 0.90f; startAlpha = 0.84f; startY = 6f * density;
+                    interpolator = entering ? new OvershootInterpolator(0.42f)
+                            : new CubicBezierInterpolator(0.2f, 0f, 0f, 1f);
+                    break;
+                default:
+                    duration = 330L; startScale = 0.95f; startAlpha = 0.90f; startY = 3f * density;
+                    interpolator = new CubicBezierInterpolator(0.18f, 0f, 0f, 1f);
+                    break;
+            }
+
+            for (View root : roots) {
+                if (root == null || !root.isAttachedToWindow()) continue;
+                root.animate().cancel();
+                root.setPivotX(root.getWidth() * 0.5f);
+                root.setPivotY(root.getHeight() * 0.5f);
+                root.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                if (entering) {
+                    root.setAlpha(startAlpha);
+                    root.setScaleX(startScale);
+                    root.setScaleY(startScale);
+                    root.setTranslationY(startY);
+                    root.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                            .setDuration(duration).setInterpolator(interpolator)
+                            .withEndAction(() -> root.setLayerType(View.LAYER_TYPE_NONE, null))
+                            .start();
+                } else {
+                    root.animate().alpha(startAlpha).scaleX(startScale).scaleY(startScale)
+                            .translationY(startY).setDuration(Math.min(220L, duration))
+                            .setInterpolator(new CubicBezierInterpolator(0.4f, 0f, 1f, 1f))
+                            .withEndAction(() -> root.setLayerType(View.LAYER_TYPE_NONE, null))
+                            .start();
+                }
+            }
+            Log.i(TAG, "Launcher-side transition started: style=" + style
+                    + ", entering=" + entering + ", roots=" + roots.size());
+        } catch (Throwable error) {
+            Log.w(TAG, "Launcher-side transition failed safely", error);
         }
     }
 
