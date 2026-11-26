@@ -488,6 +488,9 @@ public class SettingsActivity extends Activity {
                         "06 · 平衡", "07 · 窄体", "08 · 强调", "09 · 现代", "10 · 经典"}, 0);
         toggle("多彩数字",, "Rhombus 风格下为数字分别着色", "hyper_clock_multicolor", false);
         colorSetting("时钟主颜色", "hyper_clock_color", "#FFFFFFFF");
+        toggle("启用时钟渐变", "为主时钟文字应用双色渐变；与多彩数字互斥", "hyper_clock_gradient_enabled", false);
+        colorSetting("渐变起始颜色", "hyper_clock_gradient_start", "#FF78D8FF");
+        colorSetting("渐变结束颜色", "hyper_clock_gradient_end", "#FFA99BFF");
         title("Magazine 杂志时钟");
         signatureSetting();
         choice("签名位置（6 种）", "hyper_clock_signature_position",
