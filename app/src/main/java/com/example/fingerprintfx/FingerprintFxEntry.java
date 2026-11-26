@@ -1031,7 +1031,8 @@ public class FingerprintFxEntry extends XposedModule {
         android.content.SharedPreferences prefs = remotePrefs;
         if (prefs == null || (!prefs.getBoolean("qs_enabled", false)
                 && !prefs.getBoolean("notification_enabled", false)
-                && !prefs.getBoolean("lockscreen_enabled", false))) return;
+                && !prefs.getBoolean("lockscreen_enabled", false)
+                && !prefs.getBoolean("lockscreen_tiles_enabled", false))) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
