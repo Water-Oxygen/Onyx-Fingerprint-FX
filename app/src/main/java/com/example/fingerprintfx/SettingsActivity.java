@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.GridLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.EditText;
 import android.widget.Switch;
 import android.widget.SeekBar;
 import android.widget.RadioGroup;
@@ -101,7 +102,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 控制中心整套主题换肤：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED、Water Aqua。\n• 面板背景、磁贴状态配色、形状、图标、文字和亮度条强调色统一联动。\n• 切换主题时保留系统磁贴点击与状态逻辑，并支持恢复系统默认外观。\n• 新增醒目的红色安全警告，说明 SystemUI 与 Launcher3 的修改范围及兼容风险。\n\n注意：不同 ROM 的 QS 内部结构可能不同；实时背景模糊、任意行列数重排和资源级亮度条造型尚未实现。")
+                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 新增 Android 17 风格控制中心布局配置入口。\n\n注意：新功能分阶段接入，默认关闭；未完成兼容验证的布局不会强行应用。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -232,7 +233,8 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
             categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
-            categoryCard(grid, tileSize, "过渡动画", "应用离开桌面与返回桌面的连续动效", "spark", 6);
+            categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
+            categoryCard(grid, tileSize, "音量面板", "液态玻璃外观", "palette", 8);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -274,14 +276,11 @@ public class SettingsActivity extends Activity {
                 title("控制中心与通知中心");
                 systemUiCustomizationSettings();
                 break;
-            case 6:
-                title("过渡动画");
-                toggle("启用过渡动画", "从 Launcher 启动应用、以及返回桌面时作用于桌面内容；默认关闭", "transition_enabled", false);
-                choice("过渡动画风格", "transition_style",
-                        new String[]{"默认（系统原生）", "澎湃 OS", "鸿蒙 OS", "iOS", "Android 17"}, 0);
-                card("动画说明", "澎湃 OS：紧凑缩放与轻微弹性；鸿蒙 OS：容器式连续展开；iOS：柔和弹性与透明度渐变；Android 17：克制的快速展开预设。Android 11 上这些是风格化重制，并非调用其他系统的私有动画代码。");
-                card("兼容性边界", "当前实现动画化 Launcher3 的 Workspace 与 Hotseat，不接管其他应用窗口或 SystemUI 的 RemoteAnimation。应用窗口本身仍使用 ROM 原生转场。");
-                card("故障保护", "动画仅作用于桌面根视图；动画结束会恢复硬件图层。找不到 Workspace/Hotseat 时自动跳过，不影响应用启动。");
+            case 7:
+                statusClockSettings();
+                break;
+            case 8:
+                volumeGlassSettings();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -482,27 +481,70 @@ public class SettingsActivity extends Activity {
     }
 
     private void desktopSettings() {
-        toggle("启用桌面入场动画", "解锁并真正返回桌面时播放；进入其他应用不会触发", "desktop_enabled", false);
-        choice("动画类型", "desktop_style",
-                new String[]{"AOSP逐行飞入", "淡入缩放", "底部上浮", "轻柔缩放",
-                        "澎湃OS弹性级联", "鸿蒙 / iOS 流畅容器飞入"}, 0);
-        seek("动画时长", "desktop_duration", 120, 1600, 480, " ms");
-        seek("飞入距离", "desktop_distance", 0, 96, 24, " dp");
-        seek("起始缩放", "desktop_start_scale", 30, 100, 60, "%");
-        seek("起始透明度", "desktop_start_alpha", 0, 100, 0, "%");
-        seek("最终透明度", "desktop_alpha", 10, 100, 100, "%");
-        toggle("错开图标入场", "按图标顺序依次播放，关闭时所有图标同步", "desktop_stagger", true);
-        seek("图标错开间隔", "desktop_stagger_delay", 0, 100, 22, " ms");
+        title("底部 Dock 底座");
+        toggle("启用半透明 Dock 底座", "将底部 Hotseat 的背景统一为圆角半透明底座，四个应用图标仍然独立可点击", "dock_glass_enabled", false);
+        colorSetting("底座颜色", "dock_glass_color", "#B820242C");
+        seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
+        seek("底座圆角", "dock_glass_radius", 8, 48, 28, " dp");
+        seek("左右内边距", "dock_glass_padding_h", 0, 32, 10, " dp");
+        seek("上下内边距", "dock_glass_padding_v", 0, 24, 8, " dp");
+        card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
+        card("兼容说明", "只修改 Launcher3 的 hotseat 背景，不移动图标、不改变网格、不修改应用点击逻辑。");
+    }
 
-        title("动画曲线");
-        choice("曲线预设", "desktop_curve",
-                new String[]{"线性", "减速", "标准缓入缓出", "加速", "回弹", "弹跳", "自定义三次贝塞尔"}, 1);
-        card("自定义曲线", "仅选择“自定义三次贝塞尔”时使用下面四个控制点。X/Y 数值范围为 0–100%，可微调动画开始、中段和结束的速度感。");
-        seek("控制点 1 · X", "desktop_curve_x1", 0, 100, 20, "%");
-        seek("控制点 1 · Y", "desktop_curve_y1", 0, 100, 0, "%");
-        seek("控制点 2 · X", "desktop_curve_x2", 0, 100, 20, "%");
-        seek("控制点 2 · Y", "desktop_curve_y2", 0, 100, 100, "%");
-        card("重构说明", "新引擎使用有界视图扫描、统一动画参数和可选插值器。需要在 LSPosed 中同时勾选 SystemUI 与实际桌面进程；不同桌面图标类名不匹配时会跳过，不会强制修改其他界面。");
+    private void colorSetting(String heading, String key, String fallback) {
+        LinearLayout box = settingBox();
+        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
+        TextView h = new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
+        TextView value = new TextView(this); value.setText(prefs.getString(key, fallback)); value.setTextColor(MUTED); value.setTextSize(12);
+        text.addView(h); text.addView(value); box.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        View swatch = new View(this);
+        try { swatch.setBackground(round(Color.parseColor(prefs.getString(key, fallback)), 12)); }
+        catch (Throwable ignored) { swatch.setBackground(round(Color.GRAY, 12)); }
+        box.addView(swatch, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        box.setOnClickListener(v -> {
+            EditText input = new EditText(this); input.setSingleLine(true); input.setHint("#AARRGGBB");
+            input.setText(prefs.getString(key, fallback));
+            new AlertDialog.Builder(this).setTitle(heading).setView(input)
+                    .setNegativeButton("取消", null).setPositiveButton("保存", (d, w) -> {
+                        String color = input.getText().toString().trim();
+                        try { Color.parseColor(color); prefs.edit().putString(key, color).apply();
+                            OxygenApplication.syncPreferences(this); showPage(1);
+                        } catch (Throwable error) { Toast.makeText(this, "颜色格式无效", Toast.LENGTH_LONG).show(); }
+                    }).show();
+        });
+        addBox(box);
+    }
+
+    private void systemUiCustomizationSettings() {
+        title("Android 17 风格控制中心");
+        card("布局策略", "先提供 Android 17 风格布局配置入口。Android 11 的 QS 内部控制器与新版结构不同，不能直接替换系统布局资源；布局顺序与磁贴网格需要按 crDroid 实际资源结构逐项适配。");
+        toggle("启用新版控制中心外观", "旧主题预设已停用；本开关暂不强制重排原生 QS", "qs17_enabled", false);
+        choice("面板内容顺序", "qs17_order", new String[]{"亮度 → 快捷开关 → 媒体", "快捷开关 → 亮度 → 媒体", "媒体 → 亮度 → 快捷开关", "亮度 → 媒体 → 快捷开关", "快捷开关 → 媒体 → 亮度", "媒体 → 快捷开关 → 亮度"}, 0);
+        seek("每行磁贴数量偏好", "qs17_columns", 2, 6, 4, " 个");
+        seek("磁贴圆角", "qs17_tile_radius", 8, 36, 20, " dp");
+        seek("磁贴间距", "qs17_tile_spacing", 0, 16, 6, " dp");
+        card("兼容说明", "布局选项先保存配置，未确认 crDroid Android 11 实际布局节点前不会强行应用，以免再次导致 SystemUI 崩溃。");
+    }
+
+    private void statusClockSettings() {
+        title("状态栏时钟背景");
+        toggle("启用时钟背景", "为状态栏时钟添加背景；默认关闭", "status_clock_bg_enabled", false);
+        colorSetting("背景颜色", "status_clock_bg_color", "#80333333");
+        seek("背景透明度", "status_clock_bg_alpha", 10, 100, 55, "%");
+        seek("圆角半径", "status_clock_bg_radius", 0, 30, 12, " dp");
+        seek("左右内边距", "status_clock_bg_padding", 0, 20, 6, " dp");
+        card("兼容说明", "仅在识别到状态栏时钟资源 ID 时应用；无法准确识别则跳过。");
+    }
+
+    private void volumeGlassSettings() {
+        title("液态玻璃音量面板");
+        toggle("启用液态玻璃音量面板", "为系统音量面板添加半透明玻璃质感；默认关闭", "volume_glass_enabled", false);
+        colorSetting("玻璃底色", "volume_glass_color", "#B820242C");
+        seek("面板透明度", "volume_glass_alpha", 10, 100, 72, "%");
+        seek("边缘高光", "volume_glass_stroke_alpha", 0, 100, 42, "%");
+        seek("圆角半径", "volume_glass_radius", 8, 40, 24, " dp");
+        card("Android 11 兼容说明", "先采用半透明渐变、描边和高光模拟玻璃质感，不伪称具有 Android 12+ 的实时背景模糊。");
     }
 
     private void aboutPage() {
