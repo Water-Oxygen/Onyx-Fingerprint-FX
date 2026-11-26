@@ -209,6 +209,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
             categoryCard(grid, tileSize, "控制中心与通知", "磁贴透明度、大小与通知卡片动画", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
+            categoryCard(grid, tileSize, "过渡动画", "应用离开桌面与返回桌面的连续动效", "spark", 6);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -249,6 +250,15 @@ public class SettingsActivity extends Activity {
             case 4:
                 title("控制中心与通知中心");
                 systemUiCustomizationSettings();
+                break;
+            case 6:
+                title("过渡动画");
+                toggle("启用过渡动画", "从 Launcher 启动应用、以及返回桌面时作用于桌面内容；默认关闭", "transition_enabled", false);
+                choice("过渡动画风格", "transition_style",
+                        new String[]{"默认（系统原生）", "澎湃 OS", "鸿蒙 OS", "iOS", "Android 17"}, 0);
+                card("动画说明", "澎湃 OS：紧凑缩放与轻微弹性；鸿蒙 OS：容器式连续展开；iOS：柔和弹性与透明度渐变；Android 17：克制的快速展开预设。Android 11 上这些是风格化重制，并非调用其他系统的私有动画代码。");
+                card("兼容性边界", "当前实现动画化 Launcher3 的 Workspace 与 Hotseat，不接管其他应用窗口或 SystemUI 的 RemoteAnimation。应用窗口本身仍使用 ROM 原生转场。");
+                card("故障保护", "动画仅作用于桌面根视图；动画结束会恢复硬件图层。找不到 Workspace/Hotseat 时自动跳过，不影响应用启动。");
                 break;
             case 5:
                 title("手势侧边栏");
