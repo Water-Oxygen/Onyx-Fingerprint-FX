@@ -179,7 +179,7 @@ public class SettingsActivity extends Activity {
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
             actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
-            card("版本", "Water 1.3-Dev · Build 23");
+            card("版本", "Water 1.4-Dev · Build 24");
             return;
         }
 
