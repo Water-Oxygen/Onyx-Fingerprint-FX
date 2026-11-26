@@ -81,6 +81,8 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, float[]> originalDockIconTransforms =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Integer> originalQsMaxColumns =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1394,6 +1396,64 @@ public class FingerprintFxEntry extends XposedModule {
         view.invalidate();
     }
 
+
+    private static void applyQsTileColumns(View root,
+            android.content.SharedPreferences prefs, boolean enabled) {
+        if (root == null || prefs == null) return;
+        try {
+            ArrayList<View> stack = new ArrayList<>();
+            stack.add(root);
+            for (int i = 0; i < stack.size() && i < 160; i++) {
+                View child = stack.get(i);
+                if ("TileLayout".equals(child.getClass().getSimpleName())) {
+                    Method setter = null;
+                    for (Method method : child.getClass().getDeclaredMethods()) {
+                        if ("setMaxColumns".equals(method.getName())
+                                && method.getParameterTypes().length == 1
+                                && method.getParameterTypes()[0] == int.class) {
+                            setter = method;
+                            break;
+                        }
+                    }
+                    if (setter != null) {
+                        setter.setAccessible(true);
+                        if (!enabled) {
+                            Integer original = originalQsMaxColumns.remove(child);
+                            if (original != null) setter.invoke(child, original);
+                        } else {
+                            if (!originalQsMaxColumns.containsKey(child)) {
+                                int original = 4;
+                                Class<?> type = child.getClass();
+                                while (type != null) {
+                                    try {
+                                        Field field = type.getDeclaredField("mMaxColumns");
+                                        field.setAccessible(true);
+                                        original = field.getInt(child);
+                                        break;
+                                    } catch (Throwable ignored) { type = type.getSuperclass(); }
+                                }
+                                originalQsMaxColumns.put(child, original);
+                            }
+                            int columns = Math.max(2, Math.min(6,
+                                    prefs.getInt("qs17_columns", 4)));
+                            setter.invoke(child, columns);
+                        }
+                        child.requestLayout();
+                        child.invalidate();
+                    }
+                }
+                if (child instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) child;
+                    for (int n = 0; n < group.getChildCount() && stack.size() < 160; n++) {
+                        stack.add(group.getChildAt(n));
+                    }
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "QS tile column adjustment skipped", error);
+        }
+    }
+
     private static void applyQuickPanelTheme(View view, int theme) {
         if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
         if (theme <= 0) {
@@ -1537,8 +1597,10 @@ public class FingerprintFxEntry extends XposedModule {
                 boolean enabled = prefs.getBoolean("qs17_enabled", false);
                 int theme = prefs.getInt("qs17_theme", 1);
                 int panelAlpha = prefs.getInt("qs17_panel_alpha", 92);
-                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha;
+                int columns = prefs.getInt("qs17_columns", 4);
+                String signature = "qs-panel|" + enabled + "|" + theme + "|" + panelAlpha + "|" + columns;
                 if (signature.equals(styledSystemUiViews.get(view))) return;
+                applyQsTileColumns(view, prefs, enabled);
                 applyQuickPanelTheme(view, enabled ? theme : 0);
                 styledSystemUiViews.put(view, signature);
                 return;
