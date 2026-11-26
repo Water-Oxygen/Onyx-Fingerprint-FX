@@ -450,7 +450,7 @@ public class SettingsActivity extends Activity {
             new AlertDialog.Builder(this).setTitle("杂志签名")
                     .setView(input).setNegativeButton("取消", null)
                     .setNeutralButton("清除", (d, w) -> {
-                        prefs.edit().remove("hyper_clock_signature").apply();
+                        prefs.edit().putString("hyper_clock_signature", "").apply();
                         OxygenApplication.syncPreferences(this);
                         showPage(1);
                     }).setPositiveButton("保存", (d, w) -> {
@@ -484,7 +484,7 @@ public class SettingsActivity extends Activity {
         colorSetting("日期与辅助文字颜色", "hyper_clock_date_color", "#CCFFFFFF");
         toggle("显示日期", "显示或隐藏锁屏时钟下方可识别的日期文字", "hyper_clock_show_date", true);
         actionCard("恢复系统默认字体", "清除已导入字体，重新使用系统字体", () -> {
-            prefs.edit().remove("hyper_clock_font_uri").apply();
+            prefs.edit().putString("hyper_clock_font_uri", "").apply();
             OxygenApplication.syncPreferences(this);
             showPage(1);
         });
