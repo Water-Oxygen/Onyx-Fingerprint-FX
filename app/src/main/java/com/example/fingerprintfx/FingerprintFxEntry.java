@@ -65,6 +65,14 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, android.content.res.ColorStateList> originalQsBackgroundTints =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Drawable> originalQsBackgrounds =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<TextView, android.content.res.ColorStateList> originalQsTextColors =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<ImageView, android.content.res.ColorStateList> originalQsImageTints =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<android.widget.ProgressBar, android.content.res.ColorStateList> originalQsProgressTints =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -1192,12 +1200,79 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static int themePanelSurface(int theme) {
+        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        switch (theme) {
+            case 1: return dark ? 0xff1c1b20 : 0xfff7f2fa;
+            case 2: return dark ? 0xff111b2b : 0xffeaf2ff;
+            case 3: return dark ? 0xff171b24 : 0xfff1f3f8;
+            case 4: return dark ? 0xff1c1c1e : 0xfff2f2f7;
+            case 5: return 0xff000000;
+            default: return android.graphics.Color.TRANSPARENT;
+        }
+    }
+
+    private static int themePrimaryText(int theme) {
+        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (theme == 5 || dark) return 0xfff5f5f7;
+        return 0xff17171a;
+    }
+
+    private static int themeSecondaryText(int theme) {
+        boolean dark = (android.content.res.Resources.getSystem().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (theme == 5 || dark) return 0xffb8b8c0;
+        return 0xff62636b;
+    }
+
+    private static android.content.res.ColorStateList themeStateColors(int active, int inactive) {
+        return new android.content.res.ColorStateList(
+                new int[][]{
+                        new int[]{android.R.attr.state_activated},
+                        new int[]{android.R.attr.state_selected},
+                        new int[0]
+                }, new int[]{active, active, inactive});
+    }
+
+    private static void restoreQuickTileChildren(View root) {
+        if (!(root instanceof android.view.ViewGroup)) return;
+        ArrayList<View> stack = new ArrayList<>();
+        stack.add(root);
+        for (int i = 0; i < stack.size() && i < 96; i++) {
+            View child = stack.get(i);
+            if (child instanceof TextView) {
+                TextView text = (TextView) child;
+                if (originalQsTextColors.containsKey(text)) {
+                    text.setTextColor(originalQsTextColors.remove(text));
+                }
+            }
+            if (child instanceof ImageView) {
+                ImageView image = (ImageView) child;
+                if (originalQsImageTints.containsKey(image)) {
+                    image.setImageTintList(originalQsImageTints.remove(image));
+                }
+            }
+            if (child instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) child;
+                for (int n = 0; n < group.getChildCount() && stack.size() < 96; n++) {
+                    stack.add(group.getChildAt(n));
+                }
+            }
+        }
+    }
+
     private static void applyQuickTileTheme(View view, int theme) {
         if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
         if (theme <= 0) {
             if (originalQsBackgroundTints.containsKey(view)) {
                 view.setBackgroundTintList(originalQsBackgroundTints.remove(view));
             }
+            restoreQuickTileChildren(view);
             return;
         }
         if (!originalQsBackgroundTints.containsKey(view)) {
@@ -1205,33 +1280,124 @@ public class FingerprintFxEntry extends XposedModule {
         }
         int[] colors = quickSettingsThemeColors(theme);
         if (colors == null) return;
-        android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
-                new int[][]{
-                        new int[]{android.R.attr.state_activated},
-                        new int[]{android.R.attr.state_selected},
-                        new int[0]
-                },
-                new int[]{colors[0], colors[0], colors[1]});
-        view.setBackgroundTintList(tint);
+        view.setBackgroundTintList(themeStateColors(colors[0], colors[1]));
+        if (view instanceof android.view.ViewGroup) {
+            ArrayList<View> stack = new ArrayList<>();
+            stack.add(view);
+            for (int i = 0; i < stack.size() && i < 96; i++) {
+                View child = stack.get(i);
+                if (child instanceof TextView) {
+                    TextView text = (TextView) child;
+                    if (!originalQsTextColors.containsKey(text)) {
+                        originalQsTextColors.put(text, text.getTextColors());
+                    }
+                    text.setTextColor(themeStateColors(colors[0],
+                            themeSecondaryText(theme)));
+                }
+                if (child instanceof ImageView) {
+                    ImageView image = (ImageView) child;
+                    if (!originalQsImageTints.containsKey(image)) {
+                        originalQsImageTints.put(image, image.getImageTintList());
+                    }
+                    image.setImageTintList(themeStateColors(colors[0],
+                            themeSecondaryText(theme)));
+                }
+                if (child instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) child;
+                    for (int n = 0; n < group.getChildCount() && stack.size() < 96; n++) {
+                        stack.add(group.getChildAt(n));
+                    }
+                }
+            }
+        }
         view.invalidate();
     }
 
     private static void applyQuickPanelTheme(View view, int theme) {
         if (view == null || android.os.Build.VERSION.SDK_INT < 21) return;
         if (theme <= 0) {
-            if (originalQsBackgroundTints.containsKey(view)) {
-                view.setBackgroundTintList(originalQsBackgroundTints.remove(view));
+            if (originalQsBackgrounds.containsKey(view)) {
+                view.setBackground(originalQsBackgrounds.remove(view));
+            }
+            ArrayList<View> restore = new ArrayList<>();
+            restore.add(view);
+            for (int i = 0; i < restore.size() && i < 128; i++) {
+                View child = restore.get(i);
+                if (child instanceof android.widget.ProgressBar) {
+                    android.widget.ProgressBar bar = (android.widget.ProgressBar) child;
+                    if (originalQsProgressTints.containsKey(bar)) {
+                        bar.setProgressTintList(originalQsProgressTints.remove(bar));
+                    }
+                }
+                if (child instanceof TextView && originalQsTextColors.containsKey(child)) {
+                    TextView text = (TextView) child;
+                    text.setTextColor(originalQsTextColors.remove(text));
+                }
+                if (child instanceof ImageView && originalQsImageTints.containsKey(child)) {
+                    ImageView image = (ImageView) child;
+                    image.setImageTintList(originalQsImageTints.remove(image));
+                }
+                if (child instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup group = (android.view.ViewGroup) child;
+                    for (int n = 0; n < group.getChildCount() && restore.size() < 128; n++) {
+                        restore.add(group.getChildAt(n));
+                    }
+                }
             }
             return;
         }
-        if (!originalQsBackgroundTints.containsKey(view)) {
-            originalQsBackgroundTints.put(view, view.getBackgroundTintList());
+        if (!originalQsBackgrounds.containsKey(view)) {
+            originalQsBackgrounds.put(view, view.getBackground());
         }
-        int[] colors = quickSettingsThemeColors(theme);
-        if (colors != null) {
-            view.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colors[2]));
-            view.invalidate();
+        int surface = themePanelSurface(theme);
+        boolean container = hasViewType(view, "QSContainerImpl");
+        GradientDrawable panel = new GradientDrawable();
+        panel.setColor(surface);
+        float density = view.getResources().getDisplayMetrics().density;
+        panel.setCornerRadius((container ? 0 : 28) * density);
+        if (!container) {
+            int[] colors = quickSettingsThemeColors(theme);
+            panel.setStroke(Math.max(1, (int) density),
+                    colors == null ? 0x22000000 : (colors[0] & 0x33ffffff));
         }
+        view.setBackground(panel);
+
+        ArrayList<View> stack = new ArrayList<>();
+        stack.add(view);
+        for (int i = 0; i < stack.size() && i < 128; i++) {
+            View child = stack.get(i);
+            if (child instanceof TextView) {
+                TextView text = (TextView) child;
+                if (!originalQsTextColors.containsKey(text)) {
+                    originalQsTextColors.put(text, text.getTextColors());
+                }
+                text.setTextColor(themePrimaryText(theme));
+            }
+            if (child instanceof ImageView) {
+                ImageView image = (ImageView) child;
+                if (!originalQsImageTints.containsKey(image)) {
+                    originalQsImageTints.put(image, image.getImageTintList());
+                }
+                image.setImageTintList(android.content.res.ColorStateList.valueOf(
+                        themeSecondaryText(theme)));
+            }
+            if (child instanceof android.widget.ProgressBar) {
+                android.widget.ProgressBar bar = (android.widget.ProgressBar) child;
+                if (!originalQsProgressTints.containsKey(bar)) {
+                    originalQsProgressTints.put(bar, bar.getProgressTintList());
+                }
+                int[] colors = quickSettingsThemeColors(theme);
+                bar.setProgressTintList(android.content.res.ColorStateList.valueOf(
+                        colors == null ? 0xff448aff : colors[0]));
+            }
+            if (child instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) child;
+                for (int n = 0; n < group.getChildCount() && stack.size() < 128; n++) {
+                    stack.add(group.getChildAt(n));
+                }
+            }
+        }
+        view.invalidate();
     }
 
     private static int defaultThemeShape(int theme) {
