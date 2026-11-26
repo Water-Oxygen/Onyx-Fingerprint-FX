@@ -1378,7 +1378,7 @@ public class FingerprintFxEntry extends XposedModule {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{fill | 0x10000000, fill, fill});
         glass.setCornerRadius(compact ? Math.min(radius, dpFor(target, 22)) : radius);
-        glass.setStroke(Math.max(1, (int) density), stroke);
+        glass.setStroke(0, android.graphics.Color.TRANSPARENT);
         return glass;
     }
 
@@ -1942,9 +1942,9 @@ public class FingerprintFxEntry extends XposedModule {
                     prefs.getInt("dock_glass_padding_h", 8)));
             int paddingV = Math.max(0, Math.min(80,
                     prefs.getInt("dock_glass_padding_v", 8)));
-            int customWidth = Math.max(80, Math.min(800,
+            int customWidth = Math.max(1, Math.min(800,
                     prefs.getInt("dock_glass_width", 180)));
-            int customHeight = Math.max(32, Math.min(240,
+            int customHeight = Math.max(1, Math.min(240,
                     prefs.getInt("dock_glass_height", 64)));
             int offsetY = Math.max(-200, Math.min(200,
                     prefs.getInt("dock_glass_offset_y", -10)));
@@ -1983,9 +1983,9 @@ public class FingerprintFxEntry extends XposedModule {
             for (int i = 0; i < icons.size(); i++) {
                 View icon = icons.get(i);
                 float[] original = originalDockIconTransforms.get(icon);
-                int scale = tuneIcons ? Math.max(50, Math.min(180,
+                int scale = tuneIcons ? Math.max(1, Math.min(180,
                         prefs.getInt("desktop_icon_scale", 100))) : 100;
-                int alpha = tuneIcons ? Math.max(10, Math.min(100,
+                int alpha = tuneIcons ? Math.max(0, Math.min(100,
                         prefs.getInt("desktop_icon_alpha", 100))) : 100;
                 icon.setScaleX(original[0] * scale / 100f);
                 icon.setScaleY(original[1] * scale / 100f);
