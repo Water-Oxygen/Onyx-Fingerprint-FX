@@ -1289,7 +1289,7 @@ public class FingerprintFxEntry extends XposedModule {
         android.content.SharedPreferences prefs = launcherPrefs;
         Handler handler = mainHandler;
         if (prefs == null || handler == null || activity == null) return;
-        long[] delays = new long[]{100L, 260L, 520L, 900L, 1400L};
+        long[] delays = new long[]{32L, 80L, 160L, 280L};
         for (long delay : delays) {
             handler.postDelayed(() -> {
                 if (!activity.isFinishing() && !activity.isDestroyed()) {
@@ -1311,7 +1311,7 @@ public class FingerprintFxEntry extends XposedModule {
             Handler handler = mainHandler;
             if (handler == null) return;
             desktopAnimationPending = true;
-            handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, 0), 220L);
+            handler.post(() -> runDesktopAnimation(activity, prefs, stamp, 0));
         } catch (Throwable error) {
             desktopAnimationPending = false;
             Log.w(TAG, "Could not schedule desktop animation", error);
@@ -1344,10 +1344,10 @@ public class FingerprintFxEntry extends XposedModule {
                 Log.i(TAG, "Desktop animation completed; event=" + stamp);
                 return;
             }
-            if (attempt < 16) {
+            if (attempt < 30) {
                 Handler handler = mainHandler;
                 if (handler != null) {
-                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 140L);
+                    handler.postDelayed(() -> runDesktopAnimation(activity, prefs, stamp, attempt + 1), 32L);
                     return;
                 }
             }
@@ -1395,10 +1395,13 @@ public class FingerprintFxEntry extends XposedModule {
             float startScale = Math.max(30, Math.min(100, prefs.getInt("desktop_start_scale", 60))) / 100f;
             float startAlpha = Math.max(0, Math.min(100, prefs.getInt("desktop_start_alpha", 0))) / 100f;
             float targetAlpha = Math.max(10, Math.min(100, prefs.getInt("desktop_alpha", 100))) / 100f;
-            int style = Math.max(0, Math.min(3, prefs.getInt("desktop_style", 0)));
+            int style = Math.max(0, Math.min(5, prefs.getInt("desktop_style", 0)));
             int stagger = Math.max(0, Math.min(100, prefs.getInt("desktop_stagger_delay", 22)));
             boolean staggerEnabled = prefs.getBoolean("desktop_stagger", true);
             android.animation.TimeInterpolator curve = desktopInterpolator(prefs);
+            android.animation.TimeInterpolator styleCurve = style == 4
+                    ? new OvershootInterpolator(0.58f)
+                    : style == 5 ? new CubicBezierInterpolator(0.22f, 0.08f, 0.18f, 1f) : curve;
 
             // AOSP StaggeredWorkspaceAnim reveals items bottom-up, row by row.
             // Sort by on-screen Y instead of relying on view-tree traversal order.
@@ -1454,6 +1457,22 @@ public class FingerprintFxEntry extends XposedModule {
                     float norm = Math.max(1f, Math.abs(dx) + Math.abs(dy));
                     icon.setTranslationX(dx * (distance / norm));
                     icon.setTranslationY(Math.min(distance * 2f, Math.max(8f * density, dy)));
+                } else if (style == 4) {
+                    // HyperOS-inspired: compact lift, quick scale-up and a restrained spring landing.
+                    icon.setTranslationX((centerX - x) * 0.035f);
+                    icon.setTranslationY(Math.max(24f * density, distance * 0.72f));
+                    icon.setScaleX(Math.min(startScale, 0.76f));
+                    icon.setScaleY(Math.min(startScale, 0.76f));
+                } else if (style == 5) {
+                    // HarmonyOS/iOS-inspired one-take container motion from the lower-center anchor.
+                    float dx = centerX - x;
+                    float dy = centerY - y;
+                    float maxX = activity.getResources().getDisplayMetrics().widthPixels * 0.55f;
+                    float maxY = activity.getResources().getDisplayMetrics().heightPixels * 0.42f;
+                    icon.setTranslationX(Math.max(-maxX, Math.min(maxX, dx * 0.52f)));
+                    icon.setTranslationY(Math.max(-maxY, Math.min(maxY, dy * 0.52f)));
+                    icon.setScaleX(Math.min(startScale, 0.42f));
+                    icon.setScaleY(Math.min(startScale, 0.42f));
                 } else {
                     icon.setTranslationX(0f);
                     icon.setTranslationY(style == 1 ? 12f * density : distance);
@@ -1463,7 +1482,7 @@ public class FingerprintFxEntry extends XposedModule {
                 maxDelay = Math.max(maxDelay, delay);
                 icon.animate().alpha(targetAlpha).scaleX(1f).scaleY(1f)
                         .translationX(0f).translationY(0f)
-                        .setDuration(duration).setStartDelay(delay).setInterpolator(curve).start();
+                        .setDuration(duration).setStartDelay(delay).setInterpolator(styleCurve).start();
                 animated++;
             }
 
@@ -1835,7 +1854,7 @@ public class FingerprintFxEntry extends XposedModule {
                         if (intent == null || !Intent.ACTION_USER_PRESENT.equals(intent.getAction())) return;
                         Handler handler = mainHandler;
                         if (handler == null) return;
-                        handler.postDelayed(() -> {
+                        handler.post(() -> {
                             try {
                                 WeakReference<Activity> reference = launcherActivity;
                                 Activity activity = reference == null ? null : reference.get();
@@ -1846,13 +1865,15 @@ public class FingerprintFxEntry extends XposedModule {
                                     Log.i(TAG, "Unlock broadcast received; desktop animation is unavailable or disabled");
                                     return;
                                 }
-                                long stamp = Math.max(System.currentTimeMillis(), lastDesktopAnimation + 1L);
-                                Log.i(TAG, "Launcher received ACTION_USER_PRESENT; scheduling workspace reveal");
+                                long recorded = prefs.getLong("last_screen_unlock", 0L);
+                                long stamp = recorded > lastDesktopAnimation
+                                        ? recorded : Math.max(System.currentTimeMillis(), lastDesktopAnimation + 1L);
+                                Log.i(TAG, "Launcher received ACTION_USER_PRESENT; starting workspace reveal immediately");
                                 scheduleDesktopAnimation(activity, stamp);
                             } catch (Throwable error) {
                                 Log.w(TAG, "Could not start desktop animation after user-present broadcast", error);
                             }
-                        }, 320L);
+                        });
                     }
                 };
                 context.registerReceiver(receiver, new android.content.IntentFilter(Intent.ACTION_USER_PRESENT));
