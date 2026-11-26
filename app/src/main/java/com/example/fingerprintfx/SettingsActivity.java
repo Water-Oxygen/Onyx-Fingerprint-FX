@@ -102,7 +102,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 新增 Android 17 风格控制中心布局配置入口。\n\n注意：新功能分阶段接入，默认关闭；未完成兼容验证的布局不会强行应用。")
+                    .setMessage("本次更新内容：\n\n• 移除旧控制中心主题预设与不稳定过渡动画入口。\n• 新增液态玻璃音量面板、状态栏时钟背景与半透明 Dock 底座。\n• 新增 Android 17 风格控制中心布局配置入口。\n\n注意：锁屏时钟外观、QS 面板与磁贴样式、Dock 四图标悬浮底座和图标微调已接入；磁贴重排与任意列数仍未开放。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -557,7 +557,7 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("1.14-Dev · Build 35\n\n• 控制中心整套主题换肤：Material You、澎湃 OS、鸿蒙 OS、iOS、AMOLED、Water Aqua。\n• 面板背景、磁贴状态配色、形状、图标、文字和亮度条强调色统一联动。\n• 主题切换可恢复系统默认样式。\n• 加入醒目的红色模块安全警告。\n\n注意：不同 ROM 的 QS 内部结构可能不同；实时背景模糊、任意行列数重排和资源级亮度条造型尚未实现。")
+                .setMessage("1.16-Dev · Build 37\n\n• 修复 Dock 编译错误，底座仅围绕识别到的四个 Dock 图标绘制。\n• 使用 SystemUI DEX 中的 VolumeDialogImpl 作为音量面板 Hook 目标。\n• 恢复 QS 面板与磁贴样式处理，增加面板主题、透明度、磁贴形状与大小设置。\n• 增加锁屏时钟文字颜色、大小与背景外观设置。\n• 增加 Dock 图标大小与透明度微调。\n\n注意：功能构建成功不等于已在设备上完成运行验证；磁贴排序和任意列数重排尚未实现。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
