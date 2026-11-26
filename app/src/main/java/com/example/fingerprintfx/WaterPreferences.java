@@ -29,7 +29,6 @@ final class WaterPreferences {
                     .putBoolean("qs_animation", false)
                     .putBoolean("desktop_enabled", false)
                     .putBoolean("transition_enabled", false)
-                    .putBoolean("volume_glass_enabled", false)
                     .putBoolean("status_clock_bg_enabled", false)
                     .putBoolean("dock_glass_enabled", false)
                     .putBoolean("qs17_enabled", false)
