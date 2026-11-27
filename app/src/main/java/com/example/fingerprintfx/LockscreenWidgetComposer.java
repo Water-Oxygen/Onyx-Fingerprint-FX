@@ -117,9 +117,9 @@ final class LockscreenWidgetComposer {
                     apply(currentStatus, prefs);
                     return;
                 }
-                if (++attempts[0] >= 12) {
+                if (++attempts[0] >= 40) {
                     synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
-                    android.util.Log.w(TAG, "Keyguard retry window expired; awaiting next visibility event");
+                    android.util.Log.w(TAG, "Keyguard retry window expired after extended wait; awaiting next visibility event");
                     return;
                 }
                 currentHost.postDelayed(task[0], 180L);
