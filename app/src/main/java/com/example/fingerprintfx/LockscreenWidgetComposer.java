@@ -28,6 +28,32 @@ final class LockscreenWidgetComposer {
     private static volatile boolean credentialHidden;
     private LockscreenWidgetComposer() {}
 
+    /**
+     * SystemUI may recreate KeyguardStatusView during shade/credential transitions.
+     * Keep exactly one live widget layer: an older host can otherwise retain a stale
+     * ClockStyleView even after the saved layout contains only a battery tile.
+     */
+    private static void removeLayersExcept(ViewGroup activeHost) {
+        final java.util.ArrayList<ViewGroup> stale = new java.util.ArrayList<>();
+        synchronized (LAYERS) {
+            java.util.Iterator<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> it =
+                    LAYERS.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry = it.next();
+                ViewGroup host = entry.getKey();
+                FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
+                if (host != activeHost) {
+                    if (host != null && layer != null && layer.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) layer.getParent()).removeView(layer);
+                    }
+                    it.remove();
+                } else if (layer == null || layer.getParent() != host) {
+                    it.remove();
+                }
+            }
+        }
+    }
+
     private static FrameLayout getLayer(ViewGroup root) {
         synchronized (LAYERS) {
             WeakReference<FrameLayout> ref = LAYERS.get(root);
@@ -95,6 +121,8 @@ final class LockscreenWidgetComposer {
         // Use the actual keyguard status host rather than the whole SystemUI window.
         // This prevents widgets from being drawn over notification pop-ups and shade windows.
         final ViewGroup coordinateHost = host;
+        // Remove stale layers from previously-created KeyguardStatusView instances first.
+        removeLayersExcept(coordinateHost);
         FrameLayout old = getLayer(coordinateHost);
         if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(coordinateHost); return; }
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
