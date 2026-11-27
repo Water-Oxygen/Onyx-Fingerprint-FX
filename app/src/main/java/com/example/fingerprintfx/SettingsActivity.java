@@ -1001,7 +1001,11 @@ public class SettingsActivity extends Activity {
                 }else if("weather".equals(type)){
                     text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
                 }else if("clock".equals(type)){
-                    int st=o.optInt("style",0);
+                    int st=Math.max(0,Math.min(9,o.optInt("style",0)));
+                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68};
+                    float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[st])/(float)defaultSizes[st]));
+                    canvas.save();
+                    canvas.scale(previewScale,previewScale,x+ww/2f,y+hh/2f);
                     if(st==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
                     else if(st==2||st==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,st==7);}
                     else if(st==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
@@ -1011,6 +1015,7 @@ public class SettingsActivity extends Activity {
                     else if(st==4){text(canvas,"10:08",x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"AM",x+ww/2,y+hh*.84f,dp(8),color,true);}
                     else if(st==1){text(canvas,"10 08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.44f),color,false);}
                     else{text(canvas,"10:08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.52f),color,true);text(canvas,"TIME",x+ww/2,y+hh*.86f,dp(7),color,true);}
+                    canvas.restore();
                 }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
                 else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
                 else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
