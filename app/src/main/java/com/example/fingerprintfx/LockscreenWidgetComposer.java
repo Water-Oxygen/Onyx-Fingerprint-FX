@@ -221,6 +221,8 @@ final class LockscreenWidgetComposer {
         layer.setClipChildren(false);
         layer.setClipToPadding(false);
         int rootW = host.getWidth(), rootH = host.getHeight();
+        String renderSignature = raw + "|" + rootW + "x" + rootH;
+        if (renderSignature.equals(layer.getTag())) return;
         float canvasScale = Math.min(rootW / 408f, rootH / 502f);
         if (canvasScale <= 0f) return;
         float canvasW = 408f * canvasScale, canvasH = 502f * canvasScale;
@@ -273,6 +275,7 @@ final class LockscreenWidgetComposer {
             rendered++;
         }
         layer.bringToFront();
+        layer.setTag(renderSignature);
         android.util.Log.i(TAG, "Widget rebuild complete: rendered=" + rendered
                 + ", canvas=" + Math.round(canvasW) + "x" + Math.round(canvasH)
                 + ", host=" + rootW + "x" + rootH);
