@@ -49,24 +49,26 @@ final class LockscreenWidgetComposer {
         android.app.KeyguardManager km = (android.app.KeyguardManager)
                 host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
         if (km == null || !km.isKeyguardLocked()) { removeLayer(host); return; }
+        View rootView = host.getRootView();
+        ViewGroup coordinateHost = rootView instanceof ViewGroup ? (ViewGroup) rootView : host;
         FrameLayout layer = old;
-        if (layer == null || layer.getParent() != host) {
+        if (layer == null || layer.getParent() != coordinateHost) {
             if (layer != null && layer.getParent() instanceof ViewGroup) ((ViewGroup) layer.getParent()).removeView(layer);
             layer = new FrameLayout(host.getContext());
             layer.setClipChildren(false); layer.setClipToPadding(false);
             layer.setClickable(false); layer.setFocusable(false);
             layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
+            coordinateHost.addView(layer, new ViewGroup.LayoutParams(-1, -1));
             LAYERS.put(host, layer);
         }
         final FrameLayout target = layer;
-        host.post(() -> {
+        coordinateHost.post(() -> {
             try {
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
             android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
                     host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(host); return; }
-            rebuild(host, target, raw, prefs);
+            rebuild(coordinateHost, target, raw, prefs);
             } catch (Throwable error) { removeLayer(host); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
         });
         } catch (Throwable error) { android.util.Log.e("WaterWidget", "Lockscreen widget hook failed safely", error); }
@@ -83,7 +85,12 @@ final class LockscreenWidgetComposer {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
         layer.removeAllViews();
         layer.setClipChildren(false); layer.setClipToPadding(false);
-        int sw=host.getWidth(), sh=host.getHeight();
+        int rootW=host.getWidth(), rootH=host.getHeight();
+        if(rootW<=0 || rootH<=0) return;
+        // Match the editor's 408x502 canvas exactly, scaled uniformly to the available lockscreen area.
+        float canvasScale=Math.min(rootW/408f,rootH/502f);
+        float canvasW=408f*canvasScale, canvasH=502f*canvasScale;
+        float canvasLeft=(rootW-canvasW)/2f, canvasTop=(rootH-canvasH)/2f;
         JSONArray array;
         try { array=new JSONArray(raw); } catch(Throwable e) { return; }
         for(int i=0;i<Math.min(array.length(),8);i++) {
@@ -104,9 +111,10 @@ final class LockscreenWidgetComposer {
             catch (Throwable error) { android.util.Log.w("WaterWidget", "Skipping invalid widget " + i, error); continue; }
             if(v==null) continue;
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
-                    Math.max(1,sw*w/100),Math.max(1,sh*h/100));
-            lp.leftMargin=Math.max(0,(sw-lp.width)*x/100);
-            lp.topMargin=Math.max(0,(sh-lp.height)*y/100);
+                    Math.max(1,Math.round(canvasW*w/100f)),Math.max(1,Math.round(canvasH*h/100f)));
+            // Position uses the same top-left percentage coordinates as WidgetPreviewView.
+            lp.leftMargin=Math.max(0,Math.round(canvasLeft+canvasW*x/100f));
+            lp.topMargin=Math.max(0,Math.round(canvasTop+canvasH*y/100f));
             layer.addView(v,lp);
         }
         layer.bringToFront();
@@ -121,7 +129,7 @@ final class LockscreenWidgetComposer {
         if("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
         TextView t;
         if("clock".equals(type)) {
-            return new ClockStyleView(host.getContext(),color,bg,alpha,style);
+            return new ClockStyleView(host.getContext(),color,bg,alpha,style,size);
         } else if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
             String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
@@ -157,10 +165,10 @@ final class LockscreenWidgetComposer {
     /** Ten distinct clock compositions, not merely ten font substitutions. */
     private static final class ClockStyleView extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final int color,bg,alpha,style;
+        final int color,bg,alpha,style,size;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable tick=new Runnable(){public void run(){invalidate();if(isAttachedToWindow())handler.postDelayed(this,1000);}};
-        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style,int size){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.size=size;}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
         @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
         void drawText(Canvas c,String t,float x,float y,float z,String family,int weight,Paint.Align align){
@@ -174,6 +182,11 @@ final class LockscreenWidgetComposer {
             String ss=String.format(java.util.Locale.getDefault(),"%02d",n.get(java.util.Calendar.SECOND));
             String h12=String.valueOf((n.get(java.util.Calendar.HOUR)%12)==0?12:n.get(java.util.Calendar.HOUR)%12);
             String ap=n.get(java.util.Calendar.AM_PM)==0?"AM":"PM";
+            float baseSize=dp(this,Math.max(8,size));
+            // Font size is a real user setting; height remains a safety bound for each composition.
+            float fontScale=baseSize/Math.max(1f,dp(this,new int[]{52,46,48,42,40,50,48,56,30,68}[style]));
+            c.save();
+            c.scale(fontScale,fontScale,x,y);
             switch(style){
                 case 0: drawText(c,hh,x-w*.43f,y+h*.23f,h*.76f,"sans-serif",Typeface.BOLD,Paint.Align.LEFT);drawText(c,mm,x+w*.13f,y+h*.22f,h*.40f,"sans-serif-medium",0,Paint.Align.LEFT);break;
                 case 1: drawText(c,hh+" "+mm,x,y+h*.14f,h*.62f,"sans-serif-light",0,Paint.Align.CENTER);p.setColor(color);p.setAlpha(alpha*2);p.setStrokeWidth(dp(this,1));c.drawLine(x,y-h*.34f,x,y-h*.24f,p);break;
@@ -186,6 +199,7 @@ final class LockscreenWidgetComposer {
                 case 8: drawText(c,h12+":"+mm+" "+ap,x,y+h*.10f,h*.27f,"sans-serif-light",0,Paint.Align.CENTER);break;
                 default: drawText(c,hh+":"+mm,x,y+h*.16f,h*.62f,"sans-serif-black",0,Paint.Align.CENTER);drawText(c,"TIME",x,y+h*.43f,h*.12f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
             }
+            c.restore();
         }
     }
     private static final class AnalogClock extends View {
