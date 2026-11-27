@@ -61,6 +61,8 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile SuperIslandOverlay superIslandOverlay;
     private static final java.util.Map<View, Boolean> observedSystemUiRoots =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Boolean> pendingSystemUiRoots =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -171,18 +173,13 @@ public class FingerprintFxEntry extends XposedModule {
                         // Visibility can change while opening the notification shade; it is
                         // not proof of an unlock. Only KeyguardViewMediator completion dismisses.
                         showBottomIndicator(owner, visible);
-                        if (!visible) {
-                            LockscreenWidgetComposer.dismissForUnlock();
-                        }
+                        // A hidden keyguard can mean screen-off/AOD or a transient
+                        // transition. It is not an unlock signal. Only the mediator's
+                        // completed-unlock hook removes lockscreen widgets.
                         if (visible) {
-                            // KeyguardManager may report "unlocked" briefly while SystemUI is
-                            // constructing the lockscreen hierarchy. Retry after that transition.
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 120L);
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 360L);
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 800L);
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 1500L);
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 2500L);
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 4000L);
+                            // One bounded refresh is enough; repeated whole-tree scans
+                            // during keyguard entrance can stall SystemUI's main thread.
+                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 420L);
                         }
                     });
                     Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
@@ -1229,9 +1226,11 @@ public class FingerprintFxEntry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object child = chain.getArg(0);
-                        Object parent = chain.getThisObject();
-                        if (child instanceof View && !isSidebarOverlayView((View) child)) {
-                            applySystemUiCustomizationTree((View) child);
+                        if (child instanceof View && !isSidebarOverlayView((View) child)
+                                && !isWidgetComposerView((View) child)) {
+                            // Never traverse a SystemUI hierarchy inside addView itself.
+                            // Queue one scan per root so bursts of child insertions coalesce.
+                            scheduleSystemUiCustomization((View) child);
                         }
                         return result;
                     });
@@ -1247,10 +1246,9 @@ public class FingerprintFxEntry extends XposedModule {
                         .intercept(chain -> {
                             Object result = chain.proceed();
                             Object root = chain.getArg(0);
-                            if (root instanceof View && mainHandler != null
-                                    && !isSidebarOverlayView((View) root)) {
-                                View target = (View) root;
-                                mainHandler.post(() -> applySystemUiCustomizationTree(target));
+                            if (root instanceof View && !isSidebarOverlayView((View) root)
+                                    && !isWidgetComposerView((View) root)) {
+                                scheduleSystemUiCustomization((View) root);
                             }
                             return result;
                         });
@@ -1471,6 +1469,36 @@ public class FingerprintFxEntry extends XposedModule {
         } catch (Throwable error) {
             Log.w(TAG, "Super Island update skipped", error);
         }
+    }
+
+    private static boolean isWidgetComposerView(View view) {
+        if (view == null) return false;
+        String name = view.getClass().getName();
+        if (name.startsWith("com.example.fingerprintfx.LockscreenWidgetComposer$")) return true;
+        Object tag = view.getTag();
+        return tag instanceof String
+                && ((String) tag).startsWith("water_lockscreen_widget_layer|");
+    }
+
+    private static void scheduleSystemUiCustomization(View view) {
+        if (view == null) return;
+        View root = view.getRootView();
+        final View target = root == null ? view : root;
+        synchronized (pendingSystemUiRoots) {
+            if (pendingSystemUiRoots.containsKey(target)) return;
+            pendingSystemUiRoots.put(target, Boolean.TRUE);
+        }
+        Handler handler = mainHandler;
+        Runnable scan = () -> {
+            synchronized (pendingSystemUiRoots) { pendingSystemUiRoots.remove(target); }
+            try {
+                applySystemUiCustomizationTree(target);
+            } catch (Throwable error) {
+                Log.w(TAG, "Deferred SystemUI view scan failed", error);
+            }
+        };
+        if (handler != null) handler.post(scan);
+        else scan.run();
     }
 
     private static void refreshObservedSystemUiRoots() {
