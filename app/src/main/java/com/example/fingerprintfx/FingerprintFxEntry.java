@@ -130,6 +130,7 @@ public class FingerprintFxEntry extends XposedModule {
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
+                hookKeyguardBouncer(loader);
                 hookSystemUiCustomization(loader);
 
                 hookSuperIslandMedia(loader);
@@ -168,8 +169,9 @@ public class FingerprintFxEntry extends XposedModule {
                     Handler handler = mainHandler;
                     Object owner = chain.getThisObject();
                     if (handler != null) handler.post(() -> {
+                        // Visibility can change while opening the notification shade; it is
+                        // not proof of an unlock. Only KeyguardViewMediator completion dismisses.
                         showBottomIndicator(owner, visible);
-                        if (!visible) { LockscreenWidgetComposer.dismissForUnlock(); recordUnlockForDesktop(); }
                     });
                     Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
                     return result;
@@ -222,6 +224,59 @@ public class FingerprintFxEntry extends XposedModule {
         }
         if (total == 0) {
             Log.w(TAG, "No KeyguardViewMediator completion method found; visibility callback remains fallback");
+        }
+    }
+
+    /**
+     * Keep custom widgets out of the notification shade and credential-entry surface.
+     * KeyguardBouncer.setExpansion follows shade expansion (0 = collapsed, 1 = expanded).
+     */
+    private void hookKeyguardBouncer(ClassLoader loader) {
+        try {
+            Class<?> type = loader.loadClass("com.android.systemui.statusbar.phone.KeyguardBouncer");
+            int count = 0;
+            for (Method method : type.getDeclaredMethods()) {
+                String name = method.getName();
+                Class<?>[] params = method.getParameterTypes();
+                if ("setExpansion".equals(name) && params.length == 1 && params[0] == float.class) {
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                float fraction = ((Number) chain.getArg(0)).floatValue();
+                                android.content.SharedPreferences prefs = remotePrefs;
+                                boolean hideOnShade = prefs == null || prefs.getBoolean(
+                                        "lockscreen_widgets_hide_on_shade", true);
+                                LockscreenWidgetComposer.setShadeHidden(hideOnShade && fraction > 0.005f);
+                                return result;
+                            });
+                    count++;
+                } else if ("show".equals(name)) {
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                LockscreenWidgetComposer.setCredentialHidden(true);
+                                return result;
+                            });
+                    count++;
+                } else if ("hide".equals(name)) {
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                Handler handler = mainHandler;
+                                Runnable restore = () -> LockscreenWidgetComposer.setCredentialHidden(false);
+                                if (handler != null) handler.postDelayed(restore, 140L);
+                                else restore.run();
+                                return result;
+                            });
+                    count++;
+                }
+            }
+            Log.i(TAG, "KeyguardBouncer visibility hooks installed=" + count);
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "KeyguardBouncer hooks unavailable; credential/shade widget hiding may be limited", error);
         }
     }
 
