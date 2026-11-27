@@ -257,10 +257,9 @@ public class FingerprintFxEntry extends XposedModule {
                                 float value = ((Number) chain.getArg(0)).floatValue();
                                 boolean expanded = "setExpandedFraction".equals(name)
                                         ? value > 0.005f : value > 1.0f;
-                                android.content.SharedPreferences prefs = remotePrefs;
-                                boolean enabled = prefs != null && prefs.getBoolean(
-                                        "lockscreen_widgets_hide_on_shade", true);
-                                LockscreenWidgetComposer.setShadeHidden(enabled && expanded);
+                                // Always hide the lockscreen overlay while the shade is expanded.
+                                // This is fixed lifecycle behavior, not a user-facing control.
+                                LockscreenWidgetComposer.setShadeHidden(expanded);
                                 return result;
                             });
                     count++;
@@ -1473,7 +1472,9 @@ public class FingerprintFxEntry extends XposedModule {
             if (current == null) continue;
             visited++;
             applySystemUiCustomization(current);
-            LockscreenWidgetComposer.apply(current, prefs);
+            if (hasViewType(current, "KeyguardStatusView")) {
+                LockscreenWidgetComposer.apply(current, prefs);
+            }
             if (current instanceof android.view.ViewGroup) {
                 android.view.ViewGroup group = (android.view.ViewGroup) current;
                 int childCount = group.getChildCount();
