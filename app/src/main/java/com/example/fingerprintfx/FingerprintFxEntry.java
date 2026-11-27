@@ -271,28 +271,6 @@ public class FingerprintFxEntry extends XposedModule {
                                     return result;
                                 });
                         count++;
-                    } else if ("setQsExpanded".equals(name)
-                            && params.length == 1 && params[0] == boolean.class) {
-                        method.setAccessible(true);
-                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                                .intercept(chain -> {
-                                    Object result = chain.proceed();
-                                    LockscreenWidgetComposer.setQsExpanded(
-                                            Boolean.TRUE.equals(chain.getArg(0)));
-                                    return result;
-                                });
-                        count++;
-                    } else if ("setQsExpansion".equals(name)
-                            && params.length == 1 && params[0] == float.class) {
-                        method.setAccessible(true);
-                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                                .intercept(chain -> {
-                                    Object result = chain.proceed();
-                                    float value = ((Number) chain.getArg(0)).floatValue();
-                                    LockscreenWidgetComposer.setQsExpanded(value > 0.005f);
-                                    return result;
-                                });
-                        count++;
                     }
                 }
                 if (count > 0) {
