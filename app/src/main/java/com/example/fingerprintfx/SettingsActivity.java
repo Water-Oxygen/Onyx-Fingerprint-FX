@@ -487,7 +487,7 @@ public class SettingsActivity extends Activity {
         title("锁屏编辑器");
         toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
         toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
-        card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意，实际显示受 ROM 视图结构影响。");
+        card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只挂在锁屏时钟容器，不再挂到通知面板或快捷设置面板。");
         JSONArray array=readWidgetLayout();
         WidgetPreviewView preview=new WidgetPreviewView(this,array);
         LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,dp(390)); previewLp.bottomMargin=dp(12);
@@ -510,19 +510,19 @@ public class SettingsActivity extends Activity {
             String type=item.optString("type","text");
             actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"% · 点击编辑",()->editWidget(index,selected));
         }
-        card("控件说明", "时钟、日期、文字和胶囊均提供多种预设。胶囊是视觉控件，不会执行锁屏快捷操作。");
+        card("控件说明", "预设优先使用 Android 系统自带字体族与字重组合，搭配不同排版；不直接搬运其他 ROM 的专有资源。胶囊是视觉控件，不会执行锁屏快捷操作。");
     }
 
     private void showWidgetPresets(JSONObject item,Runnable done){
         String type=item.optString("type","text"); String[] names;
-        if("clock".equals(type)) names=new String[]{"经典大号数字","极简细体","上下分行","数字 + 秒钟","12 小时制","宽字距","粗体紧凑","海报双行","角落小钟","超大居中"};
-        else if("date".equals(type)) names=new String[]{"完整星期日期","短日期","年月日","星期 + 日期","月份标题"};
-        else if("text".equals(type)) names=new String[]{"极简签名","细体文字","粗体标题","衬线杂志体","等宽科技风"};
-        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"半透明胶囊","实色圆角标签","描边胶囊","柔和磨砂块","紧凑小标签"};
-        else names=new String[]{"细线圆环","粗线圆环","双层圆环","圆环底盘","弧形装饰"};
+        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点"};
+        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份"};
+        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技"};
+        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签"};
+        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环"};
         new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20); String[] clockFormats={"HH:mm","h:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]);}
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
                 else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
                 else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
