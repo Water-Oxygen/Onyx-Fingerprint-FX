@@ -576,7 +576,6 @@ public class FingerprintFxEntry extends XposedModule {
         private int panelHeight;
         private int rowHeight;
         private int visibleAppCount = 5;
-        private int loadGeneration;
         private int pageHeight;
         private float lastTouchY = -1f;
 
@@ -641,31 +640,12 @@ public class FingerprintFxEntry extends XposedModule {
             rowViews.clear();
             rows.removeAllViews();
             scrollView.scrollTo(0, 0);
-
-            // PackageManager queries, icon decoding and recent-task inspection can be
-            // slow on some ROMs. Never run them on SystemUI's gesture/main thread.
-            final int generation = ++loadGeneration;
-            Thread loader = new Thread(() -> {
-                ArrayList<SidebarApp> loaded = loadRecentApps();
-                Handler handler = mainHandler != null
-                        ? mainHandler : new Handler(Looper.getMainLooper());
-                handler.post(() -> {
-                    if (generation != loadGeneration) return;
-                    apps.clear();
-                    apps.addAll(loaded);
-                    rowViews.clear();
-                    rows.removeAllViews();
-                    buildMainRail();
-                    rowHeight = dp(43);
-                    panelHeight = Math.max(dp(90),
-                            (Math.min(visibleAppCount, apps.size()) + 1) * rowHeight + dp(8));
-                    panelHeight = Math.min(panelHeight, dp(420));
-                    attachPanel(dp(58), panelHeight);
-                    Log.i(TAG, "Sidebar ready; app scan completed off the SystemUI thread");
-                });
-            }, "Water-Sidebar-AppScan");
-            loader.setDaemon(true);
-            loader.start();
+            loadRecentApps();
+            buildMainRail();
+            rowHeight = dp(43);
+            panelHeight = Math.max(dp(90), (Math.min(visibleAppCount, apps.size()) + 1) * rowHeight + dp(8));
+            panelHeight = Math.min(panelHeight, dp(420));
+            attachPanel(dp(58), panelHeight);
         }
 
         private void attachPanel(int width, int height) {
@@ -900,7 +880,7 @@ public class FingerprintFxEntry extends XposedModule {
                     && rawY >= topOnScreen && rawY <= topOnScreen + panelHeight;
         }
 
-        private ArrayList<SidebarApp> loadRecentApps() {
+        private void loadRecentApps() {
             try {
                 ActivityManager activityManager =
                         (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
@@ -1012,20 +992,17 @@ public class FingerprintFxEntry extends XposedModule {
                 });
                 java.util.Collections.sort(notifiedApps, byLabel);
                 java.util.Collections.sort(ordinaryApps, byLabel);
-                ArrayList<SidebarApp> loaded = new ArrayList<>();
-                loaded.addAll(backgroundApps);
-                loaded.addAll(frequentApps);
-                loaded.addAll(notifiedApps);
-                loaded.addAll(ordinaryApps);
-                Log.i(TAG, "Sidebar app list loaded: all=" + loaded.size()
+                apps.addAll(backgroundApps);
+                apps.addAll(frequentApps);
+                apps.addAll(notifiedApps);
+                apps.addAll(ordinaryApps);
+                Log.i(TAG, "Sidebar app list: all=" + apps.size()
                         + ", background=" + backgroundApps.size()
                         + ", frequent=" + frequentApps.size()
                         + ", notified=" + notifiedApps.size()
                         + ", ordinary=" + ordinaryApps.size());
-                return loaded;
             } catch (Throwable error) {
                 Log.w(TAG, "Could not build full app list for gesture sidebar", error);
-                return new ArrayList<>();
             }
         }
 
@@ -1145,8 +1122,7 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void dismiss() {
-            // Invalidate pending background app scans and animation callbacks.
-            loadGeneration++;
+            // Invalidate pending animation callbacks before removing either window.
             panelGeneration++;
             otherGeneration++;
             if (otherPanel != null) {
