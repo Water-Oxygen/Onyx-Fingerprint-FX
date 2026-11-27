@@ -16,14 +16,42 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.lang.ref.WeakReference;
 
 /** Reversible custom widgets hosted inside the ROM's keyguard clock/status container. */
 final class LockscreenWidgetComposer {
-    private static final Map<ViewGroup, FrameLayout> LAYERS =
+    // The overlay is attached to the window root, not to KeyguardStatusView.
+    // Key it by that same root; weak values avoid a root -> layer -> root retention cycle.
+    private static final Map<ViewGroup, WeakReference<FrameLayout>> LAYERS =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private LockscreenWidgetComposer() {}
 
-    static boolean hasAnyLayer() { return !LAYERS.isEmpty(); }
+    private static FrameLayout getLayer(ViewGroup root) {
+        synchronized (LAYERS) {
+            WeakReference<FrameLayout> ref = LAYERS.get(root);
+            FrameLayout layer = ref == null ? null : ref.get();
+            if (layer == null) LAYERS.remove(root);
+            return layer;
+        }
+    }
+
+    private static void putLayer(ViewGroup root, FrameLayout layer) {
+        synchronized (LAYERS) { LAYERS.put(root, new WeakReference<>(layer)); }
+    }
+
+    static boolean hasAnyLayer() {
+        synchronized (LAYERS) {
+            java.util.Iterator<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> it =
+                    LAYERS.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry = it.next();
+                FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
+                if (layer == null || layer.getParent() == null) it.remove();
+                else return true;
+            }
+            return false;
+        }
+    }
 
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
@@ -32,11 +60,13 @@ final class LockscreenWidgetComposer {
         // Attach only to the dedicated keyguard status/clock container.
         if (!view.getClass().getName().contains("KeyguardStatusView")) return;
         ViewGroup host = (ViewGroup) view;
-        FrameLayout old = LAYERS.get(host);
-        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
+        View rootView = host.getRootView();
+        final ViewGroup coordinateHost = rootView instanceof ViewGroup ? (ViewGroup) rootView : host;
+        FrameLayout old = getLayer(coordinateHost);
+        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(coordinateHost); return; }
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
         JSONArray array;
-        try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(host); return; }
+        try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(coordinateHost); return; }
         boolean hasRenderable = false;
         for (int i = 0; i < Math.min(array.length(), 8); i++) {
             JSONObject item = array.optJSONObject(i);
@@ -45,12 +75,10 @@ final class LockscreenWidgetComposer {
             if ("clock".equals(type) || "analog".equals(type) || "date".equals(type) || "calendar".equals(type) || "weather".equals(type) || "battery".equals(type) || "text".equals(type)
                     || "pill".equals(type) || "button".equals(type) || "ring".equals(type)) { hasRenderable = true; break; }
         }
-        if (!hasRenderable) { removeLayer(host); return; }
+        if (!hasRenderable) { removeLayer(coordinateHost); return; }
         android.app.KeyguardManager km = (android.app.KeyguardManager)
                 host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
-        if (km == null || !km.isKeyguardLocked()) { removeLayer(host); return; }
-        View rootView = host.getRootView();
-        ViewGroup coordinateHost = rootView instanceof ViewGroup ? (ViewGroup) rootView : host;
+        if (km == null || !km.isKeyguardLocked()) { removeLayer(coordinateHost); return; }
         FrameLayout layer = old;
         if (layer == null || layer.getParent() != coordinateHost) {
             if (layer != null && layer.getParent() instanceof ViewGroup) ((ViewGroup) layer.getParent()).removeView(layer);
@@ -59,23 +87,33 @@ final class LockscreenWidgetComposer {
             layer.setClickable(false); layer.setFocusable(false);
             layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             coordinateHost.addView(layer, new ViewGroup.LayoutParams(-1, -1));
-            LAYERS.put(host, layer);
+            putLayer(coordinateHost, layer);
         }
         final FrameLayout target = layer;
         coordinateHost.post(() -> {
             try {
-            if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
+            // Ignore callbacks from obsolete hosts/configurations. This prevents a detached
+            // KeyguardStatusView from resurrecting an old clock over the current battery-only layout.
+            if (getLayer(coordinateHost) != target || !host.isAttachedToWindow()) return;
+            if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
+                    || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
+                removeLayer(coordinateHost); return;
+            }
             android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
                     host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
-            if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(host); return; }
+            if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(coordinateHost); return; }
             rebuild(coordinateHost, target, raw, prefs);
-            } catch (Throwable error) { removeLayer(host); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
+            } catch (Throwable error) { removeLayer(coordinateHost); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
         });
         } catch (Throwable error) { android.util.Log.e("WaterWidget", "Lockscreen widget hook failed safely", error); }
     }
 
-    private static void removeLayer(ViewGroup host) {
-        FrameLayout old = LAYERS.remove(host);
+    private static void removeLayer(ViewGroup root) {
+        FrameLayout old;
+        synchronized (LAYERS) {
+            WeakReference<FrameLayout> ref = LAYERS.remove(root);
+            old = ref == null ? null : ref.get();
+        }
         if (old != null) try {
             if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
         } catch (Throwable ignored) {}
