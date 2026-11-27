@@ -18,54 +18,15 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.lang.ref.WeakReference;
 
-/** Reversible custom widgets hosted inside the ROM's keyguard clock/status container. */
+/** Lock-screen-only widget overlay manager. Rendering classes below this manager are preserved. */
 final class LockscreenWidgetComposer {
-    // The overlay is attached to the window root, not to KeyguardStatusView.
-    // Key it by that same root; weak values avoid a root -> layer -> root retention cycle.
     private static final Map<ViewGroup, WeakReference<FrameLayout>> LAYERS =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeHidden;
     private static volatile boolean credentialHidden;
+    private static final String TAG = "WaterWidget";
+
     private LockscreenWidgetComposer() {}
-
-    /**
-     * SystemUI may recreate KeyguardStatusView during shade/credential transitions.
-     * Keep exactly one live widget layer: an older host can otherwise retain a stale
-     * ClockStyleView even after the saved layout contains only a battery tile.
-     */
-    private static void removeLayersExcept(ViewGroup activeHost) {
-        final java.util.ArrayList<ViewGroup> stale = new java.util.ArrayList<>();
-        synchronized (LAYERS) {
-            java.util.Iterator<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> it =
-                    LAYERS.entrySet().iterator();
-            while (it.hasNext()) {
-                Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry = it.next();
-                ViewGroup host = entry.getKey();
-                FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
-                if (host != activeHost) {
-                    if (host != null && layer != null && layer.getParent() instanceof ViewGroup) {
-                        ((ViewGroup) layer.getParent()).removeView(layer);
-                    }
-                    it.remove();
-                } else if (layer == null || layer.getParent() != host) {
-                    it.remove();
-                }
-            }
-        }
-    }
-
-    private static FrameLayout getLayer(ViewGroup root) {
-        synchronized (LAYERS) {
-            WeakReference<FrameLayout> ref = LAYERS.get(root);
-            FrameLayout layer = ref == null ? null : ref.get();
-            if (layer == null) LAYERS.remove(root);
-            return layer;
-        }
-    }
-
-    private static void putLayer(ViewGroup root, FrameLayout layer) {
-        synchronized (LAYERS) { LAYERS.put(root, new WeakReference<>(layer)); }
-    }
 
     static boolean hasAnyLayer() {
         synchronized (LAYERS) {
@@ -74,7 +35,7 @@ final class LockscreenWidgetComposer {
             while (it.hasNext()) {
                 Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry = it.next();
                 FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
-                if (layer == null || layer.getParent() == null) it.remove();
+                if (entry.getKey() == null || layer == null || layer.getParent() == null) it.remove();
                 else return true;
             }
             return false;
@@ -103,6 +64,7 @@ final class LockscreenWidgetComposer {
         for (FrameLayout layer : layers) {
             Runnable update = () -> {
                 if (layer.getParent() == null) return;
+                layer.animate().cancel();
                 layer.setAlpha(1f);
                 layer.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
             };
@@ -111,86 +73,107 @@ final class LockscreenWidgetComposer {
         }
     }
 
+    /**
+     * Called only for KeyguardStatusView nodes. The drawing layer is attached to the
+     * full SystemUI window root, never to the small clock/status sub-container. This
+     * keeps the editor's 408x502 coordinate system at the correct scale.
+     */
     static void apply(View view, SharedPreferences prefs) {
-        if (!(view instanceof ViewGroup) || prefs == null) return;
+        if (view == null || prefs == null
+                || !view.getClass().getName().contains("KeyguardStatusView")) return;
         try {
-        // NotificationPanelView is shared by lockscreen, notification shade and quick settings.
-        // Attach only to the dedicated keyguard status/clock container.
-        if (!view.getClass().getName().contains("KeyguardStatusView")) return;
-        ViewGroup host = (ViewGroup) view;
-        // Use the actual keyguard status host rather than the whole SystemUI window.
-        // This prevents widgets from being drawn over notification pop-ups and shade windows.
-        final ViewGroup coordinateHost = host;
-        // Remove stale layers from previously-created KeyguardStatusView instances first.
-        removeLayersExcept(coordinateHost);
-        FrameLayout old = getLayer(coordinateHost);
-        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(coordinateHost); return; }
-        String raw = prefs.getString("lockscreen_widget_layout", "[]");
-        JSONArray array;
-        try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(coordinateHost); return; }
-        // Parse the saved layout once and fail closed: only explicitly supported
-        // widget types may reach the renderer. Battery/weather never fall through
-        // to the clock renderer.
-        boolean hasRenderable = false;
-        StringBuilder layoutTypes = new StringBuilder();
-        for (int i = 0; i < Math.min(array.length(), 8); i++) {
-            JSONObject item = array.optJSONObject(i);
-            if (item == null || !item.optBoolean("enabled", true)) continue;
-            String type = item.optString("type", "").trim();
-            if (layoutTypes.length() > 0) layoutTypes.append(',');
-            layoutTypes.append(type.isEmpty() ? "<empty>" : type);
-            if (isSupportedType(type)) hasRenderable = true;
-            else android.util.Log.w("WaterWidget", "Ignoring unsupported widget type at index "
-                    + i + ": " + type);
-        }
-        android.util.Log.i("WaterWidget", "Applying lockscreen layout types=[" + layoutTypes
-                + "], entries=" + array.length());
-        if (!hasRenderable) { removeLayer(coordinateHost); return; }
-        android.app.KeyguardManager km = (android.app.KeyguardManager)
-                host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
-        if (km == null || !km.isKeyguardLocked()) { removeLayer(coordinateHost); return; }
-        FrameLayout layer = old;
-        if (layer == null || layer.getParent() != coordinateHost) {
-            if (layer != null && layer.getParent() instanceof ViewGroup) ((ViewGroup) layer.getParent()).removeView(layer);
-            layer = new FrameLayout(host.getContext());
-            layer.setClipChildren(false); layer.setClipToPadding(false);
-            layer.setClickable(false); layer.setFocusable(false);
-            layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            coordinateHost.addView(layer, new ViewGroup.LayoutParams(-1, -1));
-            putLayer(coordinateHost, layer);
-        }
-        final FrameLayout target = layer;
-        coordinateHost.post(() -> {
-            try {
-            // Ignore callbacks from obsolete hosts/configurations. This prevents a detached
-            // KeyguardStatusView from resurrecting an old clock over the current battery-only layout.
-            if (getLayer(coordinateHost) != target || !host.isAttachedToWindow()) return;
+            View rootView = view.getRootView();
+            if (!(rootView instanceof ViewGroup)) return;
+            final ViewGroup host = (ViewGroup) rootView;
+            final Context context = view.getContext();
+            final android.app.KeyguardManager km = (android.app.KeyguardManager)
+                    context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
-                    || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
-                removeLayer(coordinateHost); return;
+                    || km == null || !km.isKeyguardLocked()) {
+                removeLayer(host);
+                return;
             }
-            android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
-                    host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
-            if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(coordinateHost); return; }
-            target.setAlpha(1f);
-            target.setVisibility((shadeHidden || credentialHidden) ? View.INVISIBLE : View.VISIBLE);
-            rebuild(coordinateHost, target, raw, prefs);
-            } catch (Throwable error) { removeLayer(coordinateHost); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
-        });
-        } catch (Throwable error) { android.util.Log.e("WaterWidget", "Lockscreen widget hook failed safely", error); }
+
+            final String raw = prefs.getString("lockscreen_widget_layout", "[]");
+            final JSONArray array;
+            try { array = new JSONArray(raw); }
+            catch (Throwable error) { removeLayer(host); return; }
+
+            boolean hasRenderable = false;
+            StringBuilder types = new StringBuilder();
+            for (int i = 0; i < Math.min(array.length(), 32); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null || !item.optBoolean("enabled", true)) continue;
+                String type = item.optString("type", "").trim();
+                if (types.length() > 0) types.append(',');
+                types.append(type.isEmpty() ? "<empty>" : type);
+                if (isSupportedType(type)) hasRenderable = true;
+            }
+            android.util.Log.i(TAG, "Lockscreen apply: root="
+                    + host.getClass().getName() + ", size=" + host.getWidth() + "x"
+                    + host.getHeight() + ", types=[" + types + "]");
+            if (!hasRenderable) { removeLayer(host); return; }
+
+            FrameLayout layer = getLayer(host);
+            if (layer == null || layer.getParent() != host) {
+                if (layer != null && layer.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) layer.getParent()).removeView(layer);
+                }
+                layer = new FrameLayout(context);
+                layer.setClipChildren(false);
+                layer.setClipToPadding(false);
+                layer.setClickable(false);
+                layer.setFocusable(false);
+                layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                layer.setTag("water_lockscreen_widget_layer");
+                host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
+                final FrameLayout measuredLayer = layer;
+                measuredLayer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {
+                    if (r > l && b > t && measuredLayer.getChildCount() == 0) {
+                        rebuild(host, measuredLayer, raw, prefs);
+                    }
+                });
+                synchronized (LAYERS) { LAYERS.put(host, new WeakReference<>(layer)); }
+            }
+
+            final FrameLayout target = layer;
+            host.post(() -> {
+                try {
+                    if (getLayer(host) != target || !host.isAttachedToWindow()) return;
+                    android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
+                            context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+                    if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
+                            || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))
+                            || currentKm == null || !currentKm.isKeyguardLocked()) {
+                        removeLayer(host);
+                        return;
+                    }
+                    target.setAlpha(1f);
+                    target.setVisibility((shadeHidden || credentialHidden)
+                            ? View.INVISIBLE : View.VISIBLE);
+                    rebuild(host, target, raw, prefs);
+                    android.util.Log.i(TAG, "Lockscreen layer rendered: children="
+                            + target.getChildCount() + ", root=" + host.getWidth()
+                            + "x" + host.getHeight());
+                } catch (Throwable error) {
+                    removeLayer(host);
+                    android.util.Log.e(TAG, "Lockscreen widget render failed", error);
+                }
+            });
+        } catch (Throwable error) {
+            android.util.Log.e(TAG, "Lockscreen widget attach failed", error);
+        }
     }
 
-    /** Fade custom lockscreen widgets out as soon as SystemUI reports unlock. */
     static void dismissForUnlock() {
-        final java.util.ArrayList<java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
+        final java.util.ArrayList<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
                 new java.util.ArrayList<>();
         shadeHidden = false;
         credentialHidden = false;
         synchronized (LAYERS) { snapshot.addAll(LAYERS.entrySet()); }
-        for (java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
+        for (Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
             final ViewGroup root = entry.getKey();
-            final WeakReference<FrameLayout> ref = entry.getValue();
-            final FrameLayout layer = ref == null ? null : ref.get();
+            final FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
             if (root == null || layer == null) continue;
             Runnable fade = () -> {
                 if (layer.getParent() == null) { removeLayer(root); return; }
@@ -206,70 +189,93 @@ final class LockscreenWidgetComposer {
         }
     }
 
+    private static FrameLayout getLayer(ViewGroup root) {
+        synchronized (LAYERS) {
+            WeakReference<FrameLayout> ref = LAYERS.get(root);
+            FrameLayout layer = ref == null ? null : ref.get();
+            if (layer == null) LAYERS.remove(root);
+            return layer;
+        }
+    }
+
     private static void removeLayer(ViewGroup root) {
         FrameLayout old;
         synchronized (LAYERS) {
             WeakReference<FrameLayout> ref = LAYERS.remove(root);
             old = ref == null ? null : ref.get();
         }
-        if (old != null) try {
-            if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
-        } catch (Throwable ignored) {}
+        if (old != null) {
+            try {
+                old.animate().cancel();
+                if (old.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) old.getParent()).removeView(old);
+                }
+            } catch (Throwable ignored) {}
+        }
     }
+
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
                                 SharedPreferences prefs) {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
         layer.removeAllViews();
-        layer.setClipChildren(false); layer.setClipToPadding(false);
-        int rootW=host.getWidth(), rootH=host.getHeight();
-        if(rootW<=0 || rootH<=0) return;
-        // Match the editor's 408x502 canvas exactly, scaled uniformly to the available lockscreen area.
-        float canvasScale=Math.min(rootW/408f,rootH/502f);
-        float canvasW=408f*canvasScale, canvasH=502f*canvasScale;
-        float canvasLeft=(rootW-canvasW)/2f, canvasTop=(rootH-canvasH)/2f;
+        layer.setClipChildren(false);
+        layer.setClipToPadding(false);
+        int rootW = host.getWidth(), rootH = host.getHeight();
+        float canvasScale = Math.min(rootW / 408f, rootH / 502f);
+        if (canvasScale <= 0f) return;
+        float canvasW = 408f * canvasScale, canvasH = 502f * canvasScale;
+        float canvasLeft = (rootW - canvasW) / 2f, canvasTop = (rootH - canvasH) / 2f;
         JSONArray array;
-        try { array=new JSONArray(raw); } catch(Throwable e) { return; }
-        for(int i=0;i<Math.min(array.length(),8);i++) {
-            JSONObject o=array.optJSONObject(i);
-            if(o==null || !o.optBoolean("enabled",true)) continue;
-            String type=o.optString("type","").trim();
+        try { array = new JSONArray(raw); } catch (Throwable error) { return; }
+
+        int rendered = 0;
+        for (int i = 0; i < Math.min(array.length(), 32); i++) {
+            JSONObject o = array.optJSONObject(i);
+            if (o == null || !o.optBoolean("enabled", true)) continue;
+            String type = o.optString("type", "").trim();
             if (!isSupportedType(type)) {
-                android.util.Log.w("WaterWidget", "Skipping unsupported widget type at index "
-                        + i + ": " + type);
+                android.util.Log.w(TAG, "Skipping unsupported widget type at index=" + i
+                        + ", type=" + type);
                 continue;
             }
-            String value=o.optString("text","Water");
-            int x=clamp(o.optInt("x",8),0,100), y=clamp(o.optInt("y",8),0,100);
-            int w=clamp(o.optInt("w",84),4,100), h=clamp(o.optInt("h",16),4,100);
-            int color=color(o.optString("color","#FFFFFFFF"),Color.WHITE);
-            int bg=color(o.optString("background","#00000000"),Color.TRANSPARENT);
-            int size=clamp(o.optInt("size",28),8,120);
-            int alpha=clamp(o.optInt("alpha",100),0,100);
-            int radius=clamp(o.optInt("radius",18),0,80);
-            int style=clamp(o.optInt("style",0),0,9);
-            View v;
-            try { v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs); }
-            catch (Throwable error) { android.util.Log.w("WaterWidget", "Skipping invalid widget " + i, error); continue; }
-            if(v==null) continue;
-            if (v instanceof ClockStyleView) {
-                android.util.Log.i("WaterWidget", "ClockStyleView created from explicit clock entry index="
-                        + i + ", x=" + x + ", y=" + y);
+            String value = o.optString("text", "Water");
+            int x = clamp(o.optInt("x", 8), 0, 100), y = clamp(o.optInt("y", 8), 0, 100);
+            int w = clamp(o.optInt("w", 84), 4, 100), h = clamp(o.optInt("h", 16), 4, 100);
+            int color = color(o.optString("color", "#FFFFFFFF"), Color.WHITE);
+            int bg = color(o.optString("background", "#00000000"), Color.TRANSPARENT);
+            int size = clamp(o.optInt("size", 28), 8, 120);
+            int alpha = clamp(o.optInt("alpha", 100), 0, 100);
+            int radius = clamp(o.optInt("radius", 18), 0, 80);
+            int style = clamp(o.optInt("style", 0), 0, 9);
+            View widget;
+            try { widget = make(host, type, value, color, bg, size, alpha, radius, style, o, prefs); }
+            catch (Throwable error) {
+                android.util.Log.w(TAG, "Skipping invalid widget index=" + i, error);
+                continue;
             }
-            float baseW=canvasW*w/100f, baseH=canvasH*h/100f;
-            float widgetScale=1f;
-            if("clock".equals(type)){
-                int[] defaults={52,46,48,42,40,50,48,56,30,68};
-                widgetScale=Math.max(.5f,Math.min(2.5f,size/(float)defaults[style]));
+            if (widget == null) continue;
+            if (widget instanceof ClockStyleView) {
+                android.util.Log.i(TAG, "Explicit clock rendered at index=" + i);
             }
-            int actualW=Math.max(1,Math.round(baseW*widgetScale));
-            int actualH=Math.max(1,Math.round(baseH*widgetScale));
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(actualW,actualH);
-            // Keep the widget centered on its editor rectangle while honoring its size setting.
-            lp.leftMargin=Math.max(0,Math.round(canvasLeft+canvasW*x/100f-(actualW-baseW)/2f));
-            lp.topMargin=Math.max(0,Math.round(canvasTop+canvasH*y/100f-(actualH-baseH)/2f));
-            layer.addView(v,lp);
+            float baseW = canvasW * w / 100f, baseH = canvasH * h / 100f;
+            float widgetScale = 1f;
+            if ("clock".equals(type)) {
+                int[] defaults = {52,46,48,42,40,50,48,56,30,68};
+                widgetScale = Math.max(.5f, Math.min(2.5f, size / (float) defaults[style]));
+            }
+            int actualW = Math.max(1, Math.round(baseW * widgetScale));
+            int actualH = Math.max(1, Math.round(baseH * widgetScale));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(actualW, actualH);
+            lp.leftMargin = Math.round(canvasLeft + canvasW * x / 100f - (actualW-baseW)/2f);
+            lp.topMargin = Math.round(canvasTop + canvasH * y / 100f - (actualH-baseH)/2f);
+            widget.setTag("water_widget:" + type + ":" + i);
+            layer.addView(widget, lp);
+            rendered++;
         }
         layer.bringToFront();
+        android.util.Log.i(TAG, "Widget rebuild complete: rendered=" + rendered
+                + ", canvas=" + Math.round(canvasW) + "x" + Math.round(canvasH)
+                + ", host=" + rootW + "x" + rootH);
     }
 
     private static boolean isSupportedType(String type) {
