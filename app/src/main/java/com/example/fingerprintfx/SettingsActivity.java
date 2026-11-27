@@ -532,44 +532,54 @@ public class SettingsActivity extends Activity {
         }).show();
     }
     private void editWidget(int index, JSONObject original) {
-        LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(dp(16),dp(8),dp(16),dp(8));
-        ScrollView scroll=new ScrollView(this); scroll.addView(form);
-        TextView presetPicker=new TextView(this); presetPicker.setText("选择其他样式预设"); presetPicker.setTextColor(PRIMARY); presetPicker.setTextSize(14); presetPicker.setPadding(0,dp(8),0,dp(8)); form.addView(presetPicker); presetPicker.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
-        java.util.LinkedHashMap<String,EditText> fields=new java.util.LinkedHashMap<>();
-        String[][] specs={
-            {"text","文字 / 签名","Water"},{"x","横向位置 %","8"},{"y","纵向位置 %","8"},
-            {"w","宽度 %","84"},{"h","高度 %","16"},{"size","字号 dp","28"},
-            {"color","文字颜色 #AARRGGBB","#FFFFFFFF"},{"background","背景颜色 #AARRGGBB","#00000000"},
-            {"alpha","透明度 0-100","100"},{"radius","圆角 dp","18"},{"style","样式编号 0-4","0"}
-        };
-        for(String[] spec:specs){
-            TextView label=new TextView(this); label.setText(spec[1]); label.setTextColor(ON_SURFACE); label.setTextSize(13); form.addView(label);
-            EditText input=new EditText(this); input.setSingleLine(true); input.setText(original.optString(spec[0],spec[2])); input.setTextColor(ON_SURFACE);
-            form.addView(input,new LinearLayout.LayoutParams(-1,dp(48))); fields.put(spec[0],input);
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(10),dp(18),dp(12));
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(panel);
+        TextView hint=new TextView(this);hint.setText("可直接在上方画布拖动位置。下面只调整外观，所有变化保存后生效。");hint.setTextColor(MUTED);hint.setTextSize(13);panel.addView(hint);
+        EditText textInput=new EditText(this);textInput.setSingleLine(true);textInput.setHint("控件文字 / 签名");textInput.setText(original.optString("text",""));textInput.setTextColor(ON_SURFACE);panel.addView(textInput,new LinearLayout.LayoutParams(-1,dp(52)));
+        TextView preset=new TextView(this);preset.setText("✦ 选择外观预设");preset.setTextColor(PRIMARY);preset.setTextSize(15);preset.setPadding(0,dp(14),0,dp(12));panel.addView(preset);
+        preset.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
+        final String[] colors={"#FFFFFFFF","#FFD0BCFF","#FF8BDCFF","#FFFFD180","#FF8CF0C2","#FFFF8A80"};
+        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF6750A4","#FF343B4B"};
+        final String[] chosenColor={original.optString("color","#FFFFFFFF")};
+        final String[] chosenBg={original.optString("background","#00000000")};
+        TextView colorTitle=new TextView(this);colorTitle.setText("文字颜色");colorTitle.setTextColor(ON_SURFACE);colorTitle.setTextSize(14);panel.addView(colorTitle);
+        LinearLayout colorRow=new LinearLayout(this);colorRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(colorRow);
+        for(String color:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(color));swatch.setGravity(Gravity.CENTER);swatch.setPadding(dp(5),dp(4),dp(5),dp(4));colorRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(48),1));swatch.setOnClickListener(v->{chosenColor[0]=color;});}
+        TextView bgTitle=new TextView(this);bgTitle.setText("背景样式");bgTitle.setTextColor(ON_SURFACE);bgTitle.setTextSize(14);bgTitle.setPadding(0,dp(10),0,0);panel.addView(bgTitle);
+        LinearLayout bgRow=new LinearLayout(this);bgRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(bgRow);
+        for(String bg:backgrounds){TextView chip=new TextView(this);chip.setText("●");chip.setTextSize(24);chip.setGravity(Gravity.CENTER);chip.setTextColor(Color.parseColor(bg));chip.setBackground(makeCardBackground(SURFACE_HIGH,dp(12)));chip.setPadding(dp(5),dp(2),dp(5),dp(2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(44),1);cp.setMargins(dp(2),dp(4),dp(2),dp(4));bgRow.addView(chip,cp);chip.setOnClickListener(v->{chosenBg[0]=bg;});}
+        java.util.LinkedHashMap<String,SeekBar> sliders=new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<String,Integer> maxes=new java.util.LinkedHashMap<>();
+        String[][] defs={{"size","字号",8+"",120+""},{"w","控件宽度",4+"",100+""},{"h","控件高度",4+"",60+""},{"alpha","透明度",0+"",100+""}};
+        int[] initial={original.optInt("size",28),original.optInt("w",84),original.optInt("h",16),original.optInt("alpha",100)};
+        int[] limits={120,100,60,100};
+        for(int i=0;i<defs.length;i++){
+            final String key=defs[i][0];final int min=Integer.parseInt(defs[i][2]),max=limits[i];
+            TextView label=new TextView(this);label.setText(defs[i][1]+" · "+initial[i]);label.setTextColor(ON_SURFACE);label.setTextSize(14);label.setPadding(0,dp(12),0,dp(2));panel.addView(label);
+            SeekBar seek=new SeekBar(this);seek.setMax(max-min);seek.setProgress(Math.max(0,Math.min(max-min,initial[i]-min)));panel.addView(seek);
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+                public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){label.setText(defsLabel(key)+" · "+(progress+min));}
+                public void onStartTrackingTouch(SeekBar bar){}
+                public void onStopTrackingTouch(SeekBar bar){}
+            });
+            sliders.put(key,seek);maxes.put(key,min);
         }
-        new AlertDialog.Builder(this).setTitle("编辑锁屏控件").setView(scroll)
+        new AlertDialog.Builder(this).setTitle("可视化编辑控件").setView(scroll)
             .setNegativeButton("取消",null).setNeutralButton("删除",(d,w)->{
-                JSONArray current=readWidgetLayout(), next=new JSONArray();
-                for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
-                saveWidgetLayout(next); showPage(1);
+                JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
+                saveWidgetLayout(next);showPage(1);
             }).setPositiveButton("保存",(d,w)->{
                 try{
                     JSONObject updated=new JSONObject(original.toString());
-                    updated.put("text",fields.get("text").getText().toString());
-                    String[] numeric={"x","y","w","h","size","alpha","radius","style"};
-                    for(String key:numeric)updated.put(key,Integer.parseInt(fields.get(key).getText().toString().trim()));
-                    String color=fields.get("color").getText().toString().trim();
-                    String background=fields.get("background").getText().toString().trim();
-                    Color.parseColor(color); Color.parseColor(background);
-                    updated.put("color",color); updated.put("background",background);
-                    JSONArray current=readWidgetLayout(), next=new JSONArray();
-                    for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
-                    saveWidgetLayout(next); showPage(1);
-                }catch(Throwable error){Toast.makeText(this,"保存失败：请检查数字范围和颜色格式",Toast.LENGTH_LONG).show();}
+                    updated.put("text",textInput.getText().toString());
+                    for(String key:sliders.keySet())updated.put(key,sliders.get(key).getProgress()+maxes.get(key));
+                    updated.put("color",chosenColor[0]);updated.put("background",chosenBg[0]);
+                    JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
+                    saveWidgetLayout(next);showPage(1);
+                }catch(Throwable error){Toast.makeText(this,"保存失败，请重试",Toast.LENGTH_LONG).show();}
             }).show();
     }
-
+    private String defsLabel(String key){if("size".equals(key))return "字号";if("w".equals(key))return "控件宽度";if("h".equals(key))return "控件高度";return "透明度";}
     private void lockScreenSettings() {
         customWidgetSettings();
         title("原有锁屏界面设置");
