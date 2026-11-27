@@ -33,41 +33,53 @@ final class LockscreenWidgetComposer {
 
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
-        String cls = view.getClass().getName();
-        boolean fullScreenPanel = cls.contains("NotificationPanelView");
-        boolean statusFallback = cls.contains("KeyguardStatusView");
-        if (!fullScreenPanel && !statusFallback) return;
-        if (statusFallback) {
-            synchronized (LAYERS) {
-                for (ViewGroup existing : LAYERS.keySet()) {
-                    if (existing != null && existing.getClass().getName().contains("NotificationPanelView")) return;
-                }
-            }
-        }
+        // NotificationPanelView is shared by lockscreen, notification shade and quick settings.
+        // Attach only to the dedicated keyguard status/clock container.
+        if (!view.getClass().getName().contains("KeyguardStatusView")) return;
         ViewGroup host = (ViewGroup) view;
-        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
-            FrameLayout old = LAYERS.remove(host);
-            if (old != null) try { host.removeView(old); } catch (Throwable ignored) {}
-            return;
+        FrameLayout old = LAYERS.get(host);
+        if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
+        String raw = prefs.getString("lockscreen_widget_layout", "[]");
+        JSONArray array;
+        try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(host); return; }
+        boolean hasRenderable = false;
+        for (int i = 0; i < Math.min(array.length(), 24); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null || !item.optBoolean("enabled", true)) continue;
+            String type = item.optString("type", "");
+            if ("clock".equals(type) || "date".equals(type) || "text".equals(type)
+                    || "pill".equals(type) || "button".equals(type) || "ring".equals(type)) { hasRenderable = true; break; }
         }
-        FrameLayout layer = LAYERS.get(host);
+        if (!hasRenderable) { removeLayer(host); return; }
+        android.app.KeyguardManager km = (android.app.KeyguardManager)
+                host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isKeyguardLocked()) { removeLayer(host); return; }
+        FrameLayout layer = old;
         if (layer == null || layer.getParent() != host) {
-            if (layer != null && layer.getParent() instanceof ViewGroup)
-                ((ViewGroup) layer.getParent()).removeView(layer);
+            if (layer != null && layer.getParent() instanceof ViewGroup) ((ViewGroup) layer.getParent()).removeView(layer);
             layer = new FrameLayout(host.getContext());
-            layer.setClipChildren(false);
-            layer.setClipToPadding(false);
-            layer.setClickable(false);
-            layer.setFocusable(false);
+            layer.setClipChildren(false); layer.setClipToPadding(false);
+            layer.setClickable(false); layer.setFocusable(false);
             layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
             LAYERS.put(host, layer);
         }
         final FrameLayout target = layer;
-        final String raw = prefs.getString("lockscreen_widget_layout", "[]");
-        host.post(() -> rebuild(host, target, raw, prefs));
+        host.post(() -> {
+            if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
+            android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
+                    host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(host); return; }
+            rebuild(host, target, raw, prefs);
+        });
     }
 
+    private static void removeLayer(ViewGroup host) {
+        FrameLayout old = LAYERS.remove(host);
+        if (old != null) try {
+            if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+        } catch (Throwable ignored) {}
+    }
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
                                 SharedPreferences prefs) {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
