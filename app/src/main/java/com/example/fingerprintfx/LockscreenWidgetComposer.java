@@ -27,6 +27,7 @@ final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeHidden;
+    private static volatile boolean qsExpanded;
     private static volatile boolean credentialHidden;
     private static final String TAG = "WaterWidget";
 
@@ -167,17 +168,31 @@ final class LockscreenWidgetComposer {
     }
 
     static void setShadeHidden(boolean hidden) {
+        if (shadeHidden == hidden) return;
         shadeHidden = hidden;
         updateLayerVisibility();
     }
 
+    /** Quick Settings is a separate state from notification-shade expansion on some ROMs. */
+    static void setQsExpanded(boolean expanded) {
+        if (qsExpanded == expanded) return;
+        qsExpanded = expanded;
+        updateLayerVisibility();
+    }
+
     static void setCredentialHidden(boolean hidden) {
+        if (credentialHidden == hidden) return;
         credentialHidden = hidden;
         updateLayerVisibility();
     }
 
+    private static boolean isHiddenOutsideLockscreenClockPage() {
+        return shadeHidden || qsExpanded || credentialHidden;
+    }
+
     private static void updateLayerVisibility() {
-        final boolean hidden = shadeHidden || credentialHidden;
+        final boolean hidden = isHiddenOutsideLockscreenClockPage();
+        final int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
         final java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
         synchronized (LAYERS) {
             for (WeakReference<FrameLayout> ref : LAYERS.values()) {
@@ -187,10 +202,10 @@ final class LockscreenWidgetComposer {
         }
         for (FrameLayout layer : layers) {
             Runnable update = () -> {
-                if (layer.getParent() == null) return;
+                if (layer.getParent() == null || layer.getVisibility() == visibility) return;
                 layer.animate().cancel();
-                layer.setAlpha(1f);
-                layer.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+                if (!hidden) layer.setAlpha(1f);
+                layer.setVisibility(visibility);
             };
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) update.run();
             else layer.post(update);
@@ -292,7 +307,7 @@ final class LockscreenWidgetComposer {
                         return;
                     }
                     target.setAlpha(1f);
-                    target.setVisibility((shadeHidden || credentialHidden)
+                    target.setVisibility(isHiddenOutsideLockscreenClockPage()
                             ? View.INVISIBLE : View.VISIBLE);
                     rebuild(host, target, raw, prefs);
                     android.util.Log.i(TAG, "Lockscreen layer rendered: children="
@@ -312,6 +327,7 @@ final class LockscreenWidgetComposer {
         final java.util.ArrayList<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
                 new java.util.ArrayList<>();
         shadeHidden = false;
+        qsExpanded = false;
         credentialHidden = false;
         synchronized (LAYERS) { snapshot.addAll(LAYERS.entrySet()); }
         for (Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
