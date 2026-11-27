@@ -526,7 +526,7 @@ public class SettingsActivity extends Activity {
         else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环"};
         new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
                 else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
                 else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
@@ -1001,9 +1001,16 @@ public class SettingsActivity extends Activity {
                 }else if("weather".equals(type)){
                     text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
                 }else if("clock".equals(type)){
-                    String label=o.optInt("style",0)==2?"10\n08":o.optInt("style",0)==6?"10.08":"10:08";
-                    if(label.contains("\n")){text(canvas,"10",x+ww/2,y+hh*.43f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,true);}
-                    else text(canvas,label,x+ww/2,y+hh*.68f,Math.max(dp(10),hh*.54f),color,true);
+                    int st=o.optInt("style",0);
+                    if(st==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
+                    else if(st==2||st==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,st==7);}
+                    else if(st==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
+                    else if(st==5){text(canvas,"10 : 08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.32f),color,false);text(canvas,"LOCAL TIME",x+ww/2,y+hh*.84f,dp(7),color,false);}
+                    else if(st==6){text(canvas,"10.08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.42f),color,false);text(canvas,"FRIDAY",x+ww/2,y+hh*.84f,dp(7),color,true);}
+                    else if(st==8){text(canvas,"10:08 AM",x+ww/2,y+hh*.62f,Math.max(dp(8),hh*.24f),color,false);}
+                    else if(st==4){text(canvas,"10:08",x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"AM",x+ww/2,y+hh*.84f,dp(8),color,true);}
+                    else if(st==1){text(canvas,"10 08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.44f),color,false);}
+                    else{text(canvas,"10:08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.52f),color,true);text(canvas,"TIME",x+ww/2,y+hh*.86f,dp(7),color,true);}
                 }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
                 else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
                 else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
