@@ -24,6 +24,8 @@ final class LockscreenWidgetComposer {
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, View.OnAttachStateChangeListener> ATTACH_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeHidden;
     private static volatile boolean credentialHidden;
     private static final String TAG = "WaterWidget";
@@ -83,6 +85,54 @@ final class LockscreenWidgetComposer {
             ATTACH_RETRIES.put(host, listener);
             host.addOnAttachStateChangeListener(listener);
         }
+    }
+
+    /**
+     * Retry briefly because KeyguardManager can lag behind keyguard visibility.
+     * This avoids depending on another SystemUI hierarchy scan to trigger rendering.
+     */
+    private static void retryUntilKeyguardLocked(View statusView, ViewGroup host,
+                                                  SharedPreferences prefs) {
+        synchronized (KEYGUARD_RETRIES) {
+            if (KEYGUARD_RETRIES.containsKey(host)) return;
+            WeakReference<View> statusRef = new WeakReference<>(statusView);
+            WeakReference<ViewGroup> hostRef = new WeakReference<>(host);
+            final int[] attempts = {0};
+            Runnable[] task = new Runnable[1];
+            task[0] = () -> {
+                ViewGroup currentHost = hostRef.get();
+                View currentStatus = statusRef.get();
+                if (currentHost == null || currentStatus == null
+                        || !prefs.getBoolean("lockscreen_widgets_enabled", false)) {
+                    if (currentHost != null) {
+                        synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
+                    }
+                    return;
+                }
+                android.app.KeyguardManager manager = (android.app.KeyguardManager)
+                        currentStatus.getContext().getSystemService(
+                                android.content.Context.KEYGUARD_SERVICE);
+                if (manager != null && manager.isKeyguardLocked()) {
+                    synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
+                    apply(currentStatus, prefs);
+                    return;
+                }
+                if (++attempts[0] >= 12) {
+                    synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
+                    android.util.Log.w(TAG, "Keyguard retry window expired; awaiting next visibility event");
+                    return;
+                }
+                currentHost.postDelayed(task[0], 180L);
+            };
+            KEYGUARD_RETRIES.put(host, task[0]);
+            host.postDelayed(task[0], 120L);
+        }
+    }
+
+    private static void cancelKeyguardRetry(ViewGroup host) {
+        Runnable pending;
+        synchronized (KEYGUARD_RETRIES) { pending = KEYGUARD_RETRIES.remove(host); }
+        if (pending != null) host.removeCallbacks(pending);
     }
 
     /** Remove overlay containers left by pre-2.2 versions, which were attached to the
@@ -172,9 +222,11 @@ final class LockscreenWidgetComposer {
             if (km == null || !km.isKeyguardLocked()) {
                 FrameLayout existing = getLayer(host);
                 if (existing != null) existing.setVisibility(View.INVISIBLE);
-                android.util.Log.d(TAG, "Widget render deferred until keyguard is locked");
+                retryUntilKeyguardLocked(view, host, prefs);
+                android.util.Log.d(TAG, "Widget render deferred until keyguard is locked; bounded retry scheduled");
                 return;
             }
+            cancelKeyguardRetry(host);
 
             final String raw = prefs.getString("lockscreen_widget_layout", "[]");
             final JSONArray array;
@@ -368,7 +420,8 @@ final class LockscreenWidgetComposer {
             rendered++;
         }
         layer.bringToFront();
-        layer.setTag(renderSignature);
+        // Do not cache an empty render: transient SystemUI state must be retried.
+        layer.setTag(rendered > 0 ? renderSignature : "water_lockscreen_widget_layer|pending");
         android.util.Log.i(TAG, "Widget rebuild complete: rendered=" + rendered
                 + ", canvas=" + Math.round(canvasW) + "x" + Math.round(canvasH)
                 + ", host=" + rootW + "x" + rootH);
