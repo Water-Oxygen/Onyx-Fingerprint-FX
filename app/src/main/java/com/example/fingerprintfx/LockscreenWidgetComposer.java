@@ -66,11 +66,17 @@ final class LockscreenWidgetComposer {
                                           SharedPreferences prefs) {
         synchronized (ATTACH_RETRIES) {
             if (ATTACH_RETRIES.containsKey(host)) return;
+            WeakReference<ViewGroup> hostRef = new WeakReference<>(host);
+            WeakReference<View> statusRef = new WeakReference<>(keyguardStatusView);
             View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View v) {
                     v.removeOnAttachStateChangeListener(this);
-                    synchronized (ATTACH_RETRIES) { ATTACH_RETRIES.remove(host); }
-                    apply(keyguardStatusView, prefs);
+                    ViewGroup attachedHost = hostRef.get();
+                    View statusView = statusRef.get();
+                    if (attachedHost != null) {
+                        synchronized (ATTACH_RETRIES) { ATTACH_RETRIES.remove(attachedHost); }
+                    }
+                    if (statusView != null) apply(statusView, prefs);
                 }
                 @Override public void onViewDetachedFromWindow(View v) { }
             };
