@@ -59,7 +59,7 @@ final class LockscreenWidgetComposer {
         for (int i = group.getChildCount() - 1; i >= 0; i--) {
             View child = group.getChildAt(i);
             if (child instanceof FrameLayout
-                    && !"water_lockscreen_widget_layer".equals(child.getTag())
+                    && !(child.getTag() instanceof String\n                    && ((String) child.getTag()).startsWith("water_lockscreen_widget_layer|"))
                     && containsComposerWidget(child, 0)) {
                 group.removeView(child);
                 android.util.Log.w(TAG, "Removed legacy widget layer from KeyguardStatusView");
@@ -166,7 +166,7 @@ final class LockscreenWidgetComposer {
                 layer.setClickable(false);
                 layer.setFocusable(false);
                 layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                layer.setTag("water_lockscreen_widget_layer");
+                layer.setTag("water_lockscreen_widget_layer|pending");
                 host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
                 final FrameLayout measuredLayer = layer;
                 measuredLayer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {
@@ -262,7 +262,7 @@ final class LockscreenWidgetComposer {
         layer.setClipChildren(false);
         layer.setClipToPadding(false);
         int rootW = host.getWidth(), rootH = host.getHeight();
-        String renderSignature = raw + "|" + rootW + "x" + rootH;
+        String renderSignature = "water_lockscreen_widget_layer|" + raw + "|" + rootW + "x" + rootH;
         if (renderSignature.equals(layer.getTag())) return;
         float canvasScale = Math.min(rootW / 408f, rootH / 502f);
         if (canvasScale <= 0f) return;
