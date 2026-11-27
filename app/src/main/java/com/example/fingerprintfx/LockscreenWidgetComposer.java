@@ -38,7 +38,7 @@ final class LockscreenWidgetComposer {
         JSONArray array;
         try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(host); return; }
         boolean hasRenderable = false;
-        for (int i = 0; i < Math.min(array.length(), 24); i++) {
+        for (int i = 0; i < Math.min(array.length(), 8); i++) {
             JSONObject item = array.optJSONObject(i);
             if (item == null || !item.optBoolean("enabled", true)) continue;
             String type = item.optString("type", "");
@@ -158,9 +158,6 @@ final class LockscreenWidgetComposer {
             t.setBackground(d); t.setPadding(dp(host,8),dp(host,3),dp(host,8),dp(host,3));
         }
         if(o.optBoolean("shadow",false))t.setShadowLayer(dp(host,3),0,dp(host,1),0x88000000);
-        Typeface custom=font(host,prefs.getString("hyper_clock_font_uri",""));
-        if(custom!=null&&o.optBoolean("useCustomFont",true))
-            t.setTypeface(Typeface.create(custom,clamp(o.optInt("weight",500),100,900),false));
         return t;
     }
 
