@@ -484,51 +484,58 @@ public class SettingsActivity extends Activity {
     }
 
     private void customWidgetSettings() {
-        title("独立控件画布");
-        toggle("启用自定义锁屏控件", "在系统锁屏时钟容器上方绘制独立控件；关闭后自动移除并恢复原样", "lockscreen_widgets_enabled", false);
-        card("控件能力", "每个控件独立设置横纵位置、宽高、字号、颜色、背景、透明度和样式。坐标与尺寸使用百分比，随容器尺寸变化。控件层不替代系统认证，也不会创建可执行的锁屏快捷操作。");
-        actionCard("＋ 添加控件", "数字时钟、日期、文字签名、胶囊按钮样式、装饰圆环", () -> {
-            String[] names={"数字时钟","日期","文字签名","胶囊按钮样式","装饰圆环"};
-            new AlertDialog.Builder(this).setTitle("选择控件类型").setItems(names,(d,which)->{
-                String[] types={"clock","date","text","pill","ring"};
-                JSONObject item=new JSONObject();
+        title("锁屏编辑器");
+        toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
+        toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
+        card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意，实际显示受 ROM 视图结构影响。");
+        JSONArray array=readWidgetLayout();
+        WidgetPreviewView preview=new WidgetPreviewView(this,array);
+        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,dp(390)); previewLp.bottomMargin=dp(12);
+        content.addView(preview,previewLp);
+        actionCard("＋ 添加控件", "选择时钟、日期、文字、胶囊或装饰控件，并挑选外观预设", () -> {
+            String[] names={"时钟","日期","文字 / 签名","胶囊 / 标签","装饰圆环"};
+            new AlertDialog.Builder(this).setTitle("选择控件类别").setItems(names,(d,which)->{
+                String[] types={"clock","date","text","pill","ring"}; JSONObject item=new JSONObject();
                 try {
                     item.put("type",types[which]); item.put("text",which==2?"Your signature":which==3?"快捷标签":"Water");
-                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*16);
-                    item.put("w",which==4?24:84); item.put("h",which==4?24:16);
-                    item.put("size",which==0?42:which==1?16:18);
-                    item.put("color","#FFFFFFFF"); item.put("background",which==3?"#66333333":"#00000000");
+                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*12); item.put("w",which==4?24:84); item.put("h",which==4?24:18);
+                    item.put("size",which==0?48:18); item.put("color","#FFFFFFFF"); item.put("background",which==3?"#66333333":"#00000000");
                     item.put("alpha",100); item.put("radius",18); item.put("style",0);
-                    JSONArray array=readWidgetLayout(); array.put(item); saveWidgetLayout(array);
-                    editWidget(array.length()-1,item);
-                } catch(Throwable error){ Toast.makeText(this,"创建控件失败",Toast.LENGTH_LONG).show(); }
+                    showWidgetPresets(item,()->{ JSONArray current=readWidgetLayout(); current.put(item); saveWidgetLayout(current); showPage(1); });
+                } catch(Throwable error){Toast.makeText(this,"创建控件失败",Toast.LENGTH_SHORT).show();}
             }).show();
         });
-        JSONArray array=readWidgetLayout();
-        if(array.length()==0) card("还没有控件","点击“添加控件”开始搭建自己的锁屏布局。");
         for(int i=0;i<array.length();i++){
-            JSONObject item=array.optJSONObject(i); if(item==null)continue;
-            final int index=i;
+            JSONObject item=array.optJSONObject(i); if(item==null)continue; final int index=i; final JSONObject selected=item;
             String type=item.optString("type","text");
-            String[] labels={"clock","date","text","pill","button","ring"};
-            String[] titles={"数字时钟","日期","文字签名","胶囊按钮样式","按钮样式","装饰圆环"};
-            String label=type;
-            for(int n=0;n<labels.length;n++)if(labels[n].equals(type))label=titles[n];
-            actionCard(label+" · "+item.optString("text",""),"位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"%  ·  尺寸 "+item.optInt("w",80)+"% × "+item.optInt("h",16)+"%  ·  点击编辑",()->editWidget(index,item));
-            actionCard("删除控件 "+(index+1),"从自定义布局中移除此控件",()->{
-                JSONArray current=readWidgetLayout(); JSONArray next=new JSONArray();
-                for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
-                saveWidgetLayout(next); showPage(1);
-            });
+            actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"% · 点击编辑",()->editWidget(index,selected));
         }
-        card("时钟样式", "数字时钟支持 24 小时、12 小时、上下分行、秒钟和 AM/PM 等排版；文字控件支持系统字体或已导入字体。胶囊按钮目前是视觉控件，不会在锁屏状态执行启动应用等操作。");
-        card("兼容性边界", "优先挂载在 SystemUI 的 NotificationPanelView 全屏容器；若 ROM 不提供该容器，则回退到 KeyguardStatusView。X/Y 与宽高按容器百分比计算。若 ROM 的视图结构不同，控件会安全跳过；不能把未验证的 ROM 兼容性说成百分之百。");
+        card("控件说明", "时钟、日期、文字和胶囊均提供多种预设。胶囊是视觉控件，不会执行锁屏快捷操作。");
     }
 
+    private void showWidgetPresets(JSONObject item,Runnable done){
+        String type=item.optString("type","text"); String[] names;
+        if("clock".equals(type)) names=new String[]{"经典大号数字","极简细体","上下分行","数字 + 秒钟","12 小时制","宽字距","粗体紧凑","海报双行","角落小钟","超大居中"};
+        else if("date".equals(type)) names=new String[]{"完整星期日期","短日期","年月日","星期 + 日期","月份标题"};
+        else if("text".equals(type)) names=new String[]{"极简签名","细体文字","粗体标题","衬线杂志体","等宽科技风"};
+        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"半透明胶囊","实色圆角标签","描边胶囊","柔和磨砂块","紧凑小标签"};
+        else names=new String[]{"细线圆环","粗线圆环","双层圆环","圆环底盘","弧形装饰"};
+        new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
+            try{ item.put("style",n);
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20);}
+                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
+                else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
+                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
+                else {item.put("w",26);item.put("h",26);}
+                done.run();
+            }catch(Throwable error){Toast.makeText(this,"应用预设失败",Toast.LENGTH_SHORT).show();}
+        }).show();
+    }
     private void editWidget(int index, JSONObject original) {
         LinearLayout form=new LinearLayout(this); form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(16),dp(8),dp(16),dp(8));
         ScrollView scroll=new ScrollView(this); scroll.addView(form);
+        TextView presetPicker=new TextView(this); presetPicker.setText("选择其他样式预设"); presetPicker.setTextColor(PRIMARY); presetPicker.setTextSize(14); presetPicker.setPadding(0,dp(8),0,dp(8)); form.addView(presetPicker); presetPicker.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
         java.util.LinkedHashMap<String,EditText> fields=new java.util.LinkedHashMap<>();
         String[][] specs={
             {"text","文字 / 签名","Water"},{"x","横向位置 %","8"},{"y","纵向位置 %","8"},
@@ -925,5 +932,24 @@ public class SettingsActivity extends Activity {
         else if(value instanceof Integer) editor.putInt(key, (Integer)value);
         editor.commit();
         OxygenApplication.syncPreferences(this);
+    }
+    private final class WidgetPreviewView extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final JSONArray items; private int selected=-1; private float lastX,lastY;
+        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas); float w=getWidth(),h=getHeight(); paint.setColor(0xff171b27); canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
+            paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffe8eaf2);paint.setTextSize(dp(13));canvas.drawText("星期五 · 11月27日",w/2,h*.11f,paint);
+            paint.setColor(0xffbfc5d4);paint.setTextSize(dp(12));canvas.drawText("锁屏预览",w/2,h*.18f,paint);
+            for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null)continue;float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;String type=o.optString("type","text");
+                try{paint.setColor(Color.parseColor(o.optString("background","#00000000")));if(Color.alpha(paint.getColor())>0)canvas.drawRoundRect(x,y,x+ww,y+hh,dp(10),dp(10),paint);}catch(Throwable ignored){}
+                try{paint.setColor(Color.parseColor(o.optString("color","#FFFFFFFF")));}catch(Throwable e){paint.setColor(Color.WHITE);}paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(Math.max(10,o.optInt("size",20)*.48f)));
+                if("ring".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));canvas.drawCircle(x+ww/2,y+hh/2,Math.min(ww,hh)*.38f,paint);paint.setStyle(Paint.Style.FILL);}else{String label="clock".equals(type)?"10:08":"date".equals(type)?"FRI, NOV 27":o.optString("text","Water");canvas.drawText(label,x+ww/2,y+hh*.68f,paint);}
+                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(5),dp(5),paint);paint.setStyle(Paint.Style.FILL);}
+            }
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent event){float x=event.getX(),y=event.getY();if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=x;lastY=y;selected=-1;for(int i=items.length()-1;i>=0;i--){JSONObject o=items.optJSONObject(i);if(o==null)continue;float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f,ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;if(x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh){selected=i;break;}}invalidate();return true;}
+            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE&&selected>=0){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth())),dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();return true;}
+            if(event.getAction()==android.view.MotionEvent.ACTION_UP){if(selected>=0){saveWidgetLayout(items);JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}performClick();return true;}return true;}
+        @Override public boolean performClick(){super.performClick();return true;}
     }
 }
