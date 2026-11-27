@@ -26,9 +26,7 @@ final class LockscreenWidgetComposer {
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
-    private static volatile boolean shadeHidden;
-    private static volatile boolean qsExpanded;
-    private static volatile boolean credentialHidden;
+    private static volatile long unlockGeneration;
     private static final String TAG = "WaterWidget";
 
     private LockscreenWidgetComposer() {}
@@ -167,51 +165,6 @@ final class LockscreenWidgetComposer {
         }
     }
 
-    static void setShadeHidden(boolean hidden) {
-        if (shadeHidden == hidden) return;
-        shadeHidden = hidden;
-        updateLayerVisibility();
-    }
-
-    /** Quick Settings is a separate state from notification-shade expansion on some ROMs. */
-    static void setQsExpanded(boolean expanded) {
-        if (qsExpanded == expanded) return;
-        qsExpanded = expanded;
-        updateLayerVisibility();
-    }
-
-    static void setCredentialHidden(boolean hidden) {
-        if (credentialHidden == hidden) return;
-        credentialHidden = hidden;
-        updateLayerVisibility();
-    }
-
-    private static boolean isHiddenOutsideLockscreenClockPage() {
-        return shadeHidden || qsExpanded || credentialHidden;
-    }
-
-    private static void updateLayerVisibility() {
-        final boolean hidden = isHiddenOutsideLockscreenClockPage();
-        final int visibility = hidden ? View.INVISIBLE : View.VISIBLE;
-        final java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
-        synchronized (LAYERS) {
-            for (WeakReference<FrameLayout> ref : LAYERS.values()) {
-                FrameLayout layer = ref == null ? null : ref.get();
-                if (layer != null) layers.add(layer);
-            }
-        }
-        for (FrameLayout layer : layers) {
-            Runnable update = () -> {
-                if (layer.getParent() == null || layer.getVisibility() == visibility) return;
-                layer.animate().cancel();
-                if (!hidden) layer.setAlpha(1f);
-                layer.setVisibility(visibility);
-            };
-            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) update.run();
-            else layer.post(update);
-        }
-    }
-
     /**
      * Attach widgets to the dedicated KeyguardStatusView, as in the earlier stable
      * implementation. Never attach the lockscreen overlay to the shared SystemUI root.
@@ -283,9 +236,10 @@ final class LockscreenWidgetComposer {
             }
 
             final FrameLayout target = layer;
+            final long renderGeneration = unlockGeneration;
             host.post(() -> {
                 try {
-                    if (getLayer(host) != target) return;
+                    if (renderGeneration != unlockGeneration || getLayer(host) != target) return;
                     if (!host.isAttachedToWindow()) {
                         target.setVisibility(View.INVISIBLE);
                         retryWhenAttached(host, view, prefs);
@@ -304,8 +258,7 @@ final class LockscreenWidgetComposer {
                         return;
                     }
                     target.setAlpha(1f);
-                    target.setVisibility(isHiddenOutsideLockscreenClockPage()
-                            ? View.INVISIBLE : View.VISIBLE);
+                    target.setVisibility(View.VISIBLE);
                     rebuild(host, target, raw, prefs);
                     android.util.Log.i(TAG, "Lockscreen layer rendered: children="
                             + target.getChildCount() + ", root=" + host.getWidth()
@@ -320,29 +273,34 @@ final class LockscreenWidgetComposer {
         }
     }
 
+    /** Unlock is the only dismissal rule: immediately remove every widget layer. */
     static void dismissForUnlock() {
-        final java.util.ArrayList<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
-                new java.util.ArrayList<>();
-        shadeHidden = false;
-        qsExpanded = false;
-        credentialHidden = false;
-        synchronized (LAYERS) { snapshot.addAll(LAYERS.entrySet()); }
-        for (Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
-            final ViewGroup root = entry.getKey();
-            final FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
-            if (root == null || layer == null) continue;
-            Runnable fade = () -> {
-                if (layer.getParent() == null) { removeLayer(root); return; }
-                layer.animate().cancel();
-                layer.animate().alpha(0f)
-                        .setDuration(90L)
-                        .setInterpolator(new android.view.animation.AccelerateInterpolator())
-                        .withEndAction(() -> removeLayer(root))
-                        .start();
-            };
-            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) fade.run();
-            else root.post(fade);
+        unlockGeneration++;
+        final java.util.ArrayList<ViewGroup> roots = new java.util.ArrayList<>();
+        synchronized (LAYERS) { roots.addAll(LAYERS.keySet()); }
+        synchronized (KEYGUARD_RETRIES) {
+            for (Map.Entry<ViewGroup, Runnable> entry : KEYGUARD_RETRIES.entrySet()) {
+                ViewGroup root = entry.getKey();
+                if (root != null && entry.getValue() != null) root.removeCallbacks(entry.getValue());
+            }
+            KEYGUARD_RETRIES.clear();
         }
+        synchronized (ATTACH_RETRIES) {
+            for (Map.Entry<View, View.OnAttachStateChangeListener> entry : ATTACH_RETRIES.entrySet()) {
+                View host = entry.getKey();
+                if (host != null && entry.getValue() != null) {
+                    host.removeOnAttachStateChangeListener(entry.getValue());
+                }
+            }
+            ATTACH_RETRIES.clear();
+        }
+        for (ViewGroup root : roots) {
+            if (root == null) continue;
+            Runnable remove = () -> removeLayer(root);
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) remove.run();
+            else root.post(remove);
+        }
+        android.util.Log.i(TAG, "Unlock detected: all lockscreen widget layers and retries removed");
     }
 
     private static FrameLayout getLayer(ViewGroup root) {
@@ -356,6 +314,9 @@ final class LockscreenWidgetComposer {
 
     private static void removeLayer(ViewGroup root) {
         cancelKeyguardRetry(root);
+        View.OnAttachStateChangeListener pendingAttach;
+        synchronized (ATTACH_RETRIES) { pendingAttach = ATTACH_RETRIES.remove(root); }
+        if (pendingAttach != null) root.removeOnAttachStateChangeListener(pendingAttach);
         FrameLayout old;
         synchronized (LAYERS) {
             WeakReference<FrameLayout> ref = LAYERS.remove(root);
