@@ -130,8 +130,6 @@ public class FingerprintFxEntry extends XposedModule {
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
-                hookKeyguardBouncer(loader);
-                hookNotificationShade(loader);
                 hookSystemUiCustomization(loader);
 
                 hookSuperIslandMedia(loader);
@@ -173,6 +171,9 @@ public class FingerprintFxEntry extends XposedModule {
                         // Visibility can change while opening the notification shade; it is
                         // not proof of an unlock. Only KeyguardViewMediator completion dismisses.
                         showBottomIndicator(owner, visible);
+                        if (!visible) {
+                            LockscreenWidgetComposer.dismissForUnlock();
+                        }
                         if (visible) {
                             // KeyguardManager may report "unlocked" briefly while SystemUI is
                             // constructing the lockscreen hierarchy. Retry after that transition.
