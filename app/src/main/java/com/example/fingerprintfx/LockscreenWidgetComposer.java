@@ -121,18 +121,7 @@ final class LockscreenWidgetComposer {
         if("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
         TextView t;
         if("clock".equals(type)) {
-            TextClock c=new TextClock(host.getContext());
-            String[] formats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"};
-            String f=o.optString("format",formats[style]); if(style==2||style==7) f="HH'\n'mm";
-            c.setFormat12Hour(f); c.setFormat24Hour(f);
-            Typeface[] faces={Typeface.create("sans-serif-medium",0),Typeface.create("sans-serif-light",0),
-                    Typeface.create("sans-serif",Typeface.BOLD),Typeface.create("sans-serif-condensed",0),
-                    Typeface.create("sans-serif-rounded",0),Typeface.create("sans-serif-light",0),
-                    Typeface.create("serif",0),Typeface.create("serif",Typeface.BOLD),
-                    Typeface.create("sans-serif-light",0),Typeface.create("sans-serif",Typeface.BOLD)};
-            c.setTypeface(faces[style]); if(style==5)c.setLetterSpacing(.08f); if(style==6)c.setLetterSpacing(.03f);
-            if(style==0||style==9)c.setShadowLayer(dp(host,2),0,dp(host,1),0x66000000);
-            t=c;
+            return new ClockStyleView(host.getContext(),color,bg,alpha,style);
         } else if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
             String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
@@ -165,6 +154,40 @@ final class LockscreenWidgetComposer {
         return t;
     }
 
+    /** Ten distinct clock compositions, not merely ten font substitutions. */
+    private static final class ClockStyleView extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int color,bg,alpha,style;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable tick=new Runnable(){public void run(){invalidate();if(isAttachedToWindow())handler.postDelayed(this,1000);}};
+        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
+        @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
+        void drawText(Canvas c,String t,float x,float y,float z,String family,int weight,Paint.Align align){
+            p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setTextSize(z);p.setTypeface(Typeface.create(family,weight));p.setTextAlign(align);p.setStyle(Paint.Style.FILL);p.clearShadowLayer();c.drawText(t,x,y,p);
+        }
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float w=getWidth(),h=getHeight(),x=w/2f,y=h/2f;
+            java.util.Calendar n=java.util.Calendar.getInstance();
+            String hh=String.format(java.util.Locale.getDefault(),"%02d",n.get(java.util.Calendar.HOUR_OF_DAY));
+            String mm=String.format(java.util.Locale.getDefault(),"%02d",n.get(java.util.Calendar.MINUTE));
+            String ss=String.format(java.util.Locale.getDefault(),"%02d",n.get(java.util.Calendar.SECOND));
+            String h12=String.valueOf((n.get(java.util.Calendar.HOUR)%12)==0?12:n.get(java.util.Calendar.HOUR)%12);
+            String ap=n.get(java.util.Calendar.AM_PM)==0?"AM":"PM";
+            switch(style){
+                case 0: drawText(c,hh,x-w*.43f,y+h*.23f,h*.76f,"sans-serif",Typeface.BOLD,Paint.Align.LEFT);drawText(c,mm,x+w*.13f,y+h*.22f,h*.40f,"sans-serif-medium",0,Paint.Align.LEFT);break;
+                case 1: drawText(c,hh+" "+mm,x,y+h*.14f,h*.62f,"sans-serif-light",0,Paint.Align.CENTER);p.setColor(color);p.setAlpha(alpha*2);p.setStrokeWidth(dp(this,1));c.drawLine(x,y-h*.34f,x,y-h*.24f,p);break;
+                case 2: drawText(c,hh,x,y-h*.01f,h*.47f,"sans-serif-medium",0,Paint.Align.CENTER);drawText(c,mm,x,y+h*.47f,h*.47f,"sans-serif-light",0,Paint.Align.CENTER);break;
+                case 3: drawText(c,hh+":"+mm,x,y+h*.10f,h*.46f,"monospace",Typeface.BOLD,Paint.Align.CENTER);drawText(c,ss,x,y+h*.45f,h*.18f,"monospace",0,Paint.Align.CENTER);break;
+                case 4: drawText(c,h12+":"+mm,x,y+h*.10f,h*.50f,"sans-serif-rounded",0,Paint.Align.CENTER);drawText(c,ap,x,y+h*.42f,h*.15f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
+                case 5: drawText(c,hh+" : "+mm,x,y+h*.10f,h*.40f,"sans-serif-light",0,Paint.Align.CENTER);drawText(c,"LOCAL TIME",x,y+h*.42f,h*.11f,"sans-serif-medium",0,Paint.Align.CENTER);break;
+                case 6: drawText(c,hh+"."+mm,x,y+h*.10f,h*.52f,"serif",0,Paint.Align.CENTER);p.setColor(color);p.setAlpha(alpha*2);p.setStrokeWidth(dp(this,1));c.drawLine(x-w*.28f,y+h*.23f,x+w*.28f,y+h*.23f,p);drawText(c,new java.text.SimpleDateFormat("EEEE",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),x,y+h*.43f,h*.11f,"serif",Typeface.BOLD,Paint.Align.CENTER);break;
+                case 7: drawText(c,hh,x-w*.42f,y+h*.02f,h*.68f,"sans-serif-black",0,Paint.Align.LEFT);drawText(c,mm,x+w*.02f,y+h*.40f,h*.34f,"sans-serif-light",0,Paint.Align.LEFT);break;
+                case 8: drawText(c,h12+":"+mm+" "+ap,x,y+h*.10f,h*.27f,"sans-serif-light",0,Paint.Align.CENTER);break;
+                default: drawText(c,hh+":"+mm,x,y+h*.16f,h*.62f,"sans-serif-black",0,Paint.Align.CENTER);drawText(c,"TIME",x,y+h*.43f,h*.12f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
+            }
+        }
+    }
     private static final class AnalogClock extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final int color,bg,alpha,style;
         AnalogClock(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
