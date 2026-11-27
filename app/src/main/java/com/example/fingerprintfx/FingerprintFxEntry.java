@@ -116,7 +116,7 @@ public class FingerprintFxEntry extends XposedModule {
                                 roots = new ArrayList<>(observedSystemUiRoots.keySet());
                             }
                             for (View root : roots) {
-                                if (root != null) applySystemUiCustomizationTree(root);
+                                if (root != null) scheduleSystemUiCustomization(root);
                             }
                         });
                     };
