@@ -169,7 +169,7 @@ public class FingerprintFxEntry extends XposedModule {
                     Object owner = chain.getThisObject();
                     if (handler != null) handler.post(() -> {
                         showBottomIndicator(owner, visible);
-                        if (!visible) recordUnlockForDesktop();
+                        if (!visible) { LockscreenWidgetComposer.dismissForUnlock(); recordUnlockForDesktop(); }
                     });
                     Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
                     return result;
@@ -202,6 +202,7 @@ public class FingerprintFxEntry extends XposedModule {
                     hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept(chain -> {
                                 Object result = chain.proceed();
+                                LockscreenWidgetComposer.dismissForUnlock();
                                 recordUnlockForDesktop();
                                 Log.i(TAG, "Keyguard completion observed via "
                                         + chain.getExecutable().getDeclaringClass().getName()
