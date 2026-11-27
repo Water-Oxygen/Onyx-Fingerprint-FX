@@ -48,6 +48,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static final String MODULE = "com.example.fingerprintfx";
     private static volatile WeakReference<Activity> launcherActivity = new WeakReference<>(null);
     private static volatile android.content.BroadcastReceiver launcherUnlockReceiver;
+    private static volatile android.content.BroadcastReceiver systemUiScreenReceiver;
     private static volatile Handler mainHandler;
     private static volatile Context appContext;
     private static volatile Overlay overlay;
@@ -156,6 +157,57 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
 
+    /**
+     * Re-scan the already observed SystemUI windows several times after a screen-on
+     * or keyguard-visible transition. On some Android 11 ROMs the keyguard state,
+     * status view and full-screen shade host become ready in separate frames.
+     */
+    private static void scheduleLockscreenWidgetRecovery(String reason) {
+        Handler handler = mainHandler;
+        if (handler == null) return;
+        final long[] delays = new long[]{160L, 420L, 900L, 1600L};
+        for (long delay : delays) {
+            handler.postDelayed(() -> {
+                android.content.SharedPreferences prefs = remotePrefs;
+                if (prefs == null || !prefs.getBoolean("lockscreen_widgets_enabled", false)) return;
+                refreshObservedSystemUiRoots();
+                Log.d(TAG, "Lockscreen widget recovery scan: reason=" + reason
+                        + ", delay=" + delay + "ms");
+            }, delay);
+        }
+    }
+
+    /** Screen-off is deliberately non-destructive; screen-on requests a bounded remount check. */
+    private static void registerSystemUiScreenReceiver(Context context) {
+        if (context == null || systemUiScreenReceiver != null) return;
+        synchronized (FingerprintFxEntry.class) {
+            if (systemUiScreenReceiver != null) return;
+            try {
+                android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(Context receiverContext, Intent intent) {
+                        if (intent == null) return;
+                        String action = intent.getAction();
+                        if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                            Log.i(TAG, "Screen on observed; scheduling lockscreen widget recovery");
+                            scheduleLockscreenWidgetRecovery("screen-on");
+                        } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                            // Keep the current layer and its configuration; do not treat sleep as unlock.
+                            Log.d(TAG, "Screen off observed; preserving lockscreen widget state");
+                        }
+                    }
+                };
+                android.content.IntentFilter filter = new android.content.IntentFilter();
+                filter.addAction(Intent.ACTION_SCREEN_ON);
+                filter.addAction(Intent.ACTION_SCREEN_OFF);
+                context.registerReceiver(receiver, filter);
+                systemUiScreenReceiver = receiver;
+                Log.i(TAG, "SystemUI screen lifecycle receiver registered");
+            } catch (Throwable error) {
+                Log.w(TAG, "Unable to register SystemUI screen lifecycle receiver", error);
+            }
+        }
+    }
+
     private void hookKeyguardVisibility(ClassLoader loader) {
         // Hook the monitor's actual state transition, not only the callback base class.
         // OEM callback implementations may override onKeyguardVisibilityChanged.
@@ -177,9 +229,7 @@ public class FingerprintFxEntry extends XposedModule {
                         // transition. It is not an unlock signal. Only the mediator's
                         // completed-unlock hook removes lockscreen widgets.
                         if (visible) {
-                            // One bounded refresh is enough; repeated whole-tree scans
-                            // during keyguard entrance can stall SystemUI's main thread.
-                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 420L);
+                            scheduleLockscreenWidgetRecovery("keyguard-visible");
                         }
                     });
                     Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
@@ -2872,6 +2922,7 @@ public class FingerprintFxEntry extends XposedModule {
                             if ("com.android.systemui".equals(packageName)) {
                                 // Create the fingerprint overlay lazily, only when requested.
                                 if (overlay == null) overlay = new Overlay(appContext);
+                                registerSystemUiScreenReceiver(appContext);
                             } else if ("com.android.launcher3".equals(packageName)) {
                                 registerLauncherUnlockReceiver(appContext);
                             }
