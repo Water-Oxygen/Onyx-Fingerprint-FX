@@ -14,6 +14,7 @@ public class CrashProtectionReceiver extends BroadcastReceiver {
      * so a stale preference cannot crash the process-start receiver. */
     private static long readLongCompat(SharedPreferences prefs, String key, long fallback) {
         try {
+            // Number covers legacy Integer and current Long preference encodings.
             Object value = prefs.getAll().get(key);
             return value instanceof Number ? ((Number) value).longValue() : fallback;
         } catch (Throwable ignored) {
