@@ -169,7 +169,9 @@ final class LockscreenWidgetComposer {
             int size,int alpha,int radius,int style,JSONObject o,SharedPreferences prefs) {
         if("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
         if("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
-        if("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style);
+        if("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style,
+                color(o.optString("batteryBarColor", o.optString("color","#FFFFFFFF")), Color.WHITE),
+                color(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), Color.WHITE));
         if("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
         if("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
         TextView t;
@@ -258,9 +260,61 @@ final class LockscreenWidgetComposer {
         }
     }
     private static final class BatteryTile extends View {
-        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;final int level;
-        BatteryTile(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;int v=50;try{android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100)v=q;}}catch(Throwable ignored){}level=v;}
-        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(this,12),dp(this,12),p);p.setColor(color);p.setTextSize(Math.max(dp(this,12),h*.34f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);canvas.drawText(level+"%",dp(this,10),h*.43f,p);float left=dp(this,10),top=h*.62f,right=w-dp(this,10),bottom=h*.78f;p.setColor(color&0x55ffffff);canvas.drawRoundRect(left,top,right,bottom,dp(this,6),dp(this,6),p);p.setColor(color);canvas.drawRoundRect(left,top,left+(right-left)*level/100f,bottom,dp(this,6),dp(this,6),p);}
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int color,bg,alpha,style,barColor,boltColor;
+        int level=50;
+        boolean charging=false;
+        final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
+                if (intent != null) updateBattery(intent);
+            }
+        };
+        BatteryTile(android.content.Context c,int color,int bg,int alpha,int style,int barColor,int boltColor){
+            super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;
+            this.barColor=barColor;this.boltColor=boltColor;
+            try {
+                android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);
+                if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100)level=q;}
+            } catch(Throwable ignored){}
+        }
+        private void updateBattery(android.content.Intent intent) {
+            level=Math.max(0,Math.min(100,intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,level)));
+            int status=intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS,android.os.BatteryManager.BATTERY_STATUS_UNKNOWN);
+            charging=status==android.os.BatteryManager.BATTERY_STATUS_CHARGING
+                    || status==android.os.BatteryManager.BATTERY_STATUS_FULL;
+            invalidate();
+        }
+        @Override protected void onAttachedToWindow(){
+            super.onAttachedToWindow();
+            android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);
+            android.content.Intent sticky=getContext().registerReceiver(batteryReceiver,filter);
+            if(sticky!=null)updateBattery(sticky);
+        }
+        @Override protected void onDetachedFromWindow(){
+            try{getContext().unregisterReceiver(batteryReceiver);}catch(Throwable ignored){}
+            super.onDetachedFromWindow();
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float w=getWidth(),h=getHeight();
+            p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+            p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(this,12),dp(this,12),p);
+            p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setTextSize(Math.max(dp(this,12),h*.34f));
+            p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(level+"%",dp(this,10),h*.43f,p);
+            float left=dp(this,10),top=h*.62f,right=w-dp(this,10),bottom=h*.78f;
+            p.setColor(barColor);p.setAlpha(Math.round(alpha*2.55f*.25f));
+            canvas.drawRoundRect(left,top,right,bottom,dp(this,6),dp(this,6),p);
+            p.setAlpha(Math.round(alpha*2.55f));
+            canvas.drawRoundRect(left,top,left+(right-left)*level/100f,bottom,dp(this,6),dp(this,6),p);
+            if(charging){
+                float bx=w-dp(this,20),by=h*.30f,bw=dp(this,10),bh=h*.42f;
+                android.graphics.Path bolt=new android.graphics.Path();
+                bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
+                bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
+                bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
+                p.setColor(boltColor);p.setAlpha(Math.round(alpha*2.55f));canvas.drawPath(bolt,p);
+            }
+        }
     }
     private static final class CalendarTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;
