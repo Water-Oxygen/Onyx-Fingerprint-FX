@@ -42,7 +42,7 @@ final class LockscreenWidgetComposer {
             JSONObject item = array.optJSONObject(i);
             if (item == null || !item.optBoolean("enabled", true)) continue;
             String type = item.optString("type", "");
-            if ("clock".equals(type) || "date".equals(type) || "text".equals(type)
+            if ("clock".equals(type) || "analog".equals(type) || "date".equals(type) || "calendar".equals(type) || "weather".equals(type) || "battery".equals(type) || "text".equals(type)
                     || "pill".equals(type) || "button".equals(type) || "ring".equals(type)) { hasRenderable = true; break; }
         }
         if (!hasRenderable) { removeLayer(host); return; }
@@ -115,6 +115,10 @@ final class LockscreenWidgetComposer {
     private static View make(ViewGroup host,String type,String value,int color,int bg,
             int size,int alpha,int radius,int style,JSONObject o,SharedPreferences prefs) {
         if("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
+        if("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
+        if("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style);
+        if("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
+        if("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
         TextView t;
         if("clock".equals(type)) {
             TextClock c=new TextClock(host.getContext());
@@ -161,6 +165,36 @@ final class LockscreenWidgetComposer {
         return t;
     }
 
+    private static final class AnalogClock extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final int color,bg,alpha,style;
+        AnalogClock(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        @Override protected void onDraw(Canvas canvas){
+            float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.43f;
+            p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.FILL);
+            if(bg!=Color.TRANSPARENT){p.setColor(bg);canvas.drawCircle(cx,cy,r,p);}
+            p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*.045f));canvas.drawCircle(cx,cy,r,p);
+            for(int i=0;i<12;i++){double a=Math.PI*i/6-Math.PI/2;float inner=r*(i%3==0?.78f:.88f);p.setStrokeWidth(i%3==0?dp(getContext(),2):dp(getContext(),1));canvas.drawLine(cx+(float)Math.cos(a)*inner,cy+(float)Math.sin(a)*inner,cx+(float)Math.cos(a)*r*.94f,cy+(float)Math.sin(a)*r*.94f,p);}
+            java.util.Calendar now=java.util.Calendar.getInstance();double hour=(now.get(java.util.Calendar.HOUR)%12+now.get(java.util.Calendar.MINUTE)/60.0)*Math.PI/6-Math.PI/2;double minute=(now.get(java.util.Calendar.MINUTE)+now.get(java.util.Calendar.SECOND)/60.0)*Math.PI/30-Math.PI/2;
+            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(2,r*.07f));canvas.drawLine(cx,cy,cx+(float)Math.cos(hour)*r*.48f,cy+(float)Math.sin(hour)*r*.48f,p);
+            p.setStrokeWidth(Math.max(1, r*.035f));canvas.drawLine(cx,cy,cx+(float)Math.cos(minute)*r*.72f,cy+(float)Math.sin(minute)*r*.72f,p);
+            p.setStyle(Paint.Style.FILL);canvas.drawCircle(cx,cy,dp(getContext(),3),p);
+        }
+    }
+    private static final class BatteryTile extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;final int level;
+        BatteryTile(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;int v=50;try{android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100)v=q;}}catch(Throwable ignored){}level=v;}
+        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(getContext(),12),dp(getContext(),12),p);p.setColor(color);p.setTextSize(Math.max(dp(getContext(),12),h*.34f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);canvas.drawText(level+"%",dp(getContext(),10),h*.43f,p);float left=dp(getContext(),10),top=h*.62f,right=w-dp(getContext(),10),bottom=h*.78f;p.setColor(color&0x55ffffff);canvas.drawRoundRect(left,top,right,bottom,dp(getContext(),6),dp(getContext(),6),p);p.setColor(color);canvas.drawRoundRect(left,top,left+(right-left)*level/100f,bottom,dp(getContext(),6),dp(getContext(),6),p);}
+    }
+    private static final class CalendarTile extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;
+        CalendarTile(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(getContext(),14),dp(getContext(),14),p);java.util.Calendar n=java.util.Calendar.getInstance();p.setColor(color);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.48f);canvas.drawText(String.valueOf(n.get(java.util.Calendar.DAY_OF_MONTH)),w*.5f,h*.58f,p);p.setTextSize(h*.17f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(new java.text.SimpleDateFormat("EEE · MMM",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),w*.5f,h*.82f,p);}
+    }
+    private static final class WeatherTile extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;final String label;
+        WeatherTile(android.content.Context c,int color,int bg,int alpha,int style,String label){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.label=label==null?"天气":label;}
+        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.FILL);p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);canvas.drawRoundRect(0,0,w,h,dp(getContext(),14),dp(getContext(),14),p);p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.48f);canvas.drawText("☼",dp(getContext(),10),h*.58f,p);p.setTextSize(h*.2f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(label,dp(getContext(),10),h*.83f,p);}
+    }
     private static final class Ring extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int c,b,a,s;
