@@ -934,22 +934,73 @@ public class SettingsActivity extends Activity {
         OxygenApplication.syncPreferences(this);
     }
     private final class WidgetPreviewView extends View {
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final JSONArray items; private int selected=-1; private float lastX,lastY; private boolean dragged=false;
-        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final JSONArray items;
+        private int selected=-1;
+        private float lastX,lastY;
+        private boolean dragged=false;
+        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+        private boolean hit(float x,float y,int i){
+            JSONObject o=items.optJSONObject(i); if(o==null||!o.optBoolean("enabled",true))return false;
+            float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f;
+            float ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;
+            return x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh;
+        }
         @Override protected void onDraw(Canvas canvas){
-            super.onDraw(canvas); float w=getWidth(),h=getHeight(); paint.setColor(0xff171b27); canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
-            paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffe8eaf2);paint.setTextSize(dp(13));canvas.drawText("星期五 · 11月27日",w/2,h*.11f,paint);
-            paint.setColor(0xffbfc5d4);paint.setTextSize(dp(12));canvas.drawText("锁屏预览",w/2,h*.18f,paint);
-            for(int i=0;i<items.length();i++){JSONObject o=items.optJSONObject(i);if(o==null)continue;float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;String type=o.optString("type","text");
+            super.onDraw(canvas);float w=getWidth(),h=getHeight();
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff171b27);canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
+            paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);
+            paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffe8eaf2);paint.setTextSize(dp(13));canvas.drawText("星期五 · 11月27日",w/2,h*.11f,paint);
+            paint.setColor(0xffbfc5d4);paint.setTextSize(dp(12));canvas.drawText("锁屏预览 · 点选控件后拖动",w/2,h*.18f,paint);
+            for(int i=0;i<items.length();i++){
+                JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))continue;
+                float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
+                String type=o.optString("type","text");
                 try{paint.setColor(Color.parseColor(o.optString("background","#00000000")));if(Color.alpha(paint.getColor())>0)canvas.drawRoundRect(x,y,x+ww,y+hh,dp(10),dp(10),paint);}catch(Throwable ignored){}
-                try{paint.setColor(Color.parseColor(o.optString("color","#FFFFFFFF")));}catch(Throwable e){paint.setColor(Color.WHITE);}paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(Math.max(10,o.optInt("size",20)*.48f)));
-                if("ring".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));canvas.drawCircle(x+ww/2,y+hh/2,Math.min(ww,hh)*.38f,paint);paint.setStyle(Paint.Style.FILL);}else{String label="clock".equals(type)?"10:08":"date".equals(type)?"FRI, NOV 27":o.optString("text","Water");canvas.drawText(label,x+ww/2,y+hh*.68f,paint);}
-                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(5),dp(5),paint);paint.setStyle(Paint.Style.FILL);}
+                try{paint.setColor(Color.parseColor(o.optString("color","#FFFFFFFF")));}catch(Throwable e){paint.setColor(Color.WHITE);}
+                paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(Math.max(10,(int)(o.optInt("size",20)*.48f))));
+                if("ring".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));canvas.drawCircle(x+ww/2,y+hh/2,Math.min(ww,hh)*.38f,paint);paint.setStyle(Paint.Style.FILL);}
+                else{String label="clock".equals(type)?"10:08":"date".equals(type)?"FRI, NOV 27":o.optString("text","Water");canvas.drawText(label,x+ww/2,y+hh*.68f,paint);}
+                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);paint.setColor(0xffb69cff);canvas.drawCircle(x+ww,y+hh,dp(4),paint);}
             }
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent event){float x=event.getX(),y=event.getY();if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=x;lastY=y;dragged=false;selected=-1;for(int i=items.length()-1;i>=0;i--){JSONObject o=items.optJSONObject(i);if(o==null)continue;float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f,ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;if(x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh){selected=i;break;}}invalidate();return true;}
-            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE&&selected>=0){if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(3))dragged=true;JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth())),dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();return true;}
-            if(event.getAction()==android.view.MotionEvent.ACTION_UP){if(selected>=0){saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();}performClick();return true;}return true;}
+        @Override public boolean onTouchEvent(android.view.MotionEvent event){
+            float x=event.getX(),y=event.getY();
+            switch(event.getActionMasked()){
+                case android.view.MotionEvent.ACTION_DOWN:
+                    selected=-1;
+                    for(int i=items.length()-1;i>=0;i--)if(hit(x,y,i)){selected=i;break;}
+                    if(selected<0){invalidate();return false;}
+                    lastX=x;lastY=y;dragged=false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    invalidate();return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if(selected<0)return false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(2))dragged=true;
+                    if(dragged){
+                        JSONObject o=items.optJSONObject(selected);
+                        if(o!=null)try{
+                            int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));
+                            int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));
+                            o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));
+                            o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));
+                        }catch(Throwable ignored){}
+                        lastX=x;lastY=y;invalidate();
+                    }return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    if(selected>=0){
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        saveWidgetLayout(items);
+                        if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}
+                        else Toast.makeText(SettingsActivity.this,"仅选中控件已移动，位置已保存",Toast.LENGTH_SHORT).show();
+                        performClick();return true;
+                    }return false;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;
+            }
+            return true;
+        }
         @Override public boolean performClick(){super.performClick();return true;}
     }
 }
