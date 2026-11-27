@@ -214,7 +214,6 @@ public class FingerprintFxEntry extends XposedModule {
                             .intercept(chain -> {
                                 Object result = chain.proceed();
                                 LockscreenWidgetComposer.dismissForUnlock();
-                                recordUnlockForDesktop();
                                 Log.i(TAG, "Keyguard completion observed via "
                                         + chain.getExecutable().getDeclaringClass().getName()
                                         + "." + chain.getExecutable().getName());
@@ -1389,12 +1388,24 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     private static boolean isWidgetComposerView(View view) {
-        if (view == null) return false;
-        String name = view.getClass().getName();
-        if (name.startsWith("com.example.fingerprintfx.LockscreenWidgetComposer$")) return true;
-        Object tag = view.getTag();
-        return tag instanceof String
-                && ((String) tag).startsWith("water_lockscreen_widget_layer|");
+        // Widget children are nested below a tagged overlay container. Ignore the
+        // entire subtree, not only the container itself, or each child insertion
+        // can enqueue another full SystemUI hierarchy scan.
+        View current = view;
+        for (int depth = 0; current != null && depth < 20; depth++) {
+            String name = current.getClass().getName();
+            if (name.startsWith("com.example.fingerprintfx.LockscreenWidgetComposer$")) {
+                return true;
+            }
+            Object tag = current.getTag();
+            if (tag instanceof String
+                    && ((String) tag).startsWith("water_lockscreen_widget_layer|")) {
+                return true;
+            }
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return false;
     }
 
     private static void scheduleSystemUiCustomization(View view) {
@@ -2374,19 +2385,6 @@ public class FingerprintFxEntry extends XposedModule {
             Log.w(TAG, "Could not schedule desktop animation", error);
         }
     }
-    private static void recordUnlockForDesktop() {
-        try {
-            android.content.SharedPreferences prefs = remotePrefs;
-            if (prefs == null || !prefs.getBoolean("desktop_enabled", false)
-                    || prefs.getBoolean("auto_disabled", false)) return;
-            long stamp = System.currentTimeMillis();
-            prefs.edit().putLong("last_screen_unlock", stamp).commit();
-            Log.i(TAG, "Desktop unlock event recorded: " + stamp);
-        } catch (Throwable error) {
-            Log.w(TAG, "Could not record desktop unlock event", error);
-        }
-    }
-
     private static void runDesktopAnimation(Activity activity,
             android.content.SharedPreferences prefs, long stamp, int attempt) {
         try {
