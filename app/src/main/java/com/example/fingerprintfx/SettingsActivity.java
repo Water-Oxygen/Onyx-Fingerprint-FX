@@ -1019,7 +1019,7 @@ public class SettingsActivity extends Activity {
                 case android.view.MotionEvent.ACTION_MOVE:
                     if(selected<0)return false;getParent().requestDisallowInterceptTouchEvent(true);
                     if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(2))dragged=true;
-                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
+                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
                 case android.view.MotionEvent.ACTION_UP:
                     if(selected>=0){getParent().requestDisallowInterceptTouchEvent(false);saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();performClick();return true;}return false;
                 case android.view.MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;
