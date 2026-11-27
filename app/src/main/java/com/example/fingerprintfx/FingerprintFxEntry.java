@@ -131,6 +131,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardVisibility(loader);
                 hookKeyguardDone(loader);
                 hookKeyguardBouncer(loader);
+                hookNotificationShade(loader);
                 hookSystemUiCustomization(loader);
 
                 hookSuperIslandMedia(loader);
@@ -231,6 +232,51 @@ public class FingerprintFxEntry extends XposedModule {
      * Keep custom widgets out of the notification shade and credential-entry surface.
      * KeyguardBouncer.setExpansion follows shade expansion (0 = collapsed, 1 = expanded).
      */
+    /**
+     * Observe the actual notification panel expansion. KeyguardBouncer expansion is
+     * credential UI state and must never drive the shade visibility preference.
+     */
+    private void hookNotificationShade(ClassLoader loader) {
+        String[] candidates = new String[] {
+                "com.android.systemui.statusbar.phone.NotificationPanelViewController",
+                "com.android.systemui.statusbar.phone.PanelView"
+        };
+        for (String className : candidates) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                int count = 0;
+                for (Method method : type.getDeclaredMethods()) {
+                    String name = method.getName();
+                    Class<?>[] params = method.getParameterTypes();
+                    if (!("setExpandedFraction".equals(name) || "setExpandedHeight".equals(name))
+                            || params.length != 1 || params[0] != float.class) continue;
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                float value = ((Number) chain.getArg(0)).floatValue();
+                                boolean expanded = "setExpandedFraction".equals(name)
+                                        ? value > 0.005f : value > 1.0f;
+                                android.content.SharedPreferences prefs = remotePrefs;
+                                boolean enabled = prefs != null && prefs.getBoolean(
+                                        "lockscreen_widgets_hide_on_shade", true);
+                                LockscreenWidgetComposer.setShadeHidden(enabled && expanded);
+                                return result;
+                            });
+                    count++;
+                }
+                if (count > 0) {
+                    Log.i(TAG, "Notification shade expansion hooks installed for "
+                            + className + "=" + count);
+                    return;
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Notification shade class unavailable: " + className, error);
+            }
+        }
+        Log.w(TAG, "No compatible notification shade expansion hook found");
+    }
+
     private void hookKeyguardBouncer(ClassLoader loader) {
         try {
             Class<?> type = loader.loadClass("com.android.systemui.statusbar.phone.KeyguardBouncer");
@@ -238,20 +284,7 @@ public class FingerprintFxEntry extends XposedModule {
             for (Method method : type.getDeclaredMethods()) {
                 String name = method.getName();
                 Class<?>[] params = method.getParameterTypes();
-                if ("setExpansion".equals(name) && params.length == 1 && params[0] == float.class) {
-                    method.setAccessible(true);
-                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                            .intercept(chain -> {
-                                Object result = chain.proceed();
-                                float fraction = ((Number) chain.getArg(0)).floatValue();
-                                android.content.SharedPreferences prefs = remotePrefs;
-                                boolean hideOnShade = prefs == null || prefs.getBoolean(
-                                        "lockscreen_widgets_hide_on_shade", true);
-                                LockscreenWidgetComposer.setShadeHidden(hideOnShade && fraction > 0.005f);
-                                return result;
-                            });
-                    count++;
-                } else if ("show".equals(name)) {
+                if ("show".equals(name)) {
                     method.setAccessible(true);
                     hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                             .intercept(chain -> {
