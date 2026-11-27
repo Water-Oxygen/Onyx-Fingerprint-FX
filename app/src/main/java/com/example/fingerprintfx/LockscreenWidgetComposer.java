@@ -108,6 +108,30 @@ final class LockscreenWidgetComposer {
         } catch (Throwable error) { android.util.Log.e("WaterWidget", "Lockscreen widget hook failed safely", error); }
     }
 
+    /** Fade custom lockscreen widgets out as soon as SystemUI reports unlock. */
+    static void dismissForUnlock() {
+        final java.util.ArrayList<java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
+                new java.util.ArrayList<>();
+        synchronized (LAYERS) { snapshot.addAll(LAYERS.entrySet()); }
+        for (java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
+            final ViewGroup root = entry.getKey();
+            final WeakReference<FrameLayout> ref = entry.getValue();
+            final FrameLayout layer = ref == null ? null : ref.get();
+            if (root == null || layer == null) continue;
+            Runnable fade = () -> {
+                if (layer.getParent() == null) { removeLayer(root); return; }
+                layer.animate().cancel();
+                layer.animate().alpha(0f)
+                        .setDuration(90L)
+                        .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                        .withEndAction(() -> removeLayer(root))
+                        .start();
+            };
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) fade.run();
+            else root.post(fade);
+        }
+    }
+
     private static void removeLayer(ViewGroup root) {
         FrameLayout old;
         synchronized (LAYERS) {
