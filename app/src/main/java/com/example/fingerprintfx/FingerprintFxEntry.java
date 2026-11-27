@@ -1500,7 +1500,18 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_signature_position", 4) : 4);
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
-            if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
+            if (lockscreenClock) {
+                boolean hideNative = prefs.getBoolean("lockscreen_hide_native_clock", false)
+                        && hasViewType(view, "KeyguardClockSwitch");
+                if (hideNative) {
+                    view.setVisibility(View.GONE);
+                    styledSystemUiViews.put(view, signature + "|native-hidden");
+                    return;
+                } else if (hasViewType(view, "KeyguardClockSwitch") && view.getVisibility() == View.GONE) {
+                    view.setVisibility(View.VISIBLE);
+                }
+                applyLockscreenClockStyle(view, prefs, enabled);
+            }
             if (!enabled) {
                 if (previous != null) {
                     view.animate().cancel();
