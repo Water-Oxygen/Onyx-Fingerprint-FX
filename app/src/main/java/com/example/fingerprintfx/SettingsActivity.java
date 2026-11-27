@@ -553,6 +553,17 @@ public class SettingsActivity extends Activity {
         TextView colorTitle=new TextView(this);colorTitle.setText("文字颜色");colorTitle.setTextColor(ON_SURFACE);colorTitle.setTextSize(14);panel.addView(colorTitle);
         LinearLayout colorRow=new LinearLayout(this);colorRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(colorRow);
         for(String color:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(color));swatch.setGravity(Gravity.CENTER);swatch.setPadding(dp(5),dp(4),dp(5),dp(4));colorRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(48),1));swatch.setOnClickListener(v->{chosenColor[0]=color;});}
+        final boolean batteryWidget="battery".equals(original.optString("type",""));
+        final String[] chosenBatteryBarColor={original.optString("batteryBarColor",original.optString("color","#FFFFFFFF"))};
+        final String[] chosenBatteryBoltColor={original.optString("batteryBoltColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
+        if(batteryWidget){
+            TextView barTitle=new TextView(this);barTitle.setText("电量进度条颜色");barTitle.setTextColor(ON_SURFACE);barTitle.setTextSize(14);barTitle.setPadding(0,dp(10),0,0);panel.addView(barTitle);
+            LinearLayout barRow=new LinearLayout(this);barRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(barRow);
+            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);barRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBarColor[0]=c);}
+            TextView boltTitle=new TextView(this);boltTitle.setText("充电闪电图标颜色");boltTitle.setTextColor(ON_SURFACE);boltTitle.setTextSize(14);boltTitle.setPadding(0,dp(8),0,0);panel.addView(boltTitle);
+            LinearLayout boltRow=new LinearLayout(this);boltRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(boltRow);
+            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("ϟ");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);boltRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBoltColor[0]=c);}
+        }
         TextView bgTitle=new TextView(this);bgTitle.setText("背景样式");bgTitle.setTextColor(ON_SURFACE);bgTitle.setTextSize(14);bgTitle.setPadding(0,dp(10),0,0);panel.addView(bgTitle);
         LinearLayout bgRow=new LinearLayout(this);bgRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(bgRow);
         for(String bg:backgrounds){TextView chip=new TextView(this);chip.setText("●");chip.setTextSize(24);chip.setGravity(Gravity.CENTER);chip.setTextColor(Color.parseColor(bg));GradientDrawable chipBg=new GradientDrawable();chipBg.setColor(SURFACE_HIGH);chipBg.setCornerRadius(dp(12));chip.setBackground(chipBg);chip.setPadding(dp(5),dp(2),dp(5),dp(2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(44),1);cp.setMargins(dp(2),dp(4),dp(2),dp(4));bgRow.addView(chip,cp);chip.setOnClickListener(v->{chosenBg[0]=bg;});}
@@ -582,6 +593,7 @@ public class SettingsActivity extends Activity {
                     updated.put("text",textInput.getText().toString());
                     for(String key:sliders.keySet())updated.put(key,sliders.get(key).getProgress()+maxes.get(key));
                     updated.put("color",chosenColor[0]);updated.put("background",chosenBg[0]);
+                    if(batteryWidget){updated.put("batteryBarColor",chosenBatteryBarColor[0]);updated.put("batteryBoltColor",chosenBatteryBoltColor[0]);}
                     JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
                     saveWidgetLayout(next);showPage(1);
                 }catch(Throwable error){Toast.makeText(this,"保存失败，请重试",Toast.LENGTH_LONG).show();}
