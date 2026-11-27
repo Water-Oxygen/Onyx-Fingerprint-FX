@@ -1006,8 +1006,13 @@ public class SettingsActivity extends Activity {
                     else{canvas.drawArc(x,y,x+ww,y+hh,210,250,false,paint);}
                     paint.setStyle(Paint.Style.FILL);
                 }else if("battery".equals(type)){
+                    int barColor;
+                    try{barColor=Color.parseColor(o.optString("batteryBarColor",o.optString("color","#FFFFFFFF")));}catch(Throwable ignored){barColor=color;}
+                    int boltColor;
+                    try{boltColor=Color.parseColor(o.optString("batteryBoltColor",o.optString("batteryBarColor",o.optString("color","#FFFFFFFF"))));}catch(Throwable ignored){boltColor=barColor;}
                     text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
-                    paint.setColor(color&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(color);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
+                    paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
+                    text(canvas,"ϟ",x+ww*.86f,y+hh*.34f,hh*.38f,boltColor,true);
                 }else if("calendar".equals(type)){
                     text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);
                 }else if("weather".equals(type)){
