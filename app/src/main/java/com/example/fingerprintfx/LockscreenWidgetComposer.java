@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,9 +14,6 @@ import android.widget.TextClock;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -25,14 +21,13 @@ import java.util.WeakHashMap;
 final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, FrameLayout> LAYERS =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<String, Typeface> FONTS =
-            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private LockscreenWidgetComposer() {}
 
     static boolean hasAnyLayer() { return !LAYERS.isEmpty(); }
 
     static void apply(View view, SharedPreferences prefs) {
         if (!(view instanceof ViewGroup) || prefs == null) return;
+        try {
         // NotificationPanelView is shared by lockscreen, notification shade and quick settings.
         // Attach only to the dedicated keyguard status/clock container.
         if (!view.getClass().getName().contains("KeyguardStatusView")) return;
@@ -66,12 +61,15 @@ final class LockscreenWidgetComposer {
         }
         final FrameLayout target = layer;
         host.post(() -> {
+            try {
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(host); return; }
             android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
                     host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(host); return; }
             rebuild(host, target, raw, prefs);
+            } catch (Throwable error) { removeLayer(host); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
         });
+        } catch (Throwable error) { android.util.Log.e("WaterWidget", "Lockscreen widget hook failed safely", error); }
     }
 
     private static void removeLayer(ViewGroup host) {
@@ -84,10 +82,11 @@ final class LockscreenWidgetComposer {
                                 SharedPreferences prefs) {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
         layer.removeAllViews();
+        layer.setClipChildren(false); layer.setClipToPadding(false);
         int sw=host.getWidth(), sh=host.getHeight();
         JSONArray array;
         try { array=new JSONArray(raw); } catch(Throwable e) { return; }
-        for(int i=0;i<Math.min(array.length(),24);i++) {
+        for(int i=0;i<Math.min(array.length(),8);i++) {
             JSONObject o=array.optJSONObject(i);
             if(o==null || !o.optBoolean("enabled",true)) continue;
             String type=o.optString("type","text");
@@ -100,7 +99,9 @@ final class LockscreenWidgetComposer {
             int alpha=clamp(o.optInt("alpha",100),0,100);
             int radius=clamp(o.optInt("radius",18),0,80);
             int style=clamp(o.optInt("style",0),0,9);
-            View v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs);
+            View v;
+            try { v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs); }
+            catch (Throwable error) { android.util.Log.w("WaterWidget", "Skipping invalid widget " + i, error); continue; }
             if(v==null) continue;
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
                     Math.max(1,sw*w/100),Math.max(1,sh*h/100));
@@ -163,27 +164,11 @@ final class LockscreenWidgetComposer {
         return t;
     }
 
-    private static Typeface font(View host,String raw) {
-        if(raw==null||raw.isEmpty())return null;
-        Typeface cached=FONTS.get(raw); if(cached!=null)return cached;
-        File f=new File(host.getContext().getCacheDir(),"oxygen-widget-font-"+raw.hashCode());
-        try {
-            if(!f.isFile()||f.length()==0) {
-                try(InputStream in=host.getContext().getContentResolver().openInputStream(Uri.parse(raw));
-                    FileOutputStream out=new FileOutputStream(f)) {
-                    if(in==null)return null; byte[] b=new byte[8192]; int n;
-                    while((n=in.read(b))>0)out.write(b,0,n);
-                }
-            }
-            Typeface tf=Typeface.createFromFile(f); FONTS.put(raw,tf); return tf;
-        } catch(Throwable ignored){return null;}
-    }
-
     private static final class Ring extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int c,b,a,s;
         Ring(android.content.Context x,int color,int bg,int alpha,int style){
-            super(x);c=color;b=bg;a=alpha;s=style;setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+            super(x);c=color;b=bg;a=alpha;s=style;
         }
         @Override protected void onDraw(Canvas canvas){
             float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.42f;
