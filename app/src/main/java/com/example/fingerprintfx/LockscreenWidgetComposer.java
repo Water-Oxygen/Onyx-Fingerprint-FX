@@ -87,7 +87,7 @@ final class LockscreenWidgetComposer {
             int size=clamp(o.optInt("size",28),8,120);
             int alpha=clamp(o.optInt("alpha",100),0,100);
             int radius=clamp(o.optInt("radius",18),0,80);
-            int style=clamp(o.optInt("style",0),0,4);
+            int style=clamp(o.optInt("style",0),0,9);
             View v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs);
             if(v==null) continue;
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
@@ -110,7 +110,8 @@ final class LockscreenWidgetComposer {
             t=c;
         } else if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
-            String f=o.optString("format","EEEE, MMM d");
+            String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
+            String f=o.optString("format",dateFormats[Math.min(style,dateFormats.length-1)]);
             c.setFormat12Hour(f); c.setFormat24Hour(f); t=c;
         } else {
             t=new TextView(host.getContext()); t.setText(value);
