@@ -92,8 +92,9 @@ final class LockscreenWidgetComposer {
         // Attach only to the dedicated keyguard status/clock container.
         if (!view.getClass().getName().contains("KeyguardStatusView")) return;
         ViewGroup host = (ViewGroup) view;
-        View rootView = host.getRootView();
-        final ViewGroup coordinateHost = rootView instanceof ViewGroup ? (ViewGroup) rootView : host;
+        // Use the actual keyguard status host rather than the whole SystemUI window.
+        // This prevents widgets from being drawn over notification pop-ups and shade windows.
+        final ViewGroup coordinateHost = host;
         FrameLayout old = getLayer(coordinateHost);
         if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) { removeLayer(coordinateHost); return; }
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
