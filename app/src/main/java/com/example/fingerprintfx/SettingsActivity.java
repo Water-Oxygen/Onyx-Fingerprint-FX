@@ -490,16 +490,16 @@ public class SettingsActivity extends Activity {
         card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只挂在锁屏时钟容器，不再挂到通知面板或快捷设置面板。");
         JSONArray array=readWidgetLayout();
         WidgetPreviewView preview=new WidgetPreviewView(this,array);
-        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,dp(390)); previewLp.bottomMargin=dp(12);
+        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,-2); previewLp.bottomMargin=dp(12);
         content.addView(preview,previewLp);
-        actionCard("＋ 添加控件", "选择时钟、日期、文字、胶囊或装饰控件，并挑选外观预设", () -> {
-            String[] names={"时钟","日期","文字 / 签名","胶囊 / 标签","装饰圆环"};
+        actionCard("＋ 添加控件", "每种控件有独立外观：数字时钟、模拟表盘、日历、天气卡、电量条、胶囊、圆环等", () -> {
+            String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条","文字 / 签名","胶囊 / 标签","装饰圆环"};
             new AlertDialog.Builder(this).setTitle("选择控件类别").setItems(names,(d,which)->{
-                String[] types={"clock","date","text","pill","ring"}; JSONObject item=new JSONObject();
+                String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring"}; JSONObject item=new JSONObject();
                 try {
-                    item.put("type",types[which]); item.put("text",which==2?"Your signature":which==3?"快捷标签":"Water");
-                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*12); item.put("w",which==4?24:84); item.put("h",which==4?24:18);
-                    item.put("size",which==0?48:18); item.put("color","#FFFFFFFF"); item.put("background",which==3?"#66333333":"#00000000");
+                    item.put("type",types[which]); item.put("text",which==6?"Your signature":which==7?"快捷标签":which==4?"天气":"");
+                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*9); item.put("w",(which==1||which==8)?26:(which==3||which==4||which==5)?52:84); item.put("h",(which==1||which==8)?26:(which==3||which==4||which==5)?18:18);
+                    item.put("size",which==0?48:18); item.put("color","#FFFFFFFF"); item.put("background",(which==7||which==3||which==4||which==5)?"#66333333":"#00000000");
                     item.put("alpha",100); item.put("radius",18); item.put("style",0);
                     showWidgetPresets(item,()->{ JSONArray current=readWidgetLayout(); current.put(item); saveWidgetLayout(current); showPage(1); });
                 } catch(Throwable error){Toast.makeText(this,"创建控件失败",Toast.LENGTH_SHORT).show();}
@@ -516,6 +516,10 @@ public class SettingsActivity extends Activity {
     private void showWidgetPresets(JSONObject item,Runnable done){
         String type=item.optString("type","text"); String[] names;
         if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点"};
+        else if("analog".equals(type)) names=new String[]{"极简刻度","经典表盘","双圈表盘"};
+        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑日历","月份强调"};
+        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气"};
+        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比"};
         else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份"};
         else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技"};
         else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签"};
@@ -525,6 +529,10 @@ public class SettingsActivity extends Activity {
                 if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
                 else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
+                else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
+                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",new String[]{"#55333333","#66333333","#55333333"}[n]);}
+                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",new String[]{"#55333333","#66333333","#44333333"}[n]);}
+                else if("battery".equals(type)){item.put("w",48);item.put("h",14);item.put("background","#55333333");}
                 else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
                 else {item.put("w",26);item.put("h",26);}
                 done.run();
@@ -949,67 +957,73 @@ public class SettingsActivity extends Activity {
         private int selected=-1;
         private float lastX,lastY;
         private boolean dragged=false;
-        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setLayerType(View.LAYER_TYPE_SOFTWARE,null);setClickable(true);}
+        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setClickable(true);}
+        @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
+            int width=MeasureSpec.getSize(widthMeasureSpec);
+            if(MeasureSpec.getMode(widthMeasureSpec)!=MeasureSpec.EXACTLY)width=dp(408);
+            int height=Math.round(width*502f/408f);
+            if(MeasureSpec.getMode(heightMeasureSpec)==MeasureSpec.AT_MOST)height=Math.min(height,MeasureSpec.getSize(heightMeasureSpec));
+            setMeasuredDimension(width,height);
+        }
         private boolean hit(float x,float y,int i){
-            JSONObject o=items.optJSONObject(i); if(o==null||!o.optBoolean("enabled",true))return false;
+            JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))return false;
             float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f;
             float ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;
             return x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh;
+        }
+        private void text(Canvas c,String value,float x,float y,float size,int color,boolean bold){
+            paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTextSize(size);paint.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));paint.setTextAlign(Paint.Align.CENTER);c.drawText(value,x,y,paint);
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);float w=getWidth(),h=getHeight();
             paint.setStyle(Paint.Style.FILL);paint.setColor(0xff171b27);canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
             paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);
-            paint.setTextAlign(Paint.Align.CENTER);paint.setColor(0xffe8eaf2);paint.setTextSize(dp(13));canvas.drawText("星期五 · 11月27日",w/2,h*.11f,paint);
-            paint.setColor(0xffbfc5d4);paint.setTextSize(dp(12));canvas.drawText("锁屏预览 · 点选控件后拖动",w/2,h*.18f,paint);
+            text(canvas,"408 × 502  ·  LOCKSCREEN",w/2,h*.045f,dp(9),0xffaeb6c8,true);
+            text(canvas,"星期五 · 11月27日",w/2,h*.11f,dp(13),0xffe8eaf2,false);
+            text(canvas,"点控件选择 · 拖动调整位置",w/2,h*.18f,dp(11),0xffbfc5d4,false);
             for(int i=0;i<items.length();i++){
                 JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))continue;
                 float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
-                String type=o.optString("type","text");
-                try{paint.setColor(Color.parseColor(o.optString("background","#00000000")));if(Color.alpha(paint.getColor())>0)canvas.drawRoundRect(x,y,x+ww,y+hh,dp(10),dp(10),paint);}catch(Throwable ignored){}
-                try{paint.setColor(Color.parseColor(o.optString("color","#FFFFFFFF")));}catch(Throwable e){paint.setColor(Color.WHITE);}
-                paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(Math.max(10,(int)(o.optInt("size",20)*.48f))));
-                if("ring".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));canvas.drawCircle(x+ww/2,y+hh/2,Math.min(ww,hh)*.38f,paint);paint.setStyle(Paint.Style.FILL);}
-                else{String label="clock".equals(type)?"10:08":"date".equals(type)?"FRI, NOV 27":o.optString("text","Water");canvas.drawText(label,x+ww/2,y+hh*.68f,paint);}
-                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);paint.setColor(0xffb69cff);canvas.drawCircle(x+ww,y+hh,dp(4),paint);}
+                String type=o.optString("type","text");int color;try{color=Color.parseColor(o.optString("color","#FFFFFFFF"));}catch(Throwable e){color=Color.WHITE;}
+                int bg;try{bg=Color.parseColor(o.optString("background","#00000000"));}catch(Throwable e){bg=Color.TRANSPARENT;}
+                if(bg!=Color.TRANSPARENT){paint.setStyle(Paint.Style.FILL);paint.setColor(bg);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);}
+                paint.setColor(color);paint.setStyle(Paint.Style.FILL);
+                if("ring".equals(type)||"analog".equals(type)){
+                    float cx=x+ww/2,cy=y+hh/2,r=Math.min(ww,hh)*.42f;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,r,paint);
+                    if("analog".equals(type)){for(int k=0;k<12;k++){double q=Math.PI*k/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*r*.78f,cy+(float)Math.sin(q)*r*.78f,cx+(float)Math.cos(q)*r*.94f,cy+(float)Math.sin(q)*r*.94f,paint);}paint.setStrokeWidth(dp(2));canvas.drawLine(cx,cy,cx,cy-r*.48f,paint);canvas.drawLine(cx,cy,cx+r*.35f,cy,paint);}
+                    else{canvas.drawArc(x,y,x+ww,y+hh,210,250,false,paint);}
+                    paint.setStyle(Paint.Style.FILL);
+                }else if("battery".equals(type)){
+                    text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
+                    paint.setColor(color&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(color);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
+                }else if("calendar".equals(type)){
+                    text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);
+                }else if("weather".equals(type)){
+                    text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
+                }else if("clock".equals(type)){
+                    String label=o.optInt("style",0)==2?"10\n08":o.optInt("style",0)==6?"10.08":"10:08";
+                    if(label.contains("\n")){text(canvas,"10",x+ww/2,y+hh*.43f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,true);}
+                    else text(canvas,label,x+ww/2,y+hh*.68f,Math.max(dp(10),hh*.54f),color,true);
+                }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
+                else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
+                else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
+                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
             }
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event){
             float x=event.getX(),y=event.getY();
             switch(event.getActionMasked()){
                 case android.view.MotionEvent.ACTION_DOWN:
-                    selected=-1;
-                    for(int i=items.length()-1;i>=0;i--)if(hit(x,y,i)){selected=i;break;}
-                    if(selected<0){invalidate();return false;}
-                    lastX=x;lastY=y;dragged=false;
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                    invalidate();return true;
+                    selected=-1;for(int i=items.length()-1;i>=0;i--)if(hit(x,y,i)){selected=i;break;}
+                    if(selected<0){invalidate();return false;}lastX=x;lastY=y;dragged=false;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    if(selected<0)return false;
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                    if(selected<0)return false;getParent().requestDisallowInterceptTouchEvent(true);
                     if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(2))dragged=true;
-                    if(dragged){
-                        JSONObject o=items.optJSONObject(selected);
-                        if(o!=null)try{
-                            int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));
-                            int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));
-                            o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));
-                            o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));
-                        }catch(Throwable ignored){}
-                        lastX=x;lastY=y;invalidate();
-                    }return true;
+                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
                 case android.view.MotionEvent.ACTION_UP:
-                    if(selected>=0){
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                        saveWidgetLayout(items);
-                        if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}
-                        else Toast.makeText(SettingsActivity.this,"仅选中控件已移动，位置已保存",Toast.LENGTH_SHORT).show();
-                        performClick();return true;
-                    }return false;
-                case android.view.MotionEvent.ACTION_CANCEL:
-                    getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;
-            }
-            return true;
+                    if(selected>=0){getParent().requestDisallowInterceptTouchEvent(false);saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();performClick();return true;}return false;
+                case android.view.MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;
+            }return true;
         }
         @Override public boolean performClick(){super.performClick();return true;}
     }
