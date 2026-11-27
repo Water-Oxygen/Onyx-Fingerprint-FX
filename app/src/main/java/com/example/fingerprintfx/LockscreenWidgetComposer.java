@@ -342,6 +342,7 @@ final class LockscreenWidgetComposer {
     }
 
     private static void removeLayer(ViewGroup root) {
+        cancelKeyguardRetry(root);
         FrameLayout old;
         synchronized (LAYERS) {
             WeakReference<FrameLayout> ref = LAYERS.remove(root);
