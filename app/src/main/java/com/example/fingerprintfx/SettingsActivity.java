@@ -236,7 +236,6 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
-            categoryCard(grid, tileSize, "音量面板", "液态玻璃外观", "palette", 8);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
