@@ -110,11 +110,18 @@ final class LockscreenWidgetComposer {
             try { v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs); }
             catch (Throwable error) { android.util.Log.w("WaterWidget", "Skipping invalid widget " + i, error); continue; }
             if(v==null) continue;
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(
-                    Math.max(1,Math.round(canvasW*w/100f)),Math.max(1,Math.round(canvasH*h/100f)));
-            // Position uses the same top-left percentage coordinates as WidgetPreviewView.
-            lp.leftMargin=Math.max(0,Math.round(canvasLeft+canvasW*x/100f));
-            lp.topMargin=Math.max(0,Math.round(canvasTop+canvasH*y/100f));
+            float baseW=canvasW*w/100f, baseH=canvasH*h/100f;
+            float widgetScale=1f;
+            if("clock".equals(type)){
+                int[] defaults={52,46,48,42,40,50,48,56,30,68};
+                widgetScale=Math.max(.5f,Math.min(2.5f,size/(float)defaults[style]));
+            }
+            int actualW=Math.max(1,Math.round(baseW*widgetScale));
+            int actualH=Math.max(1,Math.round(baseH*widgetScale));
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(actualW,actualH);
+            // Keep the widget centered on its editor rectangle while honoring its size setting.
+            lp.leftMargin=Math.max(0,Math.round(canvasLeft+canvasW*x/100f-(actualW-baseW)/2f));
+            lp.topMargin=Math.max(0,Math.round(canvasTop+canvasH*y/100f-(actualH-baseH)/2f));
             layer.addView(v,lp);
         }
         layer.bringToFront();
@@ -182,11 +189,7 @@ final class LockscreenWidgetComposer {
             String ss=String.format(java.util.Locale.getDefault(),"%02d",n.get(java.util.Calendar.SECOND));
             String h12=String.valueOf((n.get(java.util.Calendar.HOUR)%12)==0?12:n.get(java.util.Calendar.HOUR)%12);
             String ap=n.get(java.util.Calendar.AM_PM)==0?"AM":"PM";
-            float baseSize=dp(this,Math.max(8,size));
-            // Font size is a real user setting; height remains a safety bound for each composition.
-            float fontScale=baseSize/Math.max(1f,dp(this,new int[]{52,46,48,42,40,50,48,56,30,68}[style]));
-            c.save();
-            c.scale(fontScale,fontScale,x,y);
+            // The parent allocates a proportionally larger drawing box for larger clock sizes.
             switch(style){
                 case 0: drawText(c,hh,x-w*.43f,y+h*.23f,h*.76f,"sans-serif",Typeface.BOLD,Paint.Align.LEFT);drawText(c,mm,x+w*.13f,y+h*.22f,h*.40f,"sans-serif-medium",0,Paint.Align.LEFT);break;
                 case 1: drawText(c,hh+" "+mm,x,y+h*.14f,h*.62f,"sans-serif-light",0,Paint.Align.CENTER);p.setColor(color);p.setAlpha(alpha*2);p.setStrokeWidth(dp(this,1));c.drawLine(x,y-h*.34f,x,y-h*.24f,p);break;
@@ -199,7 +202,6 @@ final class LockscreenWidgetComposer {
                 case 8: drawText(c,h12+":"+mm+" "+ap,x,y+h*.10f,h*.27f,"sans-serif-light",0,Paint.Align.CENTER);break;
                 default: drawText(c,hh+":"+mm,x,y+h*.16f,h*.62f,"sans-serif-black",0,Paint.Align.CENTER);drawText(c,"TIME",x,y+h*.43f,h*.12f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
             }
-            c.restore();
         }
     }
     private static final class AnalogClock extends View {
