@@ -1,4 +1,4 @@
-name: Build Water 2.2.7-Release APK
+name: Build Water 2.2.8-Release APK
 
 on:
   push:
@@ -95,9 +95,9 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.2.7-Release.' app/build.gradle
+          grep -q 'versionName .2.2.8-Release.' app/build.gradle
 
-      - name: Build Water 2.2.7-Release APK
+      - name: Build Water 2.2.8-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -116,8 +116,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.2.7-Release'"
-          echo "Water 2.2.7-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.2.8-Release'"
+          echo "Water 2.2.8-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -130,7 +130,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.2.7-Release-API102
+          name: Water-2.2.8-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
