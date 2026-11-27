@@ -117,14 +117,27 @@ final class LockscreenWidgetComposer {
         TextView t;
         if("clock".equals(type)) {
             TextClock c=new TextClock(host.getContext());
-            String[] formats={"HH:mm","h:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"};
-            String f=o.optString("format",formats[style]); if(style==2||style==7) f="HH'\n'mm"; c.setFormat12Hour(f); c.setFormat24Hour(f);
+            String[] formats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"};
+            String f=o.optString("format",formats[style]); if(style==2||style==7) f="HH'\n'mm";
+            c.setFormat12Hour(f); c.setFormat24Hour(f);
+            Typeface[] faces={Typeface.create("sans-serif-medium",0),Typeface.create("sans-serif-light",0),
+                    Typeface.create("sans-serif",Typeface.BOLD),Typeface.create("sans-serif-condensed",0),
+                    Typeface.create("sans-serif-rounded",0),Typeface.create("sans-serif-light",0),
+                    Typeface.create("serif",0),Typeface.create("serif",Typeface.BOLD),
+                    Typeface.create("sans-serif-light",0),Typeface.create("sans-serif",Typeface.BOLD)};
+            c.setTypeface(faces[style]); if(style==5)c.setLetterSpacing(.08f); if(style==6)c.setLetterSpacing(.03f);
+            if(style==0||style==9)c.setShadowLayer(dp(host,2),0,dp(host,1),0x66000000);
             t=c;
         } else if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
             String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
             String f=o.optString("format",dateFormats[Math.min(style,dateFormats.length-1)]);
-            c.setFormat12Hour(f); c.setFormat24Hour(f); t=c;
+            c.setFormat12Hour(f); c.setFormat24Hour(f);
+            Typeface[] dateFaces={Typeface.create("sans-serif",0),Typeface.create("sans-serif-light",0),
+                    Typeface.create("monospace",0),Typeface.create("sans-serif-medium",0),
+                    Typeface.create("serif",Typeface.BOLD)};
+            c.setTypeface(dateFaces[Math.min(style,dateFaces.length-1)]); if(style==4)c.setLetterSpacing(.04f);
+            t=c;
         } else {
             t=new TextView(host.getContext()); t.setText(value);
             if(style==1)t.setTypeface(Typeface.create("sans-serif-light",0));
