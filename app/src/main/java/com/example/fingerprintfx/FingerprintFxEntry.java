@@ -173,6 +173,12 @@ public class FingerprintFxEntry extends XposedModule {
                         // Visibility can change while opening the notification shade; it is
                         // not proof of an unlock. Only KeyguardViewMediator completion dismisses.
                         showBottomIndicator(owner, visible);
+                        if (visible) {
+                            // KeyguardManager may report "unlocked" briefly while SystemUI is
+                            // constructing the lockscreen hierarchy. Retry after that transition.
+                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 120L);
+                            handler.postDelayed(FingerprintFxEntry::refreshObservedSystemUiRoots, 360L);
+                        }
                     });
                     Log.i(TAG, "Keyguard monitor visibility changed: visible=" + visible);
                     return result;
@@ -1462,9 +1468,24 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static void refreshObservedSystemUiRoots() {
+        ArrayList<View> roots;
+        synchronized (observedSystemUiRoots) {
+            roots = new ArrayList<>(observedSystemUiRoots.keySet());
+        }
+        for (View root : roots) {
+            if (root == null) continue;
+            View actualRoot = root.getRootView();
+            if (actualRoot != null && actualRoot.isAttachedToWindow()) {
+                applySystemUiCustomizationTree(actualRoot);
+            }
+        }
+    }
+
     private static void applySystemUiCustomizationTree(View root) {
         if (root == null) return;
-        observedSystemUiRoots.put(root, Boolean.TRUE);
+        View actualRoot = root.getRootView();
+        observedSystemUiRoots.put(actualRoot == null ? root : actualRoot, Boolean.TRUE);
         android.content.SharedPreferences prefs = remotePrefs;
         if (prefs == null) return;
         boolean anyCustomizationEnabled = prefs.getBoolean("status_clock_bg_enabled", false)
@@ -1624,7 +1645,6 @@ public class FingerprintFxEntry extends XposedModule {
                 } else if (hasViewType(view, "KeyguardClockSwitch") && view.getVisibility() == View.GONE) {
                     view.setVisibility(View.VISIBLE);
                 }
-                applyLockscreenClockStyle(view, prefs, enabled);
             }
             if (!enabled) {
                 if (previous != null) {
@@ -1655,7 +1675,7 @@ public class FingerprintFxEntry extends XposedModule {
                         .translationY(0f).setDuration(duration)
                         .setInterpolator(new DecelerateInterpolator(1.4f)).start();
             }
-            if (lockscreenClock) applyLockscreenClockStyle(view, prefs, true);
+            if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
             styledSystemUiViews.put(view, signature);
             Log.d(TAG, "Applied " + kind + " styling to " + view.getClass().getName()
                     + " alpha=" + alphaPercent + " scale=" + scalePercent);
@@ -1693,6 +1713,11 @@ public class FingerprintFxEntry extends XposedModule {
                 root.setBackground(originalLockscreenClockBackgrounds.remove(root));
             }
             if (!(root instanceof android.view.ViewGroup)) return;
+            boolean keyguardStatusRoot = hasViewType(root, "KeyguardStatusView");
+            boolean hyperClockEnabled = prefs.getBoolean("hyper_clock_enabled", false);
+            // Restore/capture the native hierarchy before the generic lockscreen size/color
+            // adjustments below. The selected HyperOS typography is applied again afterwards.
+            if (keyguardStatusRoot) HyperOsClockStyler.apply(root, prefs, false);
             ArrayList<View> stack = new ArrayList<>();
             stack.add(root);
             int scale = enabled ? Math.max(75, Math.min(140,
@@ -1727,7 +1752,9 @@ public class FingerprintFxEntry extends XposedModule {
                     }
                 }
             }
-            HyperOsClockStyler.apply(root, prefs, false); // replaced by the independent custom widget canvas
+            if (keyguardStatusRoot && hyperClockEnabled) {
+                HyperOsClockStyler.apply(root, prefs, true);
+            }
         } catch (Throwable error) {
             Log.w(TAG, "Lockscreen clock styling skipped", error);
         }
