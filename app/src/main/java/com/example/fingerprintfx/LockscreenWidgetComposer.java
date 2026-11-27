@@ -22,6 +22,8 @@ import java.lang.ref.WeakReference;
 final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, WeakReference<FrameLayout>> LAYERS =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, View.OnAttachStateChangeListener> ATTACH_RETRIES =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile boolean shadeHidden;
     private static volatile boolean credentialHidden;
     private static final String TAG = "WaterWidget";
@@ -49,6 +51,32 @@ final class LockscreenWidgetComposer {
             }
         }
         return false;
+    }
+
+    private static boolean isKeyguardStatusView(View view) {
+        Class<?> type = view == null ? null : view.getClass();
+        while (type != null) {
+            if (type.getName().contains("KeyguardStatusView")) return true;
+            type = type.getSuperclass();
+        }
+        return false;
+    }
+
+    private static void retryWhenAttached(ViewGroup host, View keyguardStatusView,
+                                          SharedPreferences prefs) {
+        synchronized (ATTACH_RETRIES) {
+            if (ATTACH_RETRIES.containsKey(host)) return;
+            View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View v) {
+                    v.removeOnAttachStateChangeListener(this);
+                    synchronized (ATTACH_RETRIES) { ATTACH_RETRIES.remove(host); }
+                    apply(keyguardStatusView, prefs);
+                }
+                @Override public void onViewDetachedFromWindow(View v) { }
+            };
+            ATTACH_RETRIES.put(host, listener);
+            host.addOnAttachStateChangeListener(listener);
+        }
     }
 
     /** Remove overlay containers left by pre-2.2 versions, which were attached to the
@@ -119,8 +147,7 @@ final class LockscreenWidgetComposer {
      * keeps the editor's 408x502 coordinate system at the correct scale.
      */
     static void apply(View view, SharedPreferences prefs) {
-        if (view == null || prefs == null
-                || !view.getClass().getName().contains("KeyguardStatusView")) return;
+        if (view == null || prefs == null || !isKeyguardStatusView(view)) return;
         try {
             purgeLegacyHostLayers(view);
             View rootView = view.getRootView();
@@ -130,9 +157,16 @@ final class LockscreenWidgetComposer {
             final android.content.Context context = view.getContext();
             final android.app.KeyguardManager km = (android.app.KeyguardManager)
                     context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
-            if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
-                    || km == null || !km.isKeyguardLocked()) {
+            if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
+                return;
+            }
+            // During keyguard entrance, SystemUI can attach KeyguardStatusView a little
+            // before KeyguardManager flips to locked. Defer instead of destroying the layer.
+            if (km == null || !km.isKeyguardLocked()) {
+                FrameLayout existing = getLayer(host);
+                if (existing != null) existing.setVisibility(View.INVISIBLE);
+                android.util.Log.d(TAG, "Widget render deferred until keyguard is locked");
                 return;
             }
 
@@ -181,13 +215,22 @@ final class LockscreenWidgetComposer {
             final FrameLayout target = layer;
             host.post(() -> {
                 try {
-                    if (getLayer(host) != target || !host.isAttachedToWindow()) return;
+                    if (getLayer(host) != target) return;
+                    if (!host.isAttachedToWindow()) {
+                        target.setVisibility(View.INVISIBLE);
+                        retryWhenAttached(host, view, prefs);
+                        return;
+                    }
                     android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
                             context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
                     if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
-                            || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))
-                            || currentKm == null || !currentKm.isKeyguardLocked()) {
+                            || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
                         removeLayer(host);
+                        return;
+                    }
+                    if (currentKm == null || !currentKm.isKeyguardLocked()) {
+                        target.setVisibility(View.INVISIBLE);
+                        android.util.Log.d(TAG, "Widget render deferred; keyguard not locked yet");
                         return;
                     }
                     target.setAlpha(1f);
