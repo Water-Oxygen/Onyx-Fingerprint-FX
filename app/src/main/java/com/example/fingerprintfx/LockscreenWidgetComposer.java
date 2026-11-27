@@ -259,12 +259,14 @@ final class LockscreenWidgetComposer {
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
                                 SharedPreferences prefs) {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+        int rootW = host.getWidth(), rootH = host.getHeight();
+        String renderSignature = "water_lockscreen_widget_layer|" + raw + "|" + rootW + "x" + rootH;
+        // Keep the existing widget views when the data and host geometry are unchanged.
+        // Clearing before this check made every subsequent apply() erase the whole layer.
+        if (renderSignature.equals(layer.getTag())) return;
         layer.removeAllViews();
         layer.setClipChildren(false);
         layer.setClipToPadding(false);
-        int rootW = host.getWidth(), rootH = host.getHeight();
-        String renderSignature = "water_lockscreen_widget_layer|" + raw + "|" + rootW + "x" + rootH;
-        if (renderSignature.equals(layer.getTag())) return;
         float canvasScale = Math.min(rootW / 408f, rootH / 502f);
         if (canvasScale <= 0f) return;
         float canvasW = 408f * canvasScale, canvasH = 502f * canvasScale;
