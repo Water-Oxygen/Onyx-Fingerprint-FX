@@ -166,14 +166,39 @@ final class LockscreenWidgetComposer {
     }
 
     /**
-     * Attach widgets to the dedicated KeyguardStatusView, as in the earlier stable
-     * implementation. Never attach the lockscreen overlay to the shared SystemUI root.
+     * The KeyguardStatusView is only the discovery anchor, not an overlay host:
+     * it participates in the lockscreen's vertical layout and is often only as
+     * tall as the clock block. Attach the transparent widget layer to the full-screen
+     * NotificationShadeWindowView FrameLayout instead, so it cannot consume layout
+     * space or push notifications down.
      */
+    private static FrameLayout findNotificationShadeHost(View keyguardStatusView) {
+        View current = keyguardStatusView;
+        for (int depth = 0; current != null && depth < 24; depth++) {
+            if (current instanceof FrameLayout) {
+                Class<?> type = current.getClass();
+                while (type != null) {
+                    if (type.getName().contains("NotificationShadeWindowView")) {
+                        return (FrameLayout) current;
+                    }
+                    type = type.getSuperclass();
+                }
+            }
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return null;
+    }
+
     static void apply(View view, SharedPreferences prefs) {
         if (view == null || prefs == null || !isKeyguardStatusView(view)) return;
         try {
             purgeLegacyHostLayers(view);
-            final ViewGroup host = (ViewGroup) view;
+            final FrameLayout host = findNotificationShadeHost(view);
+            if (host == null) {
+                android.util.Log.w(TAG, "No NotificationShadeWindowView host found; refusing to attach a layout-affecting fallback");
+                return;
+            }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
             final android.app.KeyguardManager km = (android.app.KeyguardManager)
@@ -225,7 +250,11 @@ final class LockscreenWidgetComposer {
                 layer.setFocusable(false);
                 layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 layer.setTag("water_lockscreen_widget_layer|pending");
-                host.addView(layer, new ViewGroup.LayoutParams(-1, -1));
+                FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.TOP | Gravity.START);
+                host.addView(layer, overlayParams);
                 final FrameLayout measuredLayer = layer;
                 measuredLayer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {
                     if (r > l && b > t && measuredLayer.getChildCount() == 0) {
