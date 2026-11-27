@@ -258,21 +258,42 @@ public class FingerprintFxEntry extends XposedModule {
                 for (Method method : type.getDeclaredMethods()) {
                     String name = method.getName();
                     Class<?>[] params = method.getParameterTypes();
-                    if (!("setExpandedFraction".equals(name) || "setExpandedHeight".equals(name))
-                            || params.length != 1 || params[0] != float.class) continue;
-                    method.setAccessible(true);
-                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                            .intercept(chain -> {
-                                Object result = chain.proceed();
-                                float value = ((Number) chain.getArg(0)).floatValue();
-                                boolean expanded = "setExpandedFraction".equals(name)
-                                        ? value > 0.005f : value > 1.0f;
-                                // Always hide the lockscreen overlay while the shade is expanded.
-                                // This is fixed lifecycle behavior, not a user-facing control.
-                                LockscreenWidgetComposer.setShadeHidden(expanded);
-                                return result;
-                            });
-                    count++;
+                    if ("setExpandedFraction".equals(name) || "setExpandedHeight".equals(name)) {
+                        if (params.length != 1 || params[0] != float.class) continue;
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    Object result = chain.proceed();
+                                    float value = ((Number) chain.getArg(0)).floatValue();
+                                    boolean expanded = "setExpandedFraction".equals(name)
+                                            ? value > 0.005f : value > 1.0f;
+                                    LockscreenWidgetComposer.setShadeHidden(expanded);
+                                    return result;
+                                });
+                        count++;
+                    } else if ("setQsExpanded".equals(name)
+                            && params.length == 1 && params[0] == boolean.class) {
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    Object result = chain.proceed();
+                                    LockscreenWidgetComposer.setQsExpanded(
+                                            Boolean.TRUE.equals(chain.getArg(0)));
+                                    return result;
+                                });
+                        count++;
+                    } else if ("setQsExpansion".equals(name)
+                            && params.length == 1 && params[0] == float.class) {
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    Object result = chain.proceed();
+                                    float value = ((Number) chain.getArg(0)).floatValue();
+                                    LockscreenWidgetComposer.setQsExpanded(value > 0.005f);
+                                    return result;
+                                });
+                        count++;
+                    }
                 }
                 if (count > 0) {
                     Log.i(TAG, "Notification shade expansion hooks installed for "
