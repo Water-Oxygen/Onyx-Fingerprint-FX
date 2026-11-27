@@ -1012,7 +1012,13 @@ public class SettingsActivity extends Activity {
                     try{boltColor=Color.parseColor(o.optString("batteryBoltColor",o.optString("batteryBarColor",o.optString("color","#FFFFFFFF"))));}catch(Throwable ignored){boltColor=barColor;}
                     text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
                     paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
-                    text(canvas,"ϟ",x+ww*.86f,y+hh*.34f,hh*.38f,boltColor,true);
+                    paint.setColor(boltColor);paint.setStyle(Paint.Style.FILL);
+                    android.graphics.Path bolt=new android.graphics.Path();
+                    float bx=x+ww*.80f,by=y+hh*.08f,bw=ww*.12f,bh=hh*.42f;
+                    bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
+                    bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
+                    bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
+                    canvas.drawPath(bolt,paint);
                 }else if("calendar".equals(type)){
                     text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);
                 }else if("weather".equals(type)){
