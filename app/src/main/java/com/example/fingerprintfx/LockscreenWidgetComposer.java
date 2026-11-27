@@ -59,7 +59,8 @@ final class LockscreenWidgetComposer {
         for (int i = group.getChildCount() - 1; i >= 0; i--) {
             View child = group.getChildAt(i);
             if (child instanceof FrameLayout
-                    && !(child.getTag() instanceof String\n                    && ((String) child.getTag()).startsWith("water_lockscreen_widget_layer|"))
+                    && !(child.getTag() instanceof String
+                    && ((String) child.getTag()).startsWith("water_lockscreen_widget_layer|"))
                     && containsComposerWidget(child, 0)) {
                 group.removeView(child);
                 android.util.Log.w(TAG, "Removed legacy widget layer from KeyguardStatusView");
