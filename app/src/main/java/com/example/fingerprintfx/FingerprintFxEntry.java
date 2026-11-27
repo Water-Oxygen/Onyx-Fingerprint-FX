@@ -1232,15 +1232,6 @@ public class FingerprintFxEntry extends XposedModule {
                         if (child instanceof View && !isSidebarOverlayView((View) child)) {
                             applySystemUiCustomizationTree((View) child);
                         }
-                        // KeyguardStatusView can be inflated first and receive its clock/date
-                        // children later. Scanning only the inserted child misses its parent,
-                        // so explicitly rescan the lockscreen status host after child insertion.
-                        if (parent instanceof View && hasViewType((View) parent, "KeyguardStatusView")) {
-                            View statusHost = (View) parent;
-                            Handler handler = mainHandler;
-                            if (handler != null) handler.post(() -> applySystemUiCustomizationTree(statusHost));
-                            else applySystemUiCustomizationTree(statusHost);
-                        }
                         return result;
                     });
             // VolumeDialog is shown in its own Window, not necessarily under a
