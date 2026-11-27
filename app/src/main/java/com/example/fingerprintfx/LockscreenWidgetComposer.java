@@ -128,14 +128,23 @@ final class LockscreenWidgetComposer {
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
         JSONArray array;
         try { array = new JSONArray(raw); } catch (Throwable ignored) { removeLayer(coordinateHost); return; }
+        // Parse the saved layout once and fail closed: only explicitly supported
+        // widget types may reach the renderer. Battery/weather never fall through
+        // to the clock renderer.
         boolean hasRenderable = false;
+        StringBuilder layoutTypes = new StringBuilder();
         for (int i = 0; i < Math.min(array.length(), 8); i++) {
             JSONObject item = array.optJSONObject(i);
             if (item == null || !item.optBoolean("enabled", true)) continue;
-            String type = item.optString("type", "");
-            if ("clock".equals(type) || "analog".equals(type) || "date".equals(type) || "calendar".equals(type) || "weather".equals(type) || "battery".equals(type) || "text".equals(type)
-                    || "pill".equals(type) || "button".equals(type) || "ring".equals(type)) { hasRenderable = true; break; }
+            String type = item.optString("type", "").trim();
+            if (layoutTypes.length() > 0) layoutTypes.append(',');
+            layoutTypes.append(type.isEmpty() ? "<empty>" : type);
+            if (isSupportedType(type)) hasRenderable = true;
+            else android.util.Log.w("WaterWidget", "Ignoring unsupported widget type at index "
+                    + i + ": " + type);
         }
+        android.util.Log.i("WaterWidget", "Applying lockscreen layout types=[" + layoutTypes
+                + "], entries=" + array.length());
         if (!hasRenderable) { removeLayer(coordinateHost); return; }
         android.app.KeyguardManager km = (android.app.KeyguardManager)
                 host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
@@ -223,7 +232,12 @@ final class LockscreenWidgetComposer {
         for(int i=0;i<Math.min(array.length(),8);i++) {
             JSONObject o=array.optJSONObject(i);
             if(o==null || !o.optBoolean("enabled",true)) continue;
-            String type=o.optString("type","text");
+            String type=o.optString("type","").trim();
+            if (!isSupportedType(type)) {
+                android.util.Log.w("WaterWidget", "Skipping unsupported widget type at index "
+                        + i + ": " + type);
+                continue;
+            }
             String value=o.optString("text","Water");
             int x=clamp(o.optInt("x",8),0,100), y=clamp(o.optInt("y",8),0,100);
             int w=clamp(o.optInt("w",84),4,100), h=clamp(o.optInt("h",16),4,100);
@@ -237,6 +251,10 @@ final class LockscreenWidgetComposer {
             try { v=make(host,type,value,color,bg,size,alpha,radius,style,o,prefs); }
             catch (Throwable error) { android.util.Log.w("WaterWidget", "Skipping invalid widget " + i, error); continue; }
             if(v==null) continue;
+            if (v instanceof ClockStyleView) {
+                android.util.Log.i("WaterWidget", "ClockStyleView created from explicit clock entry index="
+                        + i + ", x=" + x + ", y=" + y);
+            }
             float baseW=canvasW*w/100f, baseH=canvasH*h/100f;
             float widgetScale=1f;
             if("clock".equals(type)){
@@ -254,19 +272,34 @@ final class LockscreenWidgetComposer {
         layer.bringToFront();
     }
 
+    private static boolean isSupportedType(String type) {
+        return "clock".equals(type) || "analog".equals(type) || "date".equals(type)
+                || "calendar".equals(type) || "weather".equals(type) || "battery".equals(type)
+                || "text".equals(type) || "pill".equals(type) || "button".equals(type)
+                || "ring".equals(type);
+    }
+
+    /**
+     * Strict renderer dispatch. Keep each visual implementation unchanged, but never
+     * let an unknown/malformed type fall through into a generic view implementation.
+     * ClockStyleView has exactly one creation path: the explicit "clock" case below.
+     */
     private static View make(ViewGroup host,String type,String value,int color,int bg,
             int size,int alpha,int radius,int style,JSONObject o,SharedPreferences prefs) {
-        if("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
-        if("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
-        if("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style,
+        if ("clock".equals(type)) {
+            return new ClockStyleView(host.getContext(),color,bg,alpha,style,size);
+        }
+        if ("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
+        if ("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
+        if ("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style,
                 color(o.optString("batteryBarColor", o.optString("color","#FFFFFFFF")), Color.WHITE),
                 color(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), Color.WHITE));
-        if("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
-        if("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
+        if ("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
+        if ("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
+        if (!"date".equals(type) && !"text".equals(type)
+                && !"pill".equals(type) && !"button".equals(type)) return null;
         TextView t;
-        if("clock".equals(type)) {
-            return new ClockStyleView(host.getContext(),color,bg,alpha,style,size);
-        } else if("date".equals(type)) {
+        if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
             String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
             String f=o.optString("format",dateFormats[Math.min(style,dateFormats.length-1)]);
