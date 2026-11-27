@@ -1367,6 +1367,7 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getBoolean("lockscreen_tiles_enabled", false)
                 || prefs.getBoolean("qs_enabled", false)
                 || prefs.getBoolean("lockscreen_widgets_enabled", false)
+                || prefs.getBoolean("lockscreen_hide_native_clock", false)
                 || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
