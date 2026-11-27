@@ -105,8 +105,8 @@ final class LockscreenWidgetComposer {
         TextView t;
         if("clock".equals(type)) {
             TextClock c=new TextClock(host.getContext());
-            String[] formats={"HH:mm","h:mm","HH\\nmm","HH:mm:ss","h:mm a","HH : mm","HH:mm","HH\\nmm","HH:mm","HH:mm"};
-            c.setFormat12Hour(formats[style]); c.setFormat24Hour(formats[style]);
+            String[] formats={"HH:mm","h:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"};
+            String f=o.optString("format",formats[style]); c.setFormat12Hour(f); c.setFormat24Hour(f);
             t=c;
         } else if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
