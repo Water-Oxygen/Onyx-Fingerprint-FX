@@ -10,6 +10,17 @@ import android.os.SystemClock;
 public class CrashProtectionReceiver extends BroadcastReceiver {
     private static final long WINDOW_MS = 120000L;
 
+    /** Older builds stored some timestamp values as Integer. Read them safely
+     * so a stale preference cannot crash the process-start receiver. */
+    private static long readLongCompat(SharedPreferences prefs, String key, long fallback) {
+        try {
+            Object value = prefs.getAll().get(key);
+            return value instanceof Number ? ((Number) value).longValue() : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
     @Override public void onReceive(Context context, Intent intent) {
         if (intent == null || !"com.example.fingerprintfx.PROCESS_STARTED".equals(intent.getAction())) return;
         String sourcePackage = intent.getStringExtra("source_package");
@@ -22,7 +33,7 @@ public class CrashProtectionReceiver extends BroadcastReceiver {
         long bootMarker = now - elapsed;
         SharedPreferences prefs = context.getSharedPreferences("fingerprint_fx", Context.MODE_PRIVATE);
         String prefix = systemUi ? "systemui" : "launcher";
-        long previousMarker = prefs.getLong(prefix + "_boot_marker_ms", 0L);
+        long previousMarker = readLongCompat(prefs, prefix + "_boot_marker_ms", 0L);
         boolean sameBoot = previousMarker > 0L && Math.abs(bootMarker - previousMarker) <= WINDOW_MS;
 
         SharedPreferences.Editor edit = prefs.edit()
@@ -33,7 +44,7 @@ public class CrashProtectionReceiver extends BroadcastReceiver {
 
         // Keep the optional restart-loop guard limited to SystemUI.
         if (systemUi) {
-            long lastElapsed = prefs.getLong("last_systemui_start_elapsed", 0L);
+            long lastElapsed = readLongCompat(prefs, "last_systemui_start_elapsed", 0L);
             int rapid = prefs.getInt("rapid_restart_count", 0);
             if (!sameBoot || elapsed < lastElapsed) {
                 rapid = 0;
