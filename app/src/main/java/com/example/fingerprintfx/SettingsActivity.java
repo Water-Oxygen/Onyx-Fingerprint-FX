@@ -522,7 +522,7 @@ public class SettingsActivity extends Activity {
         else names=new String[]{"细线圆环","粗线圆环","双层圆环","圆环底盘","弧形装饰"};
         new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20);}
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==7||n==9?28:20); String[] clockFormats={"HH:mm","h:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]);}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
                 else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
                 else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
@@ -934,7 +934,7 @@ public class SettingsActivity extends Activity {
         OxygenApplication.syncPreferences(this);
     }
     private final class WidgetPreviewView extends View {
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final JSONArray items; private int selected=-1; private float lastX,lastY;
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final JSONArray items; private int selected=-1; private float lastX,lastY; private boolean dragged=false;
         WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas); float w=getWidth(),h=getHeight(); paint.setColor(0xff171b27); canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
@@ -947,9 +947,9 @@ public class SettingsActivity extends Activity {
                 if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(5),dp(5),paint);paint.setStyle(Paint.Style.FILL);}
             }
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent event){float x=event.getX(),y=event.getY();if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=x;lastY=y;selected=-1;for(int i=items.length()-1;i>=0;i--){JSONObject o=items.optJSONObject(i);if(o==null)continue;float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f,ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;if(x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh){selected=i;break;}}invalidate();return true;}
-            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE&&selected>=0){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth())),dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();return true;}
-            if(event.getAction()==android.view.MotionEvent.ACTION_UP){if(selected>=0){saveWidgetLayout(items);JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}performClick();return true;}return true;}
+        @Override public boolean onTouchEvent(android.view.MotionEvent event){float x=event.getX(),y=event.getY();if(event.getAction()==android.view.MotionEvent.ACTION_DOWN){lastX=x;lastY=y;dragged=false;selected=-1;for(int i=items.length()-1;i>=0;i--){JSONObject o=items.optJSONObject(i);if(o==null)continue;float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f,ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;if(x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh){selected=i;break;}}invalidate();return true;}
+            if(event.getAction()==android.view.MotionEvent.ACTION_MOVE&&selected>=0){if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(3))dragged=true;JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth())),dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();return true;}
+            if(event.getAction()==android.view.MotionEvent.ACTION_UP){if(selected>=0){saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();}performClick();return true;}return true;}
         @Override public boolean performClick(){super.performClick();return true;}
     }
 }
