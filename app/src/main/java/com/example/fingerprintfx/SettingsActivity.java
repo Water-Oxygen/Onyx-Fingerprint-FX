@@ -486,6 +486,7 @@ public class SettingsActivity extends Activity {
     private void customWidgetSettings() {
         title("锁屏编辑器");
         toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
+        toggle("下拉通知栏 / 控制中心时隐藏小部件", "展开通知中心或快捷设置时暂时隐藏；收起后自动恢复。关闭此项则保持显示", "lockscreen_widgets_hide_on_shade", true);
         toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
         card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只挂在锁屏时钟容器，不再挂到通知面板或快捷设置面板。");
         JSONArray array=readWidgetLayout();
