@@ -584,6 +584,7 @@ public class FingerprintFxEntry extends XposedModule {
             manager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
             packageManager = context.getPackageManager();
             panel = new LinearLayout(context);
+            panel.setTag("water_sidebar_overlay");
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setPadding(dp(3), dp(3), dp(3), dp(3));
             panel.setBackground(sidebarBackground(0xee202127, 18));
@@ -739,6 +740,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (!attached) return;
             if (otherPanel == null) {
                 otherPanel = new LinearLayout(context);
+                otherPanel.setTag("water_sidebar_overlay");
                 otherPanel.setOrientation(LinearLayout.VERTICAL);
                 otherPanel.setPadding(dp(7), dp(7), dp(7), dp(7));
                 otherPanel.setBackground(sidebarBackground(0xee202127, 18));
@@ -1191,6 +1193,23 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    /**
+     * Sidebar windows are owned by this module. Their children are added one by one
+     * while the edge gesture is being handled; sending every insertion through the
+     * generic SystemUI tree scanner repeatedly walks the growing app grid on the
+     * SystemUI main thread and can cause an input-dispatch ANR. Keep those windows
+     * out of the generic styling traversal.
+     */
+    private static boolean isSidebarOverlayView(View view) {
+        View current = view;
+        for (int depth = 0; current != null && depth < 20; depth++) {
+            if ("water_sidebar_overlay".equals(current.getTag())) return true;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View ? (View) parent : null;
+        }
+        return false;
+    }
+
     private void hookSystemUiCustomization(ClassLoader loader) {
         try {
             Method addView = android.view.ViewGroup.class.getDeclaredMethod(
@@ -1200,7 +1219,9 @@ public class FingerprintFxEntry extends XposedModule {
                     .intercept(chain -> {
                         Object result = chain.proceed();
                         Object child = chain.getArg(0);
-                        if (child instanceof View) applySystemUiCustomizationTree((View) child);
+                        if (child instanceof View && !isSidebarOverlayView((View) child)) {
+                            applySystemUiCustomizationTree((View) child);
+                        }
                         return result;
                     });
             // VolumeDialog is shown in its own Window, not necessarily under a
@@ -1215,7 +1236,8 @@ public class FingerprintFxEntry extends XposedModule {
                         .intercept(chain -> {
                             Object result = chain.proceed();
                             Object root = chain.getArg(0);
-                            if (root instanceof View && mainHandler != null) {
+                            if (root instanceof View && mainHandler != null
+                                    && !isSidebarOverlayView((View) root)) {
                                 View target = (View) root;
                                 mainHandler.post(() -> applySystemUiCustomizationTree(target));
                             }
