@@ -24,6 +24,8 @@ final class LockscreenWidgetComposer {
     // Key it by that same root; weak values avoid a root -> layer -> root retention cycle.
     private static final Map<ViewGroup, WeakReference<FrameLayout>> LAYERS =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile boolean shadeHidden;
+    private static volatile boolean credentialHidden;
     private LockscreenWidgetComposer() {}
 
     private static FrameLayout getLayer(ViewGroup root) {
@@ -50,6 +52,36 @@ final class LockscreenWidgetComposer {
                 else return true;
             }
             return false;
+        }
+    }
+
+    static void setShadeHidden(boolean hidden) {
+        shadeHidden = hidden;
+        updateLayerVisibility();
+    }
+
+    static void setCredentialHidden(boolean hidden) {
+        credentialHidden = hidden;
+        updateLayerVisibility();
+    }
+
+    private static void updateLayerVisibility() {
+        final boolean hidden = shadeHidden || credentialHidden;
+        final java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
+        synchronized (LAYERS) {
+            for (WeakReference<FrameLayout> ref : LAYERS.values()) {
+                FrameLayout layer = ref == null ? null : ref.get();
+                if (layer != null) layers.add(layer);
+            }
+        }
+        for (FrameLayout layer : layers) {
+            Runnable update = () -> {
+                if (layer.getParent() == null) return;
+                layer.setAlpha(1f);
+                layer.setVisibility(hidden ? View.INVISIBLE : View.VISIBLE);
+            };
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) update.run();
+            else layer.post(update);
         }
     }
 
@@ -102,6 +134,8 @@ final class LockscreenWidgetComposer {
             android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
                     host.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (currentKm == null || !currentKm.isKeyguardLocked()) { removeLayer(coordinateHost); return; }
+            target.setAlpha(1f);
+            target.setVisibility((shadeHidden || credentialHidden) ? View.INVISIBLE : View.VISIBLE);
             rebuild(coordinateHost, target, raw, prefs);
             } catch (Throwable error) { removeLayer(coordinateHost); android.util.Log.e("WaterWidget", "Lockscreen widget update failed safely", error); }
         });
@@ -112,6 +146,8 @@ final class LockscreenWidgetComposer {
     static void dismissForUnlock() {
         final java.util.ArrayList<java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>>> snapshot =
                 new java.util.ArrayList<>();
+        shadeHidden = false;
+        credentialHidden = false;
         synchronized (LAYERS) { snapshot.addAll(LAYERS.entrySet()); }
         for (java.util.Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : snapshot) {
             final ViewGroup root = entry.getKey();
@@ -270,7 +306,11 @@ final class LockscreenWidgetComposer {
     }
     private static final class AnalogClock extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final int color,bg,alpha,style;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable tick=new Runnable(){public void run(){invalidate();if(isAttachedToWindow())handler.postDelayed(this,1000L);}};
         AnalogClock(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
+        @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas canvas){
             float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.43f;
             p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.FILL);
@@ -288,6 +328,13 @@ final class LockscreenWidgetComposer {
         final int color,bg,alpha,style,barColor,boltColor;
         int level=50;
         boolean charging=false;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable poll=new Runnable(){public void run(){
+            try{android.os.BatteryManager bm=(android.os.BatteryManager)getContext().getSystemService(android.content.Context.BATTERY_SERVICE);
+                if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100&&q!=level){level=q;invalidate();}}
+            }catch(Throwable ignored){}
+            if(isAttachedToWindow())handler.postDelayed(this,2000L);
+        }};
         final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
             @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
                 if (intent != null) updateBattery(intent);
@@ -313,8 +360,10 @@ final class LockscreenWidgetComposer {
             android.content.IntentFilter filter=new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED);
             android.content.Intent sticky=getContext().registerReceiver(batteryReceiver,filter);
             if(sticky!=null)updateBattery(sticky);
+            handler.removeCallbacks(poll);handler.post(poll);
         }
         @Override protected void onDetachedFromWindow(){
+            handler.removeCallbacks(poll);
             try{getContext().unregisterReceiver(batteryReceiver);}catch(Throwable ignored){}
             super.onDetachedFromWindow();
         }
@@ -342,7 +391,11 @@ final class LockscreenWidgetComposer {
     }
     private static final class CalendarTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable tick=new Runnable(){public void run(){invalidate();if(isAttachedToWindow())handler.postDelayed(this,30000L);}};
         CalendarTile(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
+        @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(this,14),dp(this,14),p);java.util.Calendar n=java.util.Calendar.getInstance();p.setColor(color);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.48f);canvas.drawText(String.valueOf(n.get(java.util.Calendar.DAY_OF_MONTH)),w*.5f,h*.58f,p);p.setTextSize(h*.17f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(new java.text.SimpleDateFormat("EEE · MMM",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),w*.5f,h*.82f,p);}
     }
     private static final class WeatherTile extends View {
