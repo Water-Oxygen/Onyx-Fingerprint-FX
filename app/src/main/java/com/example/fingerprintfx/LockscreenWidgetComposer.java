@@ -28,6 +28,45 @@ final class LockscreenWidgetComposer {
 
     private LockscreenWidgetComposer() {}
 
+    private static void removeLayersExcept(ViewGroup activeRoot) {
+        java.util.ArrayList<ViewGroup> staleRoots = new java.util.ArrayList<>();
+        synchronized (LAYERS) {
+            for (ViewGroup root : LAYERS.keySet()) {
+                if (root != activeRoot) staleRoots.add(root);
+            }
+        }
+        for (ViewGroup root : staleRoots) removeLayer(root);
+    }
+
+    private static boolean containsComposerWidget(View view, int depth) {
+        if (view == null || depth > 5) return false;
+        String name = view.getClass().getName();
+        if (name.startsWith("com.example.fingerprintfx.LockscreenWidgetComposer$")) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsComposerWidget(group.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Remove overlay containers left by pre-2.2 versions, which were attached to the
+     * small KeyguardStatusView and caused duplicate/stray clocks after host changes. */
+    private static void purgeLegacyHostLayers(View keyguardStatusView) {
+        if (!(keyguardStatusView instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) keyguardStatusView;
+        for (int i = group.getChildCount() - 1; i >= 0; i--) {
+            View child = group.getChildAt(i);
+            if (child instanceof FrameLayout
+                    && !"water_lockscreen_widget_layer".equals(child.getTag())
+                    && containsComposerWidget(child, 0)) {
+                group.removeView(child);
+                android.util.Log.w(TAG, "Removed legacy widget layer from KeyguardStatusView");
+            }
+        }
+    }
+
     static boolean hasAnyLayer() {
         synchronized (LAYERS) {
             java.util.Iterator<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> it =
@@ -82,9 +121,11 @@ final class LockscreenWidgetComposer {
         if (view == null || prefs == null
                 || !view.getClass().getName().contains("KeyguardStatusView")) return;
         try {
+            purgeLegacyHostLayers(view);
             View rootView = view.getRootView();
             if (!(rootView instanceof ViewGroup)) return;
             final ViewGroup host = (ViewGroup) rootView;
+            removeLayersExcept(host);
             final android.content.Context context = view.getContext();
             final android.app.KeyguardManager km = (android.app.KeyguardManager)
                     context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
