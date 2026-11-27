@@ -85,7 +85,7 @@ final class LockscreenWidgetComposer {
             View rootView = view.getRootView();
             if (!(rootView instanceof ViewGroup)) return;
             final ViewGroup host = (ViewGroup) rootView;
-            final Context context = view.getContext();
+            final android.content.Context context = view.getContext();
             final android.app.KeyguardManager km = (android.app.KeyguardManager)
                     context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
