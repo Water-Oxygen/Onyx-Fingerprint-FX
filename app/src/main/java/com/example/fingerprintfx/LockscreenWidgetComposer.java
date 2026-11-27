@@ -213,17 +213,14 @@ final class LockscreenWidgetComposer {
     }
 
     /**
-     * Called only for KeyguardStatusView nodes. The drawing layer is attached to the
-     * full SystemUI window root, never to the small clock/status sub-container. This
-     * keeps the editor's 408x502 coordinate system at the correct scale.
+     * Attach widgets to the dedicated KeyguardStatusView, as in the earlier stable
+     * implementation. Never attach the lockscreen overlay to the shared SystemUI root.
      */
     static void apply(View view, SharedPreferences prefs) {
         if (view == null || prefs == null || !isKeyguardStatusView(view)) return;
         try {
             purgeLegacyHostLayers(view);
-            View rootView = view.getRootView();
-            if (!(rootView instanceof ViewGroup)) return;
-            final ViewGroup host = (ViewGroup) rootView;
+            final ViewGroup host = (ViewGroup) view;
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
             final android.app.KeyguardManager km = (android.app.KeyguardManager)
