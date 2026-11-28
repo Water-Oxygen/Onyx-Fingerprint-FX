@@ -228,7 +228,10 @@ public class FingerprintFxEntry extends XposedModule {
                         // A hidden keyguard can mean screen-off/AOD or a transient
                         // transition. It is not an unlock signal. Only the mediator's
                         // completed-unlock hook removes lockscreen widgets.
+                        LockscreenWidgetComposer.onKeyguardVisibilityChanged(visible);
                         if (visible) {
+                            // The visibility callback is the authoritative lockscreen event.
+                            // Set the signal first, then attach directly during the recovery scan.
                             scheduleLockscreenWidgetRecovery("keyguard-visible");
                         }
                     });
@@ -252,8 +255,10 @@ public class FingerprintFxEntry extends XposedModule {
                         Object result = chain.proceed();
                         boolean showing = Boolean.TRUE.equals(chain.getArg(0));
                         Handler handler = mainHandler;
-                        if (handler != null) handler.post(() ->
-                                scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden"));
+                        if (handler != null) handler.post(() -> {
+                            if (!showing) LockscreenWidgetComposer.onKeyguardVisibilityChanged(true);
+                            scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden");
+                        });
                         Log.i(TAG, "Keyguard bouncer changed: showing=" + showing);
                         return result;
                     });
