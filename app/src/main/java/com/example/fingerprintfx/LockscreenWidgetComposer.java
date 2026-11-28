@@ -116,6 +116,13 @@ final class LockscreenWidgetComposer {
                 if (monitor != null) break;
             }
             if (monitor != null) {
+                // The pattern/PIN/password bouncer is a separate lock-screen page.
+                // Keep the widget off that page even though Keyguard itself remains visible.
+                try {
+                    java.lang.reflect.Field bouncer = monitorClass.getDeclaredField("mBouncer");
+                    bouncer.setAccessible(true);
+                    if (Boolean.TRUE.equals(bouncer.get(monitor))) return false;
+                } catch (NoSuchFieldException ignored) { }
                 for (String name : new String[]{"isKeyguardVisible", "isKeyguardShowing"}) {
                     try {
                         java.lang.reflect.Method state = monitorClass.getDeclaredMethod(name);
