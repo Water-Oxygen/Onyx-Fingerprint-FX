@@ -239,6 +239,28 @@ public class FingerprintFxEntry extends XposedModule {
         } catch (Throwable error) {
             log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
         }
+
+        // Bouncer visibility changes do not necessarily change keyguard visibility.
+        // Re-scan on both transitions so the widget is hidden on PIN/pattern entry
+        // and restored when returning to the lock-screen clock page.
+        try {
+            Class<?> monitor = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Method bouncerMethod = monitor.getDeclaredMethod("sendKeyguardBouncerChanged", boolean.class);
+            bouncerMethod.setAccessible(true);
+            hook(bouncerMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        boolean showing = Boolean.TRUE.equals(chain.getArg(0));
+                        Handler handler = mainHandler;
+                        if (handler != null) handler.post(() ->
+                                scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden"));
+                        Log.i(TAG, "Keyguard bouncer changed: showing=" + showing);
+                        return result;
+                    });
+            Log.i(TAG, "KeyguardUpdateMonitor.sendKeyguardBouncerChanged hooked");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard bouncer transition hook unavailable", error);
+        }
     }
     /**
      * KeyguardViewMediator is the common completion point for fingerprint, PIN,
