@@ -87,6 +87,49 @@ final class LockscreenWidgetComposer {
     }
 
     /**
+     * SystemUI visibility is the source of truth for the lock-screen surface.
+     * KeyguardManager can briefly lag behind the visible transition (and some
+     * trusted-keyguard states report unlocked while the keyguard UI is present).
+     * Keep the manager state as a fallback, but also consult SystemUI's monitor.
+     */
+    private static boolean isKeyguardUiVisible(View anchor) {
+        if (anchor == null) return false;
+        boolean managerLocked = false;
+        try {
+            android.app.KeyguardManager manager = (android.app.KeyguardManager)
+                    anchor.getContext().getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            managerLocked = manager != null
+                    && (manager.isKeyguardLocked() || manager.isDeviceLocked());
+        } catch (Throwable ignored) { }
+        try {
+            ClassLoader loader = anchor.getContext().getClassLoader();
+            Class<?> monitorClass = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Object monitor = null;
+            for (java.lang.reflect.Method method : monitorClass.getDeclaredMethods()) {
+                if (!"getInstance".equals(method.getName())
+                        || method.getParameterTypes().length != 1
+                        || !android.content.Context.class.isAssignableFrom(method.getParameterTypes()[0])) {
+                    continue;
+                }
+                method.setAccessible(true);
+                monitor = method.invoke(null, anchor.getContext());
+                if (monitor != null) break;
+            }
+            if (monitor != null) {
+                for (String name : new String[]{"isKeyguardVisible", "isKeyguardShowing"}) {
+                    try {
+                        java.lang.reflect.Method state = monitorClass.getDeclaredMethod(name);
+                        state.setAccessible(true);
+                        Object value = state.invoke(monitor);
+                        if (Boolean.TRUE.equals(value)) return true;
+                    } catch (NoSuchMethodException ignored) { }
+                }
+            }
+        } catch (Throwable ignored) { }
+        return managerLocked;
+    }
+
+    /**
      * Retry briefly because KeyguardManager can lag behind keyguard visibility.
      * This avoids depending on another SystemUI hierarchy scan to trigger rendering.
      */
@@ -108,10 +151,7 @@ final class LockscreenWidgetComposer {
                     }
                     return;
                 }
-                android.app.KeyguardManager manager = (android.app.KeyguardManager)
-                        currentStatus.getContext().getSystemService(
-                                android.content.Context.KEYGUARD_SERVICE);
-                if (manager != null && manager.isKeyguardLocked()) {
+                if (isKeyguardUiVisible(currentStatus)) {
                     synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
                     apply(currentStatus, prefs);
                     return;
@@ -201,15 +241,13 @@ final class LockscreenWidgetComposer {
             }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
-            final android.app.KeyguardManager km = (android.app.KeyguardManager)
-                    context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
                 return;
             }
             // During keyguard entrance, SystemUI can attach KeyguardStatusView a little
             // before KeyguardManager flips to locked. Defer instead of destroying the layer.
-            if (km == null || !km.isKeyguardLocked()) {
+            if (!isKeyguardUiVisible(view)) {
                 FrameLayout existing = getLayer(host);
                 if (existing != null) existing.setVisibility(View.INVISIBLE);
                 retryUntilKeyguardLocked(view, host, prefs);
@@ -274,16 +312,15 @@ final class LockscreenWidgetComposer {
                         retryWhenAttached(host, view, prefs);
                         return;
                     }
-                    android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
-                            context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
                     if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
                             || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
                         removeLayer(host);
                         return;
                     }
-                    if (currentKm == null || !currentKm.isKeyguardLocked()) {
+                    if (!isKeyguardUiVisible(view)) {
                         target.setVisibility(View.INVISIBLE);
-                        android.util.Log.d(TAG, "Widget render deferred; keyguard not locked yet");
+                        retryUntilKeyguardLocked(view, host, prefs);
+                        android.util.Log.d(TAG, "Widget render deferred; keyguard UI not visible yet; retry retained");
                         return;
                     }
                     target.setAlpha(1f);
