@@ -332,7 +332,11 @@ final class LockscreenWidgetComposer {
                     }
                     target.setAlpha(1f);
                     target.setVisibility(View.VISIBLE);
+                    // SystemUI can add clock/bouncer/notification children after our
+                    // overlay. A matching render signature must not skip z-order repair.
+                    target.bringToFront();
                     rebuild(host, target, raw, prefs);
+                    host.invalidate();
                     android.util.Log.i(TAG, "Lockscreen layer rendered: children="
                             + target.getChildCount() + ", root=" + host.getWidth()
                             + "x" + host.getHeight());
