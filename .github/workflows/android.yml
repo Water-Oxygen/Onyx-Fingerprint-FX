@@ -94,6 +94,7 @@ jobs:
           grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'keyguard UI not visible yet; retry retained' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'target.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'FrameLayout.LayoutParams overlayParams' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
