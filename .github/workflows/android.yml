@@ -89,6 +89,8 @@ jobs:
           grep -q 'retryWhenAttached' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'retryUntilKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'isKeyguardUiVisible' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'keyguard UI not visible yet; retry retained' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
