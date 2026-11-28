@@ -228,7 +228,10 @@ public class FingerprintFxEntry extends XposedModule {
                         // A hidden keyguard can mean screen-off/AOD or a transient
                         // transition. It is not an unlock signal. Only the mediator's
                         // completed-unlock hook removes lockscreen widgets.
+                        LockscreenWidgetComposer.onKeyguardVisibilityChanged(visible);
                         if (visible) {
+                            // The visibility callback is the authoritative lockscreen event.
+                            // Set the signal first, then attach directly during the recovery scan.
                             scheduleLockscreenWidgetRecovery("keyguard-visible");
                         }
                     });
@@ -238,6 +241,30 @@ public class FingerprintFxEntry extends XposedModule {
             Log.i(TAG, "KeyguardUpdateMonitor.onKeyguardVisibilityChanged hooked");
         } catch (Throwable error) {
             log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
+        }
+
+        // Bouncer visibility changes do not necessarily change keyguard visibility.
+        // Re-scan on both transitions so the widget is hidden on PIN/pattern entry
+        // and restored when returning to the lock-screen clock page.
+        try {
+            Class<?> monitor = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Method bouncerMethod = monitor.getDeclaredMethod("sendKeyguardBouncerChanged", boolean.class);
+            bouncerMethod.setAccessible(true);
+            hook(bouncerMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        boolean showing = Boolean.TRUE.equals(chain.getArg(0));
+                        Handler handler = mainHandler;
+                        if (handler != null) handler.post(() -> {
+                            if (!showing) LockscreenWidgetComposer.onKeyguardVisibilityChanged(true);
+                            scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden");
+                        });
+                        Log.i(TAG, "Keyguard bouncer changed: showing=" + showing);
+                        return result;
+                    });
+            Log.i(TAG, "KeyguardUpdateMonitor.sendKeyguardBouncerChanged hooked");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard bouncer transition hook unavailable", error);
         }
     }
     /**
