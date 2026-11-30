@@ -1,8 +1,10 @@
-name: Build Water 2.2.12-Release APK
+name: Build Water 2.2.17-Release APK
 
 on:
   push:
-    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev, 2.1-Release ]
+    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev, 2.1-Release, fix/lockscreen-widget-lifecycle-2.2.13, fix/lockscreen-widget-native-fingerprint-2.2.15 ]
+  pull_request:
+    branches: [ 2.1-Release ]
   workflow_dispatch:
 
 concurrency:
@@ -88,13 +90,20 @@ jobs:
           grep -q 'renderSignature.equals(layer.getTag())' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'retryWhenAttached' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'retryUntilKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'keyguardVisibleSignal' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'onKeyguardVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'onKeyguardVisibilityChanged(visible)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'keyguard-visible signal absent or bouncer shown; retry retained' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'target.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'FrameLayout.LayoutParams overlayParams' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'cancelKeyguardRetry' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'rendered > 0 ? renderSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Widget render deferred until keyguard is locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'refreshObservedSystemUiRoots' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'Widget add deferred until explicit keyguard-visible event' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'refreshObservedLockscreenWidgetRoots' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'scheduleLockscreenWidgetRecovery' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'registerSystemUiScreenReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'Intent.ACTION_SCREEN_ON' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -102,13 +111,24 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.2.12-Release.' app/build.gradle
-          grep -q 'versionCode 63' app/build.gradle
+          grep -q 'versionName .2.2.17-Release.' app/build.gradle
+          grep -q 'versionCode 68' app/build.gradle
+          grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'lastSystemUiScanUptime' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'loader.loadClass("android.view.View")' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'setIndicatorFillCircleSize' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'bottom_fill_circle_size' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'NotificationShadeWindowView detached; stale widget layer discarded' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'Keyguard visibility false ignored; awaiting unlock completion' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'bottom_fill_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q '原生 Android 指纹' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'unlockGeneration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'dismissForUnlock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'scheduleSystemUiCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
 
-      - name: Build Water 2.2.12-Release APK
+      - name: Build Water 2.2.17-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -127,8 +147,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.2.12-Release'"
-          echo "Water 2.2.12-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.2.17-Release'"
+          echo "Water 2.2.17-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -141,7 +161,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.2.12-Release-API102
+          name: Water-2.2.17-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
