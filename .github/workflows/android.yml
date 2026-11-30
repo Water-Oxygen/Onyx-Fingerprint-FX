@@ -1,8 +1,8 @@
-name: Build Water 2.2.14-Release APK
+name: Build Water 2.2.15-Release APK
 
 on:
   push:
-    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev, 2.1-Release, fix/lockscreen-widget-lifecycle-2.2.13 ]
+    branches: [ main, modern-libxposed-api102, water-1.6-dev, water-1.7-dev, 2.1-Release, fix/lockscreen-widget-lifecycle-2.2.13, fix/lockscreen-widget-native-fingerprint-2.2.15 ]
   pull_request:
     branches: [ 2.1-Release ]
   workflow_dispatch:
