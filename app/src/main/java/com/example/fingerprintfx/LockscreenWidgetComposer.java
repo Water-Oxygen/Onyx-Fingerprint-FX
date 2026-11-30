@@ -94,8 +94,19 @@ final class LockscreenWidgetComposer {
     private static volatile boolean keyguardVisibleSignal;
 
     static void onKeyguardVisibilityChanged(boolean visible) {
-        keyguardVisibleSignal = visible;
-        android.util.Log.i(TAG, "Keyguard visibility signal=" + visible);
+        // A false visibility callback can mean screen-off, AOD, shade transitions,
+        // or a temporary SystemUI surface change. It is not proof of unlock.
+        // Keep the last confirmed lockscreen state until dismissForUnlock().
+        if (visible) {
+            keyguardVisibleSignal = true;
+            android.util.Log.i(TAG, "Keyguard visibility confirmed; widget attach enabled");
+        } else {
+            android.util.Log.d(TAG, "Keyguard visibility false ignored; awaiting unlock completion");
+        }
+    }
+
+    static boolean isKeyguardVisibleSignal() {
+        return keyguardVisibleSignal;
     }
 
     private static boolean isBouncerShowing(View anchor) {
