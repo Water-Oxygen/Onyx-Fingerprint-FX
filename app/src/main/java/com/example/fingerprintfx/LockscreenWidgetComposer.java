@@ -196,6 +196,30 @@ final class LockscreenWidgetComposer {
         }
     }
 
+    /** Called when SystemUI creates/replaces the full-screen keyguard window. */
+    static void onNotificationShadeWindowAttached(View view) {
+        if (view == null || !view.isAttachedToWindow()) return;
+        android.util.Log.d(TAG, "NotificationShadeWindowView attached; waiting for hierarchy population");
+    }
+
+    /** Called when SystemUI destroys/replaces the full-screen keyguard window. */
+    static void onNotificationShadeWindowDetached(View view) {
+        if (!(view instanceof ViewGroup)) return;
+        Class<?> type = view.getClass();
+        boolean shadeWindow = false;
+        while (type != null) {
+            if (type.getName().contains("NotificationShadeWindowView")) {
+                shadeWindow = true;
+                break;
+            }
+            type = type.getSuperclass();
+        }
+        if (!shadeWindow) return;
+        ViewGroup host = (ViewGroup) view;
+        removeLayer(host);
+        android.util.Log.i(TAG, "NotificationShadeWindowView detached; stale widget layer discarded");
+    }
+
     static boolean hasAnyLayer() {
         synchronized (LAYERS) {
             java.util.Iterator<Map.Entry<ViewGroup, WeakReference<FrameLayout>>> it =
