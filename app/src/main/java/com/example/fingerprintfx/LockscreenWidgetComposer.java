@@ -87,6 +87,54 @@ final class LockscreenWidgetComposer {
     }
 
     /**
+     * Updated only by the real KeyguardUpdateMonitor visibility transition.
+     * Do not infer lockscreen attachment from KeyguardManager: on this ROM it
+     * can lag behind the lockscreen surface and prevent the overlay being added.
+     */
+    private static volatile boolean keyguardVisibleSignal;
+
+    static void onKeyguardVisibilityChanged(boolean visible) {
+        // A false visibility callback can mean screen-off, AOD, shade transitions,
+        // or a temporary SystemUI surface change. It is not proof of unlock.
+        // Keep the last confirmed lockscreen state until dismissForUnlock().
+        if (visible) {
+            keyguardVisibleSignal = true;
+            android.util.Log.i(TAG, "Keyguard visibility confirmed; widget attach enabled");
+        } else {
+            android.util.Log.d(TAG, "Keyguard visibility false ignored; awaiting unlock completion");
+        }
+    }
+
+    static boolean isKeyguardVisibleSignal() {
+        return keyguardVisibleSignal;
+    }
+
+    private static boolean isBouncerShowing(View anchor) {
+        if (anchor == null) return false;
+        try {
+            ClassLoader loader = anchor.getContext().getClassLoader();
+            Class<?> monitorClass = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Object monitor = null;
+            for (java.lang.reflect.Method method : monitorClass.getDeclaredMethods()) {
+                if (!"getInstance".equals(method.getName())
+                        || method.getParameterTypes().length != 1
+                        || !android.content.Context.class.isAssignableFrom(method.getParameterTypes()[0])) {
+                    continue;
+                }
+                method.setAccessible(true);
+                monitor = method.invoke(null, anchor.getContext());
+                if (monitor != null) break;
+            }
+            if (monitor != null) {
+                java.lang.reflect.Field bouncer = monitorClass.getDeclaredField("mBouncer");
+                bouncer.setAccessible(true);
+                return Boolean.TRUE.equals(bouncer.get(monitor));
+            }
+        } catch (Throwable ignored) { }
+        return false;
+    }
+
+    /**
      * Retry briefly because KeyguardManager can lag behind keyguard visibility.
      * This avoids depending on another SystemUI hierarchy scan to trigger rendering.
      */
@@ -108,10 +156,7 @@ final class LockscreenWidgetComposer {
                     }
                     return;
                 }
-                android.app.KeyguardManager manager = (android.app.KeyguardManager)
-                        currentStatus.getContext().getSystemService(
-                                android.content.Context.KEYGUARD_SERVICE);
-                if (manager != null && manager.isKeyguardLocked()) {
+                if (keyguardVisibleSignal && !isBouncerShowing(currentStatus)) {
                     synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
                     apply(currentStatus, prefs);
                     return;
@@ -149,6 +194,30 @@ final class LockscreenWidgetComposer {
                 android.util.Log.w(TAG, "Removed legacy widget layer from KeyguardStatusView");
             }
         }
+    }
+
+    /** Called when SystemUI creates/replaces the full-screen keyguard window. */
+    static void onNotificationShadeWindowAttached(View view) {
+        if (view == null || !view.isAttachedToWindow()) return;
+        android.util.Log.d(TAG, "NotificationShadeWindowView attached; waiting for hierarchy population");
+    }
+
+    /** Called when SystemUI destroys/replaces the full-screen keyguard window. */
+    static void onNotificationShadeWindowDetached(View view) {
+        if (!(view instanceof ViewGroup)) return;
+        Class<?> type = view.getClass();
+        boolean shadeWindow = false;
+        while (type != null) {
+            if (type.getName().contains("NotificationShadeWindowView")) {
+                shadeWindow = true;
+                break;
+            }
+            type = type.getSuperclass();
+        }
+        if (!shadeWindow) return;
+        ViewGroup host = (ViewGroup) view;
+        removeLayer(host);
+        android.util.Log.i(TAG, "NotificationShadeWindowView detached; stale widget layer discarded");
     }
 
     static boolean hasAnyLayer() {
@@ -201,19 +270,17 @@ final class LockscreenWidgetComposer {
             }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
-            final android.app.KeyguardManager km = (android.app.KeyguardManager)
-                    context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
                 return;
             }
             // During keyguard entrance, SystemUI can attach KeyguardStatusView a little
             // before KeyguardManager flips to locked. Defer instead of destroying the layer.
-            if (km == null || !km.isKeyguardLocked()) {
+            if (!keyguardVisibleSignal || isBouncerShowing(view)) {
                 FrameLayout existing = getLayer(host);
                 if (existing != null) existing.setVisibility(View.INVISIBLE);
                 retryUntilKeyguardLocked(view, host, prefs);
-                android.util.Log.d(TAG, "Widget render deferred until keyguard is locked; bounded retry scheduled");
+                android.util.Log.d(TAG, "Widget add deferred until explicit keyguard-visible event; bounded retry scheduled");
                 return;
             }
             cancelKeyguardRetry(host);
@@ -274,21 +341,24 @@ final class LockscreenWidgetComposer {
                         retryWhenAttached(host, view, prefs);
                         return;
                     }
-                    android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
-                            context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
                     if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
                             || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
                         removeLayer(host);
                         return;
                     }
-                    if (currentKm == null || !currentKm.isKeyguardLocked()) {
+                    if (!keyguardVisibleSignal || isBouncerShowing(view)) {
                         target.setVisibility(View.INVISIBLE);
-                        android.util.Log.d(TAG, "Widget render deferred; keyguard not locked yet");
+                        retryUntilKeyguardLocked(view, host, prefs);
+                        android.util.Log.d(TAG, "Widget render deferred; keyguard-visible signal absent or bouncer shown; retry retained");
                         return;
                     }
                     target.setAlpha(1f);
                     target.setVisibility(View.VISIBLE);
+                    // SystemUI can add clock/bouncer/notification children after our
+                    // overlay. A matching render signature must not skip z-order repair.
+                    target.bringToFront();
                     rebuild(host, target, raw, prefs);
+                    host.invalidate();
                     android.util.Log.i(TAG, "Lockscreen layer rendered: children="
                             + target.getChildCount() + ", root=" + host.getWidth()
                             + "x" + host.getHeight());
@@ -305,6 +375,7 @@ final class LockscreenWidgetComposer {
     /** Unlock is the only dismissal rule: immediately remove every widget layer. */
     static void dismissForUnlock() {
         unlockGeneration++;
+        keyguardVisibleSignal = false;
         final java.util.ArrayList<ViewGroup> roots = new java.util.ArrayList<>();
         synchronized (LAYERS) { roots.addAll(LAYERS.keySet()); }
         synchronized (KEYGUARD_RETRIES) {

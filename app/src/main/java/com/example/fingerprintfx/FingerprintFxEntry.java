@@ -132,6 +132,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
+                hookLockscreenWindowLifecycle(loader);
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
 
@@ -189,6 +190,9 @@ public class FingerprintFxEntry extends XposedModule {
                         String action = intent.getAction();
                         if (Intent.ACTION_SCREEN_ON.equals(action)) {
                             Log.i(TAG, "Screen on observed; scheduling lockscreen widget recovery");
+                            if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
+                                showBottomIndicator(null, true);
+                            }
                             scheduleLockscreenWidgetRecovery("screen-on");
                         } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                             // Keep the current layer and its configuration; do not treat sleep as unlock.
@@ -205,6 +209,52 @@ public class FingerprintFxEntry extends XposedModule {
             } catch (Throwable error) {
                 Log.w(TAG, "Unable to register SystemUI screen lifecycle receiver", error);
             }
+        }
+    }
+
+    /**
+     * A screen-on scan of remembered roots is not enough: SystemUI can replace
+     * NotificationShadeWindowView while the device is unlocked/asleep. Observe
+     * the actual View attach lifecycle so the new keyguard window is populated.
+     */
+    private void hookLockscreenWindowLifecycle(ClassLoader loader) {
+        try {
+            Class<?> viewClass = loader.loadClass("android.view.View");
+            Method attached = viewClass.getDeclaredMethod("onAttachedToWindow");
+            attached.setAccessible(true);
+            hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        Object self = chain.getThisObject();
+                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
+                            View root = (View) self;
+                            Handler handler = mainHandler;
+                            if (handler != null) handler.postDelayed(() -> {
+                                if (!root.isAttachedToWindow()) return;
+                                LockscreenWidgetComposer.onNotificationShadeWindowAttached(root);
+                                if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
+                                    applySystemUiCustomizationTree(root);
+                                    Log.i(TAG, "Fresh NotificationShadeWindowView attached; lockscreen widgets rescanned");
+                                }
+                            }, 100L);
+                        }
+                        return result;
+                    });
+            Method detached = viewClass.getDeclaredMethod("onDetachedFromWindow");
+            detached.setAccessible(true);
+            hook(detached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object self = chain.getThisObject();
+                        Object result = chain.proceed();
+                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
+                            LockscreenWidgetComposer.onNotificationShadeWindowDetached((View) self);
+                            Log.i(TAG, "NotificationShadeWindowView detached; old host cleaned");
+                        }
+                        return result;
+                    });
+            Log.i(TAG, "SystemUI keyguard window attach/detach lifecycle hooks installed");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard window lifecycle hooks unavailable", error);
         }
     }
 
@@ -228,7 +278,10 @@ public class FingerprintFxEntry extends XposedModule {
                         // A hidden keyguard can mean screen-off/AOD or a transient
                         // transition. It is not an unlock signal. Only the mediator's
                         // completed-unlock hook removes lockscreen widgets.
+                        LockscreenWidgetComposer.onKeyguardVisibilityChanged(visible);
                         if (visible) {
+                            // The visibility callback is the authoritative lockscreen event.
+                            // Set the signal first, then attach directly during the recovery scan.
                             scheduleLockscreenWidgetRecovery("keyguard-visible");
                         }
                     });
@@ -238,6 +291,31 @@ public class FingerprintFxEntry extends XposedModule {
             Log.i(TAG, "KeyguardUpdateMonitor.onKeyguardVisibilityChanged hooked");
         } catch (Throwable error) {
             log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
+        }
+
+        // Bouncer visibility changes do not necessarily change keyguard visibility.
+        // Re-scan on both transitions so the widget is hidden on PIN/pattern entry
+        // and restored when returning to the lock-screen clock page.
+        try {
+            Class<?> monitor = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
+            Method bouncerMethod = monitor.getDeclaredMethod("sendKeyguardBouncerChanged", boolean.class);
+            bouncerMethod.setAccessible(true);
+            hook(bouncerMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        boolean showing = Boolean.TRUE.equals(chain.getArg(0));
+                        Handler handler = mainHandler;
+                        if (handler != null) handler.post(() -> {
+                            // The bouncer-hidden callback alone does not prove the clock
+                            // page is active; the confirmed keyguard signal is retained.
+                            scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden");
+                        });
+                        Log.i(TAG, "Keyguard bouncer changed: showing=" + showing);
+                        return result;
+                    });
+            Log.i(TAG, "KeyguardUpdateMonitor.sendKeyguardBouncerChanged hooked");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard bouncer transition hook unavailable", error);
         }
     }
     /**
@@ -2759,6 +2837,7 @@ public class FingerprintFxEntry extends XposedModule {
             view.setIndicatorAlpha(alpha);
             view.setIndicatorStyle(prefs.getInt("breath_style", 0));
             view.setIndicatorColor(prefs.getInt("bottom_color", 0));
+            view.setIndicatorFillEnabled(prefs.getBoolean("bottom_fill_enabled", false));
             view.setIndicatorStrokeWidth(prefs.getInt("bottom_stroke", 2));
             int breathSpeed = Math.max(700, Math.min(3000, prefs.getInt("breath_speed", 1350)));
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
@@ -2810,6 +2889,7 @@ public class FingerprintFxEntry extends XposedModule {
         private int indicatorAlpha = 72;
         private int indicatorStyle = 0;
         private int indicatorColor = 0xffffffff;
+        private boolean indicatorFillEnabled;
         private float indicatorStrokeWidth = 2.1f;
         private ValueAnimator breathing;
         private int breathingDuration;
@@ -2820,7 +2900,8 @@ public class FingerprintFxEntry extends XposedModule {
         }
 
         void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
-        void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(3, value)); invalidate(); }
+        void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(4, value)); invalidate(); }
+        void setIndicatorFillEnabled(boolean enabled) { indicatorFillEnabled = enabled; invalidate(); }
         void setIndicatorColor(int theme) {
             switch (Math.max(0, Math.min(3, theme))) {
                 case 1: indicatorColor = 0xff8bdcff; break;
@@ -2865,12 +2946,29 @@ public class FingerprintFxEntry extends XposedModule {
             float cx = getWidth() * 0.5f;
             float cy = getHeight() * 0.5f;
             float scale = Math.min(getWidth(), getHeight()) / 64f;
+            int a = Math.round(225f * indicatorAlpha / 100f * pulse);
+
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(indicatorStrokeWidth);
-            int a = Math.round(225f * indicatorAlpha / 100f * pulse);
+
+            // Optional white underlay makes each fingerprint ridge look filled,
+            // while preserving the selected tint as the visible center stroke.
+            if (indicatorFillEnabled) {
+                paint.setColor((a << 24) | 0x00ffffff);
+                paint.setStrokeWidth(indicatorStrokeWidth * 2.8f);
+                drawIndicatorShape(canvas, cx, cy, scale);
+            }
+
             paint.setColor((a << 24) | (indicatorColor & 0x00ffffff));
+            paint.setStrokeWidth(indicatorStrokeWidth);
+            drawIndicatorShape(canvas, cx, cy, scale);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx, cy + 14f * scale, 2.2f * scale, paint);
+        }
+
+        private void drawIndicatorShape(Canvas canvas, float cx, float cy, float scale) {
+            paint.setStyle(Paint.Style.STROKE);
             if (indicatorStyle == 1) {
                 for (int i = 0; i < 4; i++) {
                     float radius = (7f + i * 5f) * scale;
@@ -2888,6 +2986,40 @@ public class FingerprintFxEntry extends XposedModule {
                     RectF arc = new RectF(cx-radius, cy-radius, cx+radius, cy+radius);
                     canvas.drawArc(arc, 205f + i * 5f, 130f - i * 8f, false, paint);
                 }
+            } else if (indicatorStyle == 4) {
+                // AOSP-inspired lockscreen fingerprint: nested open ridges and a
+                // short central stem, drawn with the same restrained line language.
+                Path outer = new Path();
+                outer.moveTo(cx - 17f * scale, cy + 9f * scale);
+                outer.cubicTo(cx - 20f * scale, cy - 15f * scale,
+                        cx + 20f * scale, cy - 15f * scale, cx + 17f * scale, cy + 9f * scale);
+                canvas.drawPath(outer, paint);
+
+                Path middle = new Path();
+                middle.moveTo(cx - 12f * scale, cy + 9f * scale);
+                middle.cubicTo(cx - 14f * scale, cy - 8f * scale,
+                        cx + 14f * scale, cy - 8f * scale, cx + 12f * scale, cy + 9f * scale);
+                canvas.drawPath(middle, paint);
+
+                Path inner = new Path();
+                inner.moveTo(cx - 7f * scale, cy + 8f * scale);
+                inner.cubicTo(cx - 8f * scale, cy - 2f * scale,
+                        cx + 8f * scale, cy - 2f * scale, cx + 7f * scale, cy + 8f * scale);
+                canvas.drawPath(inner, paint);
+
+                Path left = new Path();
+                left.moveTo(cx - 17f * scale, cy + 3f * scale);
+                left.cubicTo(cx - 18f * scale, cy + 12f * scale,
+                        cx - 15f * scale, cy + 17f * scale, cx - 11f * scale, cy + 20f * scale);
+                canvas.drawPath(left, paint);
+
+                Path right = new Path();
+                right.moveTo(cx + 17f * scale, cy + 3f * scale);
+                right.cubicTo(cx + 18f * scale, cy + 12f * scale,
+                        cx + 15f * scale, cy + 17f * scale, cx + 11f * scale, cy + 20f * scale);
+                canvas.drawPath(right, paint);
+
+                canvas.drawLine(cx, cy + 1f * scale, cx, cy + 17f * scale, paint);
             } else {
                 for (int i = 0; i < 5; i++) {
                     float w = (7f + i * 3.8f) * scale;
@@ -2898,8 +3030,6 @@ public class FingerprintFxEntry extends XposedModule {
                     canvas.drawPath(path, paint);
                 }
             }
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(cx, cy + 14f * scale, 2.2f * scale, paint);
         }
     }
 
