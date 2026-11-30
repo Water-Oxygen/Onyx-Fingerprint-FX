@@ -642,7 +642,8 @@ public class SettingsActivity extends Activity {
         choice("呼吸动画样式", "breath_style",
                 new String[]{"柔和声波", "同心光环", "流光扫描", "指纹脉冲", "原生 Android 指纹"}, 0);
         choice("指纹提示颜色", "bottom_color", new String[]{"纯白", "冰蓝", "薰衣草紫", "薄荷绿"}, 0);
-        toggle("白色填充", "在指纹线条下增加白色填充层，保留上层颜色细线", "bottom_fill_enabled", false);
+        toggle("白色实心圆底", "在指纹图案后面绘制独立的白色实心圆底，不再加粗指纹线条", "bottom_fill_enabled", false);
+        seek("白色圆底范围", "bottom_fill_circle_size", 105, 140, 115, "%");
         seek("指纹线条粗细", "bottom_stroke", 1, 5, 2, " dp");
         seek("底部图标大小", "bottom_size", 32, 76, 48, " dp");
         seek("底部图标透明度", "bottom_alpha", 20, 100, 72, "%");
