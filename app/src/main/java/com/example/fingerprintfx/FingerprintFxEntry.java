@@ -64,6 +64,9 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, Boolean> pendingSystemUiRoots =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final java.util.Map<View, Long> lastSystemUiScanUptime =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile long widgetRecoveryGeneration;
     private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -166,13 +169,18 @@ public class FingerprintFxEntry extends XposedModule {
     private static void scheduleLockscreenWidgetRecovery(String reason) {
         Handler handler = mainHandler;
         if (handler == null) return;
-        final long[] delays = new long[]{160L, 420L, 900L, 1600L};
+        final long generation = ++widgetRecoveryGeneration;
+        // Two narrowly-scoped retries are enough for the keyguard hierarchy to settle.
+        // Avoid four full SystemUI scans on every visibility/bouncer/screen event.
+        final long[] delays = new long[]{360L, 1050L};
         for (long delay : delays) {
             handler.postDelayed(() -> {
+                if (generation != widgetRecoveryGeneration) return;
                 android.content.SharedPreferences prefs = remotePrefs;
-                if (prefs == null || !prefs.getBoolean("lockscreen_widgets_enabled", false)) return;
-                refreshObservedSystemUiRoots();
-                Log.d(TAG, "Lockscreen widget recovery scan: reason=" + reason
+                if (prefs == null || !prefs.getBoolean("lockscreen_widgets_enabled", false)
+                        || !LockscreenWidgetComposer.isKeyguardVisibleSignal()) return;
+                refreshObservedLockscreenWidgetRoots();
+                Log.d(TAG, "Lockscreen-only recovery scan: reason=" + reason
                         + ", delay=" + delay + "ms");
             }, delay);
         }
@@ -218,44 +226,56 @@ public class FingerprintFxEntry extends XposedModule {
      * the actual View attach lifecycle so the new keyguard window is populated.
      */
     private void hookLockscreenWindowLifecycle(ClassLoader loader) {
-        try {
-            Class<?> viewClass = loader.loadClass("android.view.View");
-            Method attached = viewClass.getDeclaredMethod("onAttachedToWindow");
-            attached.setAccessible(true);
-            hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        Object self = chain.getThisObject();
-                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
-                            View root = (View) self;
-                            Handler handler = mainHandler;
-                            if (handler != null) handler.postDelayed(() -> {
-                                if (!root.isAttachedToWindow()) return;
-                                LockscreenWidgetComposer.onNotificationShadeWindowAttached(root);
-                                if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
-                                    applySystemUiCustomizationTree(root);
-                                    Log.i(TAG, "Fresh NotificationShadeWindowView attached; lockscreen widgets rescanned");
+        // Do not hook android.view.View globally: that intercepts attach/detach for
+        // every SystemUI view and adds avoidable work to hot UI paths. Hook only the
+        // concrete shade-window class when this ROM overrides the lifecycle methods.
+        String[] candidates = new String[]{
+                "com.android.systemui.statusbar.phone.NotificationShadeWindowView",
+                "com.android.systemui.statusbar.NotificationShadeWindowView"
+        };
+        for (String name : candidates) {
+            try {
+                Class<?> shadeClass = loader.loadClass(name);
+                int installed = 0;
+                for (Method method : shadeClass.getDeclaredMethods()) {
+                    if (!"onAttachedToWindow".equals(method.getName())
+                            && !"onDetachedFromWindow".equals(method.getName())) continue;
+                    if (method.getParameterTypes().length != 0) continue;
+                    method.setAccessible(true);
+                    boolean attach = "onAttachedToWindow".equals(method.getName());
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                Object result = chain.proceed();
+                                Object self = chain.getThisObject();
+                                if (self instanceof View) {
+                                    View root = (View) self;
+                                    if (attach) {
+                                        Handler handler = mainHandler;
+                                        if (handler != null) handler.postDelayed(() -> {
+                                            if (!root.isAttachedToWindow()) return;
+                                            LockscreenWidgetComposer.onNotificationShadeWindowAttached(root);
+                                            if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
+                                                applyLockscreenWidgetTree(root);
+                                            }
+                                        }, 100L);
+                                    } else {
+                                        LockscreenWidgetComposer.onNotificationShadeWindowDetached(root);
+                                    }
                                 }
-                            }, 100L);
-                        }
-                        return result;
-                    });
-            Method detached = viewClass.getDeclaredMethod("onDetachedFromWindow");
-            detached.setAccessible(true);
-            hook(detached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object self = chain.getThisObject();
-                        Object result = chain.proceed();
-                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
-                            LockscreenWidgetComposer.onNotificationShadeWindowDetached((View) self);
-                            Log.i(TAG, "NotificationShadeWindowView detached; old host cleaned");
-                        }
-                        return result;
-                    });
-            Log.i(TAG, "SystemUI keyguard window attach/detach lifecycle hooks installed");
-        } catch (Throwable error) {
-            log(Log.WARN, TAG, "Keyguard window lifecycle hooks unavailable", error);
+                                return result;
+                            });
+                    installed++;
+                }
+                if (installed > 0) {
+                    Log.i(TAG, "Shade-window-only lifecycle hooks installed for " + name
+                            + ": " + installed);
+                    return;
+                }
+            } catch (Throwable error) {
+                Log.d(TAG, "Shade window lifecycle override unavailable: " + name);
+            }
         }
+        Log.w(TAG, "No shade-window lifecycle override found; addView and keyguard callbacks remain active");
     }
 
     private void hookKeyguardVisibility(ClassLoader loader) {
@@ -1545,19 +1565,29 @@ public class FingerprintFxEntry extends XposedModule {
             pendingSystemUiRoots.put(target, Boolean.TRUE);
         }
         Handler handler = mainHandler;
-        Runnable scan = () -> {
-            synchronized (pendingSystemUiRoots) { pendingSystemUiRoots.remove(target); }
-            try {
-                applySystemUiCustomizationTree(target);
-            } catch (Throwable error) {
-                Log.w(TAG, "Deferred SystemUI view scan failed", error);
+        Runnable scan = new Runnable() {
+            @Override public void run() {
+                try {
+                    long now = android.os.SystemClock.uptimeMillis();
+                    Long last = lastSystemUiScanUptime.get(target);
+                    if (last != null && now - last < 320L && handler != null) {
+                        handler.postDelayed(this, 320L - (now - last));
+                        return;
+                    }
+                    synchronized (pendingSystemUiRoots) { pendingSystemUiRoots.remove(target); }
+                    lastSystemUiScanUptime.put(target, now);
+                    applySystemUiCustomizationTree(target);
+                } catch (Throwable error) {
+                    synchronized (pendingSystemUiRoots) { pendingSystemUiRoots.remove(target); }
+                    Log.w(TAG, "Deferred SystemUI view scan failed", error);
+                }
             }
         };
-        if (handler != null) handler.post(scan);
+        if (handler != null) handler.postDelayed(scan, 90L);
         else scan.run();
     }
 
-    private static void refreshObservedSystemUiRoots() {
+    private static void refreshObservedLockscreenWidgetRoots() {
         ArrayList<View> roots;
         synchronized (observedSystemUiRoots) {
             roots = new ArrayList<>(observedSystemUiRoots.keySet());
@@ -1566,7 +1596,35 @@ public class FingerprintFxEntry extends XposedModule {
             if (root == null) continue;
             View actualRoot = root.getRootView();
             if (actualRoot != null && actualRoot.isAttachedToWindow()) {
-                applySystemUiCustomizationTree(actualRoot);
+                applyLockscreenWidgetTree(actualRoot);
+            }
+        }
+    }
+
+    private static void applyLockscreenWidgetTree(View root) {
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (root == null || prefs == null || !root.isAttachedToWindow()
+                || !prefs.getBoolean("lockscreen_widgets_enabled", false)
+                || !LockscreenWidgetComposer.isKeyguardVisibleSignal()) return;
+        ArrayList<View> pending = new ArrayList<>();
+        pending.add(root);
+        int visited = 0;
+        final int maxViews = 256;
+        for (int index = 0; index < pending.size() && visited < maxViews; index++) {
+            View current = pending.get(index);
+            if (current == null) continue;
+            visited++;
+            if (hasViewType(current, "KeyguardStatusView")) {
+                LockscreenWidgetComposer.apply(current, prefs);
+                // The widget host is below this node; no need to walk unrelated shade/QS trees.
+                continue;
+            }
+            if (current instanceof android.view.ViewGroup) {
+                android.view.ViewGroup group = (android.view.ViewGroup) current;
+                int childCount = group.getChildCount();
+                for (int child = 0; child < childCount && pending.size() < maxViews; child++) {
+                    pending.add(group.getChildAt(child));
+                }
             }
         }
     }
@@ -1643,7 +1701,11 @@ public class FingerprintFxEntry extends XposedModule {
             // Never paint arbitrary VolumeRow/child views from the generic window scan.
             boolean statusClock = view instanceof TextView && isStatusClockView(view);
             if (statusClock) {
-                applyStatusClockBackground((TextView) view, prefs);
+                if (hasStatusClockCustomization(prefs)) {
+                    applyStatusClockBackground((TextView) view, prefs);
+                } else {
+                    restoreStatusClockStyle((TextView) view);
+                }
                 return;
             }
             if (!notification && !lockscreenClock && !lockscreenShortcut && !quickTile) return;
@@ -1877,6 +1939,35 @@ public class FingerprintFxEntry extends XposedModule {
             new java.util.WeakHashMap<>();
     private static final java.util.WeakHashMap<TextView, android.content.res.ColorStateList> originalStatusClockTextColors =
             new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<TextView, Drawable> originalStatusClockBackgrounds =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<TextView, int[]> originalStatusClockPaddings =
+            new java.util.WeakHashMap<>();
+
+    private static boolean hasStatusClockCustomization(android.content.SharedPreferences prefs) {
+        return prefs.getBoolean("status_clock_bg_enabled", false)
+                || prefs.getBoolean("status_clock_text_bold", false)
+                || prefs.getBoolean("status_clock_text_color_enabled", false)
+                || prefs.getInt("status_clock_text_size", 100) != 100;
+    }
+
+    private static void restoreStatusClockStyle(TextView clock) {
+        if (clock == null || !originalStatusClockTextSizes.containsKey(clock)) return;
+        try {
+            Float size = originalStatusClockTextSizes.remove(clock);
+            if (size != null) clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size);
+            clock.setTypeface(originalStatusClockTypefaces.remove(clock));
+            android.content.res.ColorStateList colors = originalStatusClockTextColors.remove(clock);
+            if (colors != null) clock.setTextColor(colors);
+            if (originalStatusClockBackgrounds.containsKey(clock)) {
+                clock.setBackground(originalStatusClockBackgrounds.remove(clock));
+            }
+            int[] padding = originalStatusClockPaddings.remove(clock);
+            if (padding != null) clock.setPadding(padding[0], padding[1], padding[2], padding[3]);
+        } catch (Throwable error) {
+            Log.w(TAG, "Status clock restore skipped", error);
+        }
+    }
 
     private static void applyStatusClockBackground(TextView clock,
             android.content.SharedPreferences prefs) {
@@ -1884,13 +1975,19 @@ public class FingerprintFxEntry extends XposedModule {
             originalStatusClockTextSizes.put(clock, clock.getTextSize());
             originalStatusClockTypefaces.put(clock, clock.getTypeface());
             originalStatusClockTextColors.put(clock, clock.getTextColors());
+            originalStatusClockBackgrounds.put(clock, clock.getBackground());
+            originalStatusClockPaddings.put(clock, new int[]{
+                    clock.getPaddingLeft(), clock.getPaddingTop(),
+                    clock.getPaddingRight(), clock.getPaddingBottom()});
         }
         boolean backgroundEnabled = prefs.getBoolean("status_clock_bg_enabled", false);
         boolean bold = prefs.getBoolean("status_clock_text_bold", false);
         boolean customColor = prefs.getBoolean("status_clock_text_color_enabled", false);
         try {
             if (!backgroundEnabled) {
-                clock.setBackground(null);
+                clock.setBackground(originalStatusClockBackgrounds.get(clock));
+                int[] padding = originalStatusClockPaddings.get(clock);
+                if (padding != null) clock.setPadding(padding[0], padding[1], padding[2], padding[3]);
             } else {
                 int base = android.graphics.Color.parseColor(
                         prefs.getString("status_clock_bg_color", "#80333333"));
@@ -2838,6 +2935,7 @@ public class FingerprintFxEntry extends XposedModule {
             view.setIndicatorStyle(prefs.getInt("breath_style", 0));
             view.setIndicatorColor(prefs.getInt("bottom_color", 0));
             view.setIndicatorFillEnabled(prefs.getBoolean("bottom_fill_enabled", false));
+            view.setIndicatorFillCircleSize(prefs.getInt("bottom_fill_circle_size", 115));
             view.setIndicatorStrokeWidth(prefs.getInt("bottom_stroke", 2));
             int breathSpeed = Math.max(700, Math.min(3000, prefs.getInt("breath_speed", 1350)));
             int px = Math.round(size * context.getResources().getDisplayMetrics().density);
@@ -2890,6 +2988,7 @@ public class FingerprintFxEntry extends XposedModule {
         private int indicatorStyle = 0;
         private int indicatorColor = 0xffffffff;
         private boolean indicatorFillEnabled;
+        private float indicatorFillCircleSize = 1.15f;
         private float indicatorStrokeWidth = 2.1f;
         private ValueAnimator breathing;
         private int breathingDuration;
@@ -2902,6 +3001,10 @@ public class FingerprintFxEntry extends XposedModule {
         void setIndicatorAlpha(int value) { indicatorAlpha = value; invalidate(); }
         void setIndicatorStyle(int value) { indicatorStyle = Math.max(0, Math.min(4, value)); invalidate(); }
         void setIndicatorFillEnabled(boolean enabled) { indicatorFillEnabled = enabled; invalidate(); }
+        void setIndicatorFillCircleSize(int percent) {
+            indicatorFillCircleSize = Math.max(105, Math.min(140, percent)) / 100f;
+            invalidate();
+        }
         void setIndicatorColor(int theme) {
             switch (Math.max(0, Math.min(3, theme))) {
                 case 1: indicatorColor = 0xff8bdcff; break;
@@ -2952,12 +3055,13 @@ public class FingerprintFxEntry extends XposedModule {
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
 
-            // Optional white underlay makes each fingerprint ridge look filled,
-            // while preserving the selected tint as the visible center stroke.
+            // Draw a separate solid white disc behind the fingerprint, not a
+            // widened white stroke on top of every ridge. Its diameter is adjustable.
             if (indicatorFillEnabled) {
-                paint.setColor((a << 24) | 0x00ffffff);
-                paint.setStrokeWidth(indicatorStrokeWidth * 2.8f);
-                drawIndicatorShape(canvas, cx, cy, scale);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0xffffffff);
+                paint.setAlpha(Math.round(255f * indicatorAlpha / 100f * pulse));
+                canvas.drawCircle(cx, cy, 23f * scale * indicatorFillCircleSize, paint);
             }
 
             paint.setColor((a << 24) | (indicatorColor & 0x00ffffff));
