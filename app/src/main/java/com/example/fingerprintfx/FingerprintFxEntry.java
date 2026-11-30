@@ -132,6 +132,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookNamedMethods(loader, "com.android.keyguard.KeyguardUpdateMonitorCallback",
                         new String[]{"onBiometricAuthenticated", "onBiometricAuthFailed"});
                 hookKeyguardVisibility(loader);
+                hookLockscreenWindowLifecycle(loader);
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
 
@@ -208,6 +209,52 @@ public class FingerprintFxEntry extends XposedModule {
             } catch (Throwable error) {
                 Log.w(TAG, "Unable to register SystemUI screen lifecycle receiver", error);
             }
+        }
+    }
+
+    /**
+     * A screen-on scan of remembered roots is not enough: SystemUI can replace
+     * NotificationShadeWindowView while the device is unlocked/asleep. Observe
+     * the actual View attach lifecycle so the new keyguard window is populated.
+     */
+    private void hookLockscreenWindowLifecycle(ClassLoader loader) {
+        try {
+            Class<?> viewClass = loader.loadClass("android.view.View");
+            Method attached = viewClass.getDeclaredMethod("onAttachedToWindow");
+            attached.setAccessible(true);
+            hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        Object self = chain.getThisObject();
+                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
+                            View root = (View) self;
+                            Handler handler = mainHandler;
+                            if (handler != null) handler.postDelayed(() -> {
+                                if (!root.isAttachedToWindow()) return;
+                                LockscreenWidgetComposer.onNotificationShadeWindowAttached(root);
+                                if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
+                                    applySystemUiCustomizationTree(root);
+                                    Log.i(TAG, "Fresh NotificationShadeWindowView attached; lockscreen widgets rescanned");
+                                }
+                            }, 100L);
+                        }
+                        return result;
+                    });
+            Method detached = viewClass.getDeclaredMethod("onDetachedFromWindow");
+            detached.setAccessible(true);
+            hook(detached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain -> {
+                        Object self = chain.getThisObject();
+                        Object result = chain.proceed();
+                        if (self instanceof View && hasViewType((View) self, "NotificationShadeWindowView")) {
+                            LockscreenWidgetComposer.onNotificationShadeWindowDetached((View) self);
+                            Log.i(TAG, "NotificationShadeWindowView detached; old host cleaned");
+                        }
+                        return result;
+                    });
+            Log.i(TAG, "SystemUI keyguard window attach/detach lifecycle hooks installed");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG, "Keyguard window lifecycle hooks unavailable", error);
         }
     }
 
