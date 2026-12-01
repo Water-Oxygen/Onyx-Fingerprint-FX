@@ -1248,7 +1248,8 @@ final class LockscreenWidgetComposer {
                 || "text".equals(type) || "pill".equals(type) || "button".equals(type)
                 || "ring".equals(type) || "week".equals(type) || "greeting".equals(type)
                 || "dayprogress".equals(type) || "quote".equals(type) || "music".equals(type)
-                || "divider".equals(type);
+                || "divider".equals(type) || "nextalarm".equals(type)
+                || "countdown".equals(type) || "netspeed".equals(type);
     }
 
     /**
@@ -1287,6 +1288,9 @@ final class LockscreenWidgetComposer {
         if ("week".equals(type) || "greeting".equals(type) || "dayprogress".equals(type)
                 || "quote".equals(type) || "music".equals(type) || "divider".equals(type)) {
             return new ExtraTile(host.getContext(),type,value,color,bg,alpha,style,size);
+        }
+        if ("nextalarm".equals(type) || "countdown".equals(type) || "netspeed".equals(type)) {
+            return new DataTile(host.getContext(),type,value,color,bg,alpha,style,size);
         }
         if (!"date".equals(type) && !"text".equals(type)
                 && !"pill".equals(type) && !"button".equals(type)) return null;
@@ -1855,6 +1859,130 @@ final class LockscreenWidgetComposer {
         }
     }
     /** Eight distinct calendar compositions, not just eight font sizes. */
+    /** Live-data widgets: next alarm, day countdown, realtime network speed. */
+    private static final class DataTile extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final String type,label;
+        final int color,bg,alpha,style,size;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        long lastRx,lastTx,lastAt;
+        String speed="—";
+        final Runnable tick=new Runnable(){public void run(){
+            if("netspeed".equals(type))measureSpeed();
+            invalidate();
+            if(isAttachedToWindow())handler.postDelayed(this,2000L);
+        }};
+        DataTile(android.content.Context c,String type,String value,int color,int bg,
+                int alpha,int style,int size){
+            super(c);this.type=type;this.label=value==null?"":value;
+            this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.size=size;
+            try{
+                lastRx=android.net.TrafficStats.getTotalRxBytes();
+                lastTx=android.net.TrafficStats.getTotalTxBytes();
+                lastAt=android.os.SystemClock.elapsedRealtime();
+            }catch(Throwable ignored){lastAt=android.os.SystemClock.elapsedRealtime();}
+        }
+        private void measureSpeed(){
+            try{
+                long rx=android.net.TrafficStats.getTotalRxBytes();
+                long tx=android.net.TrafficStats.getTotalTxBytes();
+                long now=android.os.SystemClock.elapsedRealtime();
+                long dt=Math.max(1,now-lastAt);
+                long down=Math.max(0,rx-lastRx),up=Math.max(0,tx-lastTx);
+                lastRx=rx;lastTx=tx;lastAt=now;
+                speed="↓ "+fmt(down*1000f/dt)+"  ↑ "+fmt(up*1000f/dt);
+            }catch(Throwable ignored){speed="—";}
+        }
+        private String fmt(float bytesPerSec){
+            if(bytesPerSec>=1024f*1024f)
+                return String.format(java.util.Locale.getDefault(),"%.1f MB/s",bytesPerSec/(1024f*1024f));
+            return String.format(java.util.Locale.getDefault(),"%.0f KB/s",bytesPerSec/1024f);
+        }
+        private String alarmText(){
+            try{
+                android.app.AlarmManager am=(android.app.AlarmManager)getContext()
+                        .getSystemService(android.content.Context.ALARM_SERVICE);
+                if(am==null)return "未设置闹钟";
+                android.app.AlarmManager.AlarmClockInfo info=am.getNextAlarmClock();
+                if(info==null)return "未设置闹钟";
+                java.util.Calendar cal=java.util.Calendar.getInstance();
+                cal.setTimeInMillis(info.getTriggerTime());
+                return String.format(java.util.Locale.getDefault(),"%02d:%02d",
+                        cal.get(java.util.Calendar.HOUR_OF_DAY),cal.get(java.util.Calendar.MINUTE));
+            }catch(Throwable ignored){return "未设置闹钟";}
+        }
+        private String countdownText(){
+            try{
+                java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("yyyy-MM-dd",java.util.Locale.getDefault());
+                f.setLenient(false);
+                java.util.Date target=f.parse(label.trim());
+                if(target==null)return "点编辑填日期";
+                java.util.Calendar t=java.util.Calendar.getInstance();t.setTime(target);
+                t.set(java.util.Calendar.HOUR_OF_DAY,0);t.set(java.util.Calendar.MINUTE,0);
+                t.set(java.util.Calendar.SECOND,0);t.set(java.util.Calendar.MILLISECOND,0);
+                java.util.Calendar n=java.util.Calendar.getInstance();
+                long days=Math.round((t.getTimeInMillis()-n.getTimeInMillis())/86400000f);
+                if(days>0)return "还有 "+days+" 天";
+                if(days==0)return "就是今天";
+                return "已过去 "+(-days)+" 天";
+            }catch(Throwable ignored){return "点编辑填日期";}
+        }
+        private String value(){
+            if("nextalarm".equals(type))return alarmText();
+            if("countdown".equals(type))return countdownText();
+            return speed;
+        }
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
+        @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
+        private int a(){return Math.round(alpha*2.55f);}
+        private int a(float k){return Math.round(alpha*2.55f*k);}
+        @Override protected void onDraw(Canvas canvas){
+            float w=getWidth(),h=getHeight();float pad=dp(this,10);
+            int st=Math.max(0,Math.min(5,style%6));
+            p.setStyle(Paint.Style.FILL);
+            if(bg!=Color.TRANSPARENT&&st!=2){
+                p.setAlpha(a());p.setColor(bg);
+                canvas.drawRoundRect(0,0,w,h,dp(this,14),dp(this,14),p);
+            }
+            String value=value();
+            String caption="nextalarm".equals(type)?"下次闹钟":"countdown".equals(type)?"倒计时":"实时网速";
+            p.setColor(color);p.setAlpha(a());
+            if(st==1){
+                p.setTypeface(Typeface.create("sans-serif-light",0));p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(Math.max(dp(this,10),h*.34f));
+                canvas.drawText(caption,pad,h*.42f,p);
+                p.setTextSize(Math.max(dp(this,12),h*.44f));p.setAlpha(a(.85f));
+                canvas.drawText(value,pad,h*.82f,p);
+            }else if(st==2){
+                p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(Math.max(dp(this,12),h*.52f));
+                canvas.drawText(value,w/2f,h*.62f,p);
+            }else if(st==3){
+                p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(Math.max(dp(this,11),h*.36f));
+                canvas.drawText("⦿ "+value,pad,h*.62f,p);
+            }else if(st==4){
+                p.setTypeface(Typeface.create("monospace",0));p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(Math.max(dp(this,9),h*.30f));
+                canvas.drawText(value,w/2f,h*.48f,p);
+                p.setAlpha(a(.6f));p.setTextSize(Math.max(dp(this,7),h*.16f));
+                canvas.drawText(caption,w/2f,h*.80f,p);
+            }else if(st==5){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(this,1));p.setAlpha(a(.7f));
+                canvas.drawRoundRect(pad,h*.24f,w-pad,h*.78f,dp(this,10),dp(this,10),p);
+                p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif",0));
+                p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(dp(this,10),h*.30f));
+                canvas.drawText(value,w/2f,h*.62f,p);
+            }else{
+                p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(dp(this,11),h*.38f));
+                canvas.drawText(value,w/2f,h*.52f,p);
+                p.setAlpha(a(.65f));p.setTextSize(Math.max(dp(this,7),h*.17f));
+                canvas.drawText(caption,w/2f,h*.82f,p);
+            }
+        }
+    }
+
     private static final class CalendarTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());

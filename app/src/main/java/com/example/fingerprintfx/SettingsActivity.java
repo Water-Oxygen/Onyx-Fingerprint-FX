@@ -74,16 +74,17 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.16 更新内容：\n\n"
-            + "• 电量条按电量动态改变颜色：给电量条控件新增「按电量动态改变进度条颜色」开关。开启后进度条不再是一个固定色，而是随当前电量实时变化——低电量、中等电量、高电量三档颜色都能自己挑。电量变化由电池广播与 2 秒轮询共同驱动，插拔充电器、掉电都会立即更新，不用重启或反复锁屏。\n"
-            + "• 两种变色方式：「三段跳变」按低 / 中 / 高三档直接切换；「平滑渐变」在 HSV 色彩空间里插值，颜色过渡连续、不会中途发灰。两个阈值滑块（低电量阈值、高电量阈值，1% ~ 100%）在分段模式决定分界点、在平滑模式决定渐变重心，两种模式下拖动都有效；从 0% 到 100% 每 1% 都有可见变化，不会出现阈值区间外「调了跟没调一样」的死区。\n"
-            + "• 文字与充电状态也能跟随：可勾选「百分比文字跟随进度条颜色」，以及「充电时也按电量变色」；后者关闭时，充电仍然使用你单独设置的充电专属颜色，两套设置互不干扰。\n"
-            + "• 新增「实时信息卡」样式：电量条第 9 套预设，直接显示实时充电功率（W）/ 电流（mA）、电池温度，以及系统估算的充满剩余时间。数据来自 BatteryManager，不需要联网或额外权限。\n"
-            + "• 排版更省事：锁屏编辑器新增「复制当前微调目标」「居中到画布中央」「一键等距分布」「对齐到网格」四个便捷操作，配合方向键可以很快把一堆控件排整齐，不用一个个手动拖。\n"
-            + "• 可视化预览同步：开启动态变色后，预览里的进度条会显示对应电量的示意颜色；实时信息卡也有对应示意，编辑时看到的就是锁屏上的效果。\n"
-            + "• 更早版本的改进全部保留：白色高光可以调值（白色高光描边与强度 / 粗细调节）、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 精细微调、内边距低值修复、Dock 位置稳定、样式预设真实切换等。\n"
-            + "• 版本号 2.4.16-Release（Build 87）。\n\n"
-            + "说明：动态变色开关、三档颜色、两个阈值与四项跟随开关都在「可视化预览 → 点选电量条 → 编辑」里；第 9 套「实时信息卡」在「✦ 选择外观预设」里；四个排版便捷操作在控件列表上方。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            "Water 2.4.17 更新内容：\n\n"
+            + "• 音量条伪液态玻璃：给按音量键弹出的系统音量面板加上「伪液态玻璃」外观——面板背景改成可调节透明度的浅色玻璃，并加一圈白色高光描边（外圈柔光 + 内圈亮线）。默认完全透明（0%），只留白边，最像悬浮玻璃；想要一点磨砂质感可以把透明度调到 10% ~ 30%。\n"
+            + "• 五个数值都能调：面板透明度（0 ~ 100%）、白色高光描边开关、高光强度（0 ~ 100%）、描边粗细（1 ~ 12 dp）、面板圆角（0 ~ 48 dp）。每一档都可见，不会出现低值无效；改动会即时重绘当前音量面板，不用重启 SystemUI。\n"
+            + "• 只改外观不动行为：不修改音量面板的滑块、点击热区、超时消失、展开折叠等系统逻辑；用 LayerDrawable 画双层白边，不依赖机型相关的模糊 API，各类 ROM 都能用。识别不到音量面板的设备会自动跳过，不会报错。只作用于最外层面板容器，不会让每一行音量条都套一圈白边。\n"
+            + "• 新增「下次闹钟」小部件：直接读取系统的下一个闹钟时间并显示，没有设置闹钟时显示「未设置闹钟」。\n"
+            + "• 新增「纪念日倒计时」小部件：在控件文字里填一个日期（例如 2027-01-01），自动计算还有多少天，也支持「就是今天」「已过去 N 天」。\n"
+            + "• 新增「实时网速」小部件：用 TrafficStats 计算实时下行 / 上行速率（KB/s、MB/s），每 2 秒刷新，不需要联网或额外权限。\n"
+            + "• 三个新小部件各有 6 套样式预设，可视化预览同步示意，可以配合方向键与一键排版使用。\n"
+            + "• 上一版 2.4.16 的改进全部保留：电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版便捷操作；白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
+            + "• 版本号 2.4.17-Release（Build 88）。\n\n"
+            + "说明：音量条液态玻璃在首页「音量条 · 液态玻璃」板块；三个新小部件在「锁屏编辑器 → ＋ 添加控件」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -551,6 +552,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
+            categoryCard(grid, tileSize, "音量条 · 液态玻璃", "音量面板全透明与白色高光", "tune", 11);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             categoryCard(grid, tileSize, "运行日志", "查看、复制、分享模块判定记录", "info", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -603,6 +605,9 @@ public class SettingsActivity extends Activity {
                 break;
             case 10:
                 logCenter();
+                break;
+            case 11:
+                volumeGlassSettings();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -1048,21 +1053,23 @@ public class SettingsActivity extends Activity {
         actionCard("＋ 添加控件", "数字/模拟时钟、日期、日历、天气、电量条、圆环、胶囊、周历、问候语、今日进度、引言、音乐卡、分隔线，每类都有多套样式", () -> {
             String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条",
                     "文字 / 签名","胶囊 / 标签","装饰圆环","一周日历","时段问候语","今日进度条",
-                    "引言卡片","音乐卡片","装饰分隔线"};
+                    "引言卡片","音乐卡片","装饰分隔线","下次闹钟","纪念日倒计时","实时网速"};
             String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring",
-                    "week","greeting","dayprogress","quote","music","divider"};
+                    "week","greeting","dayprogress","quote","music","divider","nextalarm","countdown","netspeed"};
             new M3DialogBuilder().setTitle("选择控件类别").setItems(names,(d,which)->{
                 JSONObject item=new JSONObject(); String type=types[which];
                 try {
                     item.put("type",type);
                     item.put("text","text".equals(type)?"Your signature":"pill".equals(type)?"快捷标签":
                             "weather".equals(type)?"天气":"music".equals(type)?"Not Playing":
-                            "quote".equals(type)?"Stay hungry, stay foolish.":"");
+                            "quote".equals(type)?"Stay hungry, stay foolish.":
+                            "countdown".equals(type)?"2027-01-01":"");
                     item.put("x",8); item.put("y",8+readWidgetLayout().length()*9);
                     boolean round="analog".equals(type)||"ring".equals(type);
                     boolean wide="calendar".equals(type)||"weather".equals(type)||"battery".equals(type)
                             ||"week".equals(type)||"dayprogress".equals(type)||"quote".equals(type)
-                            ||"music".equals(type)||"divider".equals(type)||"greeting".equals(type);
+                            ||"music".equals(type)||"divider".equals(type)||"greeting".equals(type)
+                            ||"nextalarm".equals(type)||"countdown".equals(type)||"netspeed".equals(type);
                     item.put("w",round?26:wide?52:84); item.put("h",round?26:"divider".equals(type)?6:18);
                     item.put("size","clock".equals(type)?48:18); item.put("color","#FFFFFFFF");
                     item.put("background",(round||"divider".equals(type))?"#00000000":"#66333333");
@@ -1197,7 +1204,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.16 锁屏诊断\n功能开关="
+            String full = "Water 2.4.17 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1301,7 +1308,7 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.16-Release (Build 87) 运行日志\n"
+        return "Water 2.4.17-Release (Build 88) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
@@ -1336,7 +1343,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.16 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.17 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1362,6 +1369,9 @@ public class SettingsActivity extends Activity {
         else if("quote".equals(type)) names=new String[]{"经典引言","大字引言","等宽引言","斜体引言","居中引言","描边引言"};
         else if("music".equals(type)) names=new String[]{"播放卡片","音符卡片","带时长","极简播放","大封面","进度大字"};
         else if("divider".equals(type)) names=new String[]{"细线","圆点虚线","双线","粗线","中点菱形","分段短线"};
+        else if("nextalarm".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
+        else if("countdown".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
+        else if("netspeed".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
         else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环","缺口环","双环加粗","点线环","三环同心","上下半环"};
         new M3DialogBuilder().setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
@@ -1376,6 +1386,9 @@ public class SettingsActivity extends Activity {
                 else if("week".equals(type)||"greeting".equals(type)||"dayprogress".equals(type)
                         ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h",18);}
                 else if("divider".equals(type)){item.put("w",60);item.put("h",6);item.put("background","#00000000");}
+                else if("nextalarm".equals(type)||"countdown".equals(type)||"netspeed".equals(type)){
+                    item.put("w",58);item.put("h",16);item.put("size",18);
+                    item.put("background",at(new String[]{"#55333333","#55333333","#00000000","#00000000","#44333333","#00333333"},n));}
                 else {item.put("w",26);item.put("h",26);}
                 done.run();
             }catch(Throwable error){Toast.makeText(this,"应用预设失败",Toast.LENGTH_SHORT).show();}
@@ -1662,6 +1675,19 @@ public class SettingsActivity extends Activity {
         seek("通知卡片圆角", "notification_radius", 0, 48, 24, " dp");
 
         card("控制中心说明", "面板主题和磁贴主题功能及对应 Hook 已移除，控制中心面板与磁贴颜色、背景和形状完全交由系统管理。快捷磁贴仅保留可选的大小与透明度微调。");
+    }
+
+    private void volumeGlassSettings() {
+        title("音量条 · 伪液态玻璃");
+        card("这是什么", "按音量键弹出的那个系统音量面板：开启后把它的背景改成可调节透明度的浅色玻璃，并加一圈白色高光描边，看起来像一块悬浮玻璃。只改面板外观，不动音量滑块、点击区域、超时消失等系统行为。无法识别音量面板的设备会自动跳过，不会报错。");
+        toggle("启用音量条液态玻璃", "开启后音量面板改为透明玻璃 + 白色高光描边；关闭立即恢复系统原样", "volume_glass_enabled", false);
+        seek("面板透明度", "volume_glass_alpha", 0, 100, 0, "%");
+        card("透明度说明", "0% 就是完全透明（只留白色高光边，最像伪液态玻璃）；想要一点磨砂玻璃质感可以调到 10% ~ 30%，数值越大白色填充越实。每一档都可见，不会出现低值无效。");
+        toggle("白色高光描边", "外圈柔光 + 内圈亮线的双层白色描边，与小部件的白色高光描边风格一致", "volume_glass_outline", true);
+        seek("高光强度", "volume_glass_outline_alpha", 0, 100, 70, "%");
+        seek("描边粗细", "volume_glass_outline_width", 1, 12, 2, " dp");
+        seek("面板圆角", "volume_glass_radius", 0, 48, 24, " dp");
+        card("调节说明", "五个数值都逐档可见；改动会即时重绘当前音量面板，不用重启 SystemUI。若正在显示音量条时调整，效果会直接刷新。");
     }
 
     private void statusClockSettings() {
@@ -2015,6 +2041,13 @@ public class SettingsActivity extends Activity {
                         text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
                         paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
                     }
+                }else if("nextalarm".equals(type)||"countdown".equals(type)||"netspeed".equals(type)){
+                    String sample="nextalarm".equals(type)?"07:30":"countdown".equals(type)?"还有 42 天":"↓ 12.3 KB/s";
+                    String cap="nextalarm".equals(type)?"下次闹钟":"countdown".equals(type)?"倒计时":"实时网速";
+                    if(st==2){text(canvas,sample,x+ww/2,y+hh*.62f,Math.max(dp(10),hh*.44f),color,true);}
+                    else if(st==3){text(canvas,"⦿ "+sample,x+dp(6),y+hh*.62f,Math.max(dp(8),hh*.28f),color,false);}
+                    else{text(canvas,sample,x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.32f),color,true);
+                        text(canvas,cap,x+ww/2,y+hh*.84f,Math.max(dp(6),hh*.14f),color,false);}
                 }else if("calendar".equals(type)){
                     if(st==1){String[] dd={"S","M","T","W","T","F","S"};float cell=ww/7f;for(int k=0;k<7;k++)text(canvas,dd[k],x+cell*(k+.5f),y+hh*.34f,Math.max(dp(6),hh*.14f),color,false);text(canvas,"27",x+ww/2,y+hh*.74f,hh*.32f,color,true);}
                     else if(st==2){text(canvas,"NOV",x+ww/2,y+hh*.44f,hh*.32f,color,false);text(canvas,"27",x+ww/2,y+hh*.82f,hh*.26f,color,true);}

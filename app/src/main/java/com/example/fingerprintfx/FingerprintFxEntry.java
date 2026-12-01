@@ -1799,6 +1799,7 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getBoolean("qs_enabled", false)
                 || prefs.getBoolean("lockscreen_widgets_enabled", false)
                 || prefs.getBoolean("lockscreen_hide_native_clock", false)
+                || prefs.getBoolean("volume_glass_enabled", false)
                 || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
@@ -1850,8 +1851,12 @@ public class FingerprintFxEntry extends XposedModule {
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
                     || hasViewType(view, "KeyguardStatusView");
             boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
-            // VolumeDialog is styled only through its exact mDialogView field hook.
-            // Never paint arbitrary VolumeRow/child views from the generic window scan.
+            // 2.4.17: style ONLY the outermost volume panel container. Child rows
+            // are left untouched, otherwise the white highlight would stack on every row.
+            if (isOutermostVolumePanel(view)) {
+                applyVolumeGlass(view, prefs);
+                return;
+            }
             boolean statusClock = view instanceof TextView && isStatusClockView(view);
             if (statusClock) {
                 if (hasStatusClockCustomization(prefs)) {
@@ -2074,6 +2079,70 @@ public class FingerprintFxEntry extends XposedModule {
             return name.contains("volume_dialog") || name.contains("volume_panel")
                     || name.equals("volume_dialog_container") || name.equals("volume_rows");
         } catch (Throwable ignored) { return false; }
+    }
+
+    /** Only the outermost volume panel gets the glass; nested volume_* rows do not. */
+    private static boolean isOutermostVolumePanel(View view) {
+        if (!isVolumePanelView(view)) return false;
+        android.view.ViewParent parent = view.getParent();
+        return !(parent instanceof View && isVolumePanelView((View) parent));
+    }
+
+    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable>
+            originalVolumePanelBackgrounds = new java.util.WeakHashMap<>();
+
+    /** Pseudo liquid glass: transparent fill (alpha adjustable) + a two-layer white
+     *  highlight edge (wide soft glow + crisp inner line). Uses a LayerDrawable so
+     *  no RenderEffect/ blur API is needed and it works on every ROM skin. */
+    private static void applyVolumeGlass(View panel,
+            android.content.SharedPreferences prefs) {
+        if (panel == null || prefs == null) return;
+        if (!prefs.getBoolean("volume_glass_enabled", false)) {
+            restoreVolumeGlass(panel);
+            return;
+        }
+        if (!originalVolumePanelBackgrounds.containsKey(panel)) {
+            originalVolumePanelBackgrounds.put(panel, panel.getBackground());
+        }
+        try {
+            int fillPct = Math.max(0, Math.min(100, prefs.getInt("volume_glass_alpha", 0)));
+            boolean outline = prefs.getBoolean("volume_glass_outline", true);
+            int hiPct = outline ? Math.max(0, Math.min(100,
+                    prefs.getInt("volume_glass_outline_alpha", 70))) : 0;
+            int widthDp = Math.max(1, Math.min(12,
+                    prefs.getInt("volume_glass_outline_width", 2)));
+            int radiusDp = Math.max(0, Math.min(48,
+                    prefs.getInt("volume_glass_radius", 24)));
+            float density = panel.getResources().getDisplayMetrics().density;
+            int fill = android.graphics.Color.argb(Math.round(255f * fillPct / 100f), 255, 255, 255);
+            int glow = android.graphics.Color.argb(Math.round(255f * hiPct / 100f * 0.30f), 255, 255, 255);
+            int line = android.graphics.Color.argb(Math.round(255f * hiPct / 100f), 255, 255, 255);
+            GradientDrawable outer = new GradientDrawable();
+            outer.setColor(fill);
+            outer.setCornerRadius(radiusDp * density);
+            outer.setStroke(Math.max(1, Math.round(widthDp * density * 2.4f)), glow);
+            GradientDrawable inner = new GradientDrawable();
+            inner.setColor(android.graphics.Color.TRANSPARENT);
+            inner.setCornerRadius(Math.max(0, radiusDp * density - widthDp * density));
+            inner.setStroke(Math.max(1, Math.round(widthDp * density)), line);
+            android.graphics.drawable.LayerDrawable layers =
+                    new android.graphics.drawable.LayerDrawable(
+                            new android.graphics.drawable.Drawable[]{outer, inner});
+            panel.setBackground(layers);
+        } catch (Throwable error) {
+            Log.w(TAG, "Volume glass styling skipped", error);
+        }
+    }
+
+    private static void restoreVolumeGlass(View panel) {
+        if (panel == null) return;
+        try {
+            if (originalVolumePanelBackgrounds.containsKey(panel)) {
+                panel.setBackground(originalVolumePanelBackgrounds.remove(panel));
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Volume glass restore skipped", error);
+        }
     }
 
     private static boolean isStatusClockView(View view) {
