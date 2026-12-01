@@ -41,8 +41,8 @@ public class SettingsActivity extends Activity {
     private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
     private void applyPalette() {
         boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (dark) { BG=0xff141218; SURFACE=0xff1d1b20; SURFACE_LOW=0xff211f26; SURFACE_HIGH=0xff2b2930; PRIMARY=0xffd0bcff; PRIMARY_CONTAINER=0xff4f378b; ON_PRIMARY_CONTAINER=0xffeaddff; ON_SURFACE=0xffe6e0e9; MUTED=0xffcac4d0; OUTLINE=0xff938f99; }
-        else { BG=0xfff7f2fa; SURFACE=0xfffff7ff; SURFACE_LOW=0xfff3edf7; SURFACE_HIGH=0xffece6f0; PRIMARY=0xff6750a4; PRIMARY_CONTAINER=0xffeaddff; ON_PRIMARY_CONTAINER=0xff21005d; ON_SURFACE=0xff1d1b20; MUTED=0xff49454f; OUTLINE=0xff79747e; }
+        if (dark) { BG=0xff0b1220; SURFACE=0xff141c2b; SURFACE_LOW=0xff18202f; SURFACE_HIGH=0xff232d40; PRIMARY=0xff7cb4ff; PRIMARY_CONTAINER=0xff1b3a66; ON_PRIMARY_CONTAINER=0xffd6e7ff; ON_SURFACE=0xffe6eef9; MUTED=0xffb3c2d6; OUTLINE=0xff7d8da3; }
+        else { BG=0xffffffff; SURFACE=0xffffffff; SURFACE_LOW=0xfff2f7ff; SURFACE_HIGH=0xffe2ecfb; PRIMARY=0xff1a73e8; PRIMARY_CONTAINER=0xffd7e7ff; ON_PRIMARY_CONTAINER=0xff00306b; ON_SURFACE=0xff10203a; MUTED=0xff5b6b80; OUTLINE=0xff8ca0ba; }
     }
     private SharedPreferences prefs;
     private LinearLayout root;
@@ -532,7 +532,7 @@ public class SettingsActivity extends Activity {
                 else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",new String[]{"#55333333","#66333333","#55333333"}[n]);}
                 else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",new String[]{"#55333333","#66333333","#44333333"}[n]);}
                 else if("battery".equals(type)){item.put("w",48);item.put("h",14);item.put("background","#55333333");}
-                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
+                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
                 else {item.put("w",26);item.put("h",26);}
                 done.run();
             }catch(Throwable error){Toast.makeText(this,"应用预设失败",Toast.LENGTH_SHORT).show();}
@@ -545,8 +545,8 @@ public class SettingsActivity extends Activity {
         EditText textInput=new EditText(this);textInput.setSingleLine(true);textInput.setHint("控件文字 / 签名");textInput.setText(original.optString("text",""));textInput.setTextColor(ON_SURFACE);panel.addView(textInput,new LinearLayout.LayoutParams(-1,dp(52)));
         TextView preset=new TextView(this);preset.setText("✦ 选择外观预设");preset.setTextColor(PRIMARY);preset.setTextSize(15);preset.setPadding(0,dp(14),0,dp(12));panel.addView(preset);
         preset.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
-        final String[] colors={"#FFFFFFFF","#FFD0BCFF","#FF8BDCFF","#FFFFD180","#FF8CF0C2","#FFFF8A80"};
-        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF6750A4","#FF343B4B"};
+        final String[] colors={"#FFFFFFFF","#FFBBD8FF","#FF8BDCFF","#FFFFD180","#FF8CF0C2","#FFFF8A80"};
+        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF1A73E8","#FF343B4B"};
         final String[] chosenColor={original.optString("color","#FFFFFFFF")};
         final String[] chosenBg={original.optString("background","#00000000")};
         TextView colorTitle=new TextView(this);colorTitle.setText("文字颜色");colorTitle.setTextColor(ON_SURFACE);colorTitle.setTextSize(14);panel.addView(colorTitle);
@@ -989,11 +989,11 @@ public class SettingsActivity extends Activity {
         }
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);float w=getWidth(),h=getHeight();
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff171b27);canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
-            paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);
-            text(canvas,"408 × 502  ·  LOCKSCREEN",w/2,h*.045f,dp(9),0xffaeb6c8,true);
-            text(canvas,"星期五 · 11月27日",w/2,h*.11f,dp(13),0xffe8eaf2,false);
-            text(canvas,"点控件选择 · 拖动调整位置",w/2,h*.18f,dp(11),0xffbfc5d4,false);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff16243d);canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
+            paint.setColor(0xff2a3d5c);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);
+            text(canvas,"408 × 502  ·  LOCKSCREEN",w/2,h*.045f,dp(9),0xff8fa6c4,true);
+            text(canvas,"星期五 · 11月27日",w/2,h*.11f,dp(13),0xffeaf2ff,false);
+            text(canvas,"点控件选择 · 拖动调整位置",w/2,h*.18f,dp(11),0xffa8bad2,false);
             for(int i=0;i<items.length();i++){
                 JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))continue;
                 float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
@@ -1043,7 +1043,7 @@ public class SettingsActivity extends Activity {
                 }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
                 else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
                 else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
-                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
+                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff1a73e8);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
             }
         }
         @Override public boolean onTouchEvent(android.view.MotionEvent event){

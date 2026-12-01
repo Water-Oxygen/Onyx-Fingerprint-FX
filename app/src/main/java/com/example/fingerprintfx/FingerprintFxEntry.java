@@ -178,7 +178,7 @@ public class FingerprintFxEntry extends XposedModule {
                 if (generation != widgetRecoveryGeneration) return;
                 android.content.SharedPreferences prefs = remotePrefs;
                 if (prefs == null || !prefs.getBoolean("lockscreen_widgets_enabled", false)
-                        || !LockscreenWidgetComposer.isKeyguardVisibleSignal()) return;
+                        || !LockscreenWidgetComposer.allowsRecoveryScan()) return;
                 refreshObservedLockscreenWidgetRoots();
                 Log.d(TAG, "Lockscreen-only recovery scan: reason=" + reason
                         + ", delay=" + delay + "ms");
@@ -201,16 +201,31 @@ public class FingerprintFxEntry extends XposedModule {
                             if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
                                 showBottomIndicator(null, true);
                             }
+                            if (LockscreenWidgetComposer.isUnlockLatched()
+                                    && !LockscreenWidgetComposer.allowsRecoveryScan()) {
+                                // Screen-on while the session is still latched as unlocked:
+                                // do not rescan, the next real lockscreen clears the latch.
+                                Log.d(TAG, "Screen on ignored; unlock latch still held");
+                                return;
+                            }
                             scheduleLockscreenWidgetRecovery("screen-on");
                         } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
                             // Keep the current layer and its configuration; do not treat sleep as unlock.
+                            // Screen-off only arms the relock reset of the sticky unlock latch.
+                            LockscreenWidgetComposer.onScreenOff();
                             Log.d(TAG, "Screen off observed; preserving lockscreen widget state");
+                        } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
+                            // Second, independent unlock signal: some ROMs skip the
+                            // KeyguardViewMediator completion callbacks entirely.
+                            LockscreenWidgetComposer.dismissForUnlock();
+                            Log.i(TAG, "User present broadcast; lockscreen widgets dismissed for this session");
                         }
                     }
                 };
                 android.content.IntentFilter filter = new android.content.IntentFilter();
                 filter.addAction(Intent.ACTION_SCREEN_ON);
                 filter.addAction(Intent.ACTION_SCREEN_OFF);
+                filter.addAction(Intent.ACTION_USER_PRESENT);
                 context.registerReceiver(receiver, filter);
                 systemUiScreenReceiver = receiver;
                 Log.i(TAG, "SystemUI screen lifecycle receiver registered");
@@ -254,9 +269,10 @@ public class FingerprintFxEntry extends XposedModule {
                                         if (handler != null) handler.postDelayed(() -> {
                                             if (!root.isAttachedToWindow()) return;
                                             LockscreenWidgetComposer.onNotificationShadeWindowAttached(root);
-                                            if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
-                                                applyLockscreenWidgetTree(root);
-                                            }
+                                            // The composer owns all gating (lock state plus the
+                                            // sticky unlock latch), so a recreated shade window on
+                                            // the next lockscreen can always recover the widgets.
+                                            applyLockscreenWidgetTree(root);
                                         }, 100L);
                                     } else {
                                         LockscreenWidgetComposer.onNotificationShadeWindowDetached(root);
@@ -1605,7 +1621,7 @@ public class FingerprintFxEntry extends XposedModule {
         android.content.SharedPreferences prefs = remotePrefs;
         if (root == null || prefs == null || !root.isAttachedToWindow()
                 || !prefs.getBoolean("lockscreen_widgets_enabled", false)
-                || !LockscreenWidgetComposer.isKeyguardVisibleSignal()) return;
+                || !LockscreenWidgetComposer.allowsRecoveryScan()) return;
         ArrayList<View> pending = new ArrayList<>();
         pending.add(root);
         int visited = 0;
