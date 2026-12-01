@@ -104,7 +104,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("Water 2.1-Release 更新内容：\\n\\n• 新增 HyperOS 风格 Classic、Rhombus、Magazine 三种锁屏时钟模式。\\n• 新增 10 种 Rhombus 数字排版预设。\\n• 新增 TTF / OTF 自定义字体导入、字重、字号与字间距。\\n• 新增时钟、日期、签名独立配色与多彩数字。\\n• Magazine 新增自定义签名及 6 种位置。\\n• 暂不打包未验证的 RRO 安装包，避免覆盖未知 SystemUI 资源。\\n\\n注意：不同 Android 11 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
+                    .setMessage("Water 2.2.18 更新内容：\\n\\n• 锁屏小部件恢复 2.1 的 KeyguardManager 判定，锁屏时钟在入场时即可绘制，不再等待可能缺失的可见性回调。\\n• 新增解锁闩锁：一旦检测到解锁，打开通知中心、控制中心都不会重新绘制小部件；熄屏后重新上锁才会恢复。\\n• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\\n• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色。\\n• 版本号 2.2.18（Build 69）。\\n\\n注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
