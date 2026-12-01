@@ -74,7 +74,12 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.14 更新内容：\n\n"
+            "Water 2.4.15 更新内容：\n\n"
+            + "• 新增「白色高光描边」：给锁屏小部件加一圈白色高光边，专门配合「隐藏小部件黑色底板」使用——去掉深色底板后控件直接叠在壁纸上容易看不清，描边能让它们依然清晰、又保持通透；也可以单独开启。\n"
+            + "• 双层高光质感：描边不是一根硬线，而是「外圈柔光 + 内圈亮线」两层叠加，边缘有淡淡的发光感，和桌面 Dock 底座的边缘高光风格一致。\n"
+            + "• 白色高光可以调值：新增「高光强度」（0 ~ 100%，默认 70%，调的是白色高光的透明度）与「描边粗细」（1 ~ 12 dp，默认 2 dp）两个滑块，两个值都逐档可见，不会调到某一段就没反应。\n"
+            + "• 描边不会被底板盖住：描边画在控件的最上层（foreground），所以无论控件自己画不画底板、底板是什么颜色，白边都稳定可见；可视化预览也画同样的双层描边，编辑时看到的就是锁屏上的效果。\n"
+            + "• 调值即时生效：开关与两个数值都写进了窗口 / 重绘签名，拖动滑块立即重建，不用重启或反复锁屏。\n"
             + "• 新增「无黑色底板」选项：开启后锁屏小部件不再绘制默认的半透明深灰 / 黑色底板（包括各套样式预设自带的深色底板），文字与图形直接透明叠在锁屏壁纸上，观感更干净。\n"
             + "• 只去掉黑色、不误伤自定义：已经单独设置成蓝色、红色、白色等彩色背景的控件会完整保留，不会被开关一起抹掉；想恢复原来的底板关掉开关即可，默认关闭、不影响升级前的外观。\n"
             + "• 切换后立刻生效：窗口签名与重绘签名都把这个开关算进去了，切换后立即重绘，不用重启或反复锁屏；可视化预览也同步跟随，编辑时看到的就是锁屏上的效果。\n"
@@ -85,9 +90,9 @@ public class SettingsActivity extends Activity {
             + "• 拖动滑块即时生效：Launcher 之前只在回到桌面 / 窗口获得焦点时才重绘 Dock，改完参数容易误以为没生效。现在设置里一改动就实时刷新底栏，不必先切回桌面再看。\n"
             + "• 锁屏小部件淡入淡出：新增开关与时长调节（60 ~ 1600 ms，默认 280 ms）。出现时柔和淡入、进入图案 / PIN 解锁页或关闭功能时淡出，不再瞬间闪现。解锁仍然立即隐藏，不会在桌面残留半透明小部件。\n"
             + "• 方向键精细微调位置：「锁屏编辑器 → 可视化预览」下方新增十字方向键，支持 0.5% / 1% / 2% / 5% 四档步长，长按连续移动，选中目标可随时切换；点画布上的控件也会自动成为微调目标。坐标已升级为小数精度，0.5% 的位移在预览和锁屏上都能真实呈现，不再被取整抹掉。\n"
-            + "• 2.4.13 的改进全部保留：样式预设真实切换、新增小部件正常显示、预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、日期与文字与胶囊各 10 套）、图标间距下限 -300 dp、极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。\n"
-            + "• 版本号 2.4.14-Release（Build 85）。\n\n"
-            + "说明：「无黑色底板」开关与淡入淡出开关、方向键都在「锁屏编辑器」里；左右 / 上下内边距在「Dock 底座」设置里，配合「宽度模式」使用；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            + "• 更早版本的改进全部保留：样式预设真实切换、新增小部件正常显示、预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、日期与文字与胶囊各 10 套）、图标间距下限 -300 dp、极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。\n"
+            + "• 版本号 2.4.15-Release（Build 86）。\n\n"
+            + "说明：白色高光描边开关与两个数值滑块、「无黑色底板」开关、淡入淡出开关、方向键都在「锁屏编辑器」里；左右 / 上下内边距在「Dock 底座」设置里，配合「宽度模式」使用；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -1039,6 +1044,9 @@ public class SettingsActivity extends Activity {
         toggle("锁屏小部件淡入淡出", "开启后小部件出现时柔和淡入、进入图案解锁页或关闭功能时淡出，不再瞬间闪现；解锁仍然立即隐藏，不会在桌面残留", "lockscreen_fade_enabled", true);
         seek("淡入淡出时长", "lockscreen_fade_duration", 60, 1600, 280, " ms");
         toggle("隐藏小部件黑色底板", "开启后，锁屏小部件不再绘制默认的半透明黑色底板（包括各套样式预设自带的深色底板），文字与图形直接透明叠在锁屏壁纸上；已经单独设置成蓝色、红色、白色等彩色背景的控件会保留原样。关闭即恢复原有底板，默认关闭", "lockscreen_widget_no_background", false);
+        toggle("小部件白色高光描边", "开启后给小部件加一圈白色高光描边（外圈柔光 + 内圈亮线），配合「隐藏小部件黑色底板」使用，让透明控件在壁纸上更清晰；也可单独开启。描边画在控件最上层，不会被底板盖住", "lockscreen_widget_outline", false);
+        seek("高光强度", "lockscreen_widget_outline_alpha", 0, 100, 70, "%");
+        seek("描边粗细", "lockscreen_widget_outline_width", 1, 12, 2, " dp");
         card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。下方方向键可按 0.5% 步长精细微调位置，长按可连续移动。预览为排版示意。控件只在锁屏界面显示；通知栏、控制中心和其他界面不会显示。");
         JSONArray array=readWidgetLayout();
         WidgetPreviewView preview=new WidgetPreviewView(this,array);
@@ -1162,7 +1170,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.14 锁屏诊断\n功能开关="
+            String full = "Water 2.4.15 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1266,12 +1274,15 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.14-Release (Build 85) 运行日志\n"
+        return "Water 2.4.15-Release (Build 86) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
                 + " · 图案页隐藏：" + (prefs.getBoolean("lockscreen_hide_on_bouncer", true) ? "开" : "关")
                 + " · 无黑色底板：" + (prefs.getBoolean("lockscreen_widget_no_background", false) ? "开" : "关")
+                + " · 白色高光描边：" + (prefs.getBoolean("lockscreen_widget_outline", false)
+                    ? "开 " + prefs.getInt("lockscreen_widget_outline_alpha", 70) + "% / "
+                      + prefs.getInt("lockscreen_widget_outline_width", 2) + "dp" : "关")
                 + " · 控件数：" + layout.length() + "（启用 " + enabled + "）\n"
                 + "日志通道：" + (lines > 0 ? "已联通，共 " + lines + " 条" : "尚未收到 SystemUI 写入") + "\n"
                 + "────────────────────\n"
@@ -1298,7 +1309,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.14 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.15 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -2005,6 +2016,17 @@ public class SettingsActivity extends Activity {
                     if(st==1||st==7){paint.setColor(color);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),0xffffffff,true);}
                     else{paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
                 }else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
+                if(SettingsActivity.this.prefs.getBoolean("lockscreen_widget_outline",false)){
+                    int oa=Math.max(0,Math.min(100,SettingsActivity.this.prefs.getInt("lockscreen_widget_outline_alpha",70)));
+                    float ow=Math.max(1f,dp(SettingsActivity.this.prefs.getInt("lockscreen_widget_outline_width",2)));
+                    int ga=Math.round(oa*255f/100f);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(ow*2.4f);paint.setColor(Color.argb(Math.round(ga*.30f),255,255,255));
+                    canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);
+                    paint.setStrokeWidth(ow);paint.setColor(Color.argb(ga,255,255,255));
+                    canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
                 if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff1a73e8);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
             }
         }

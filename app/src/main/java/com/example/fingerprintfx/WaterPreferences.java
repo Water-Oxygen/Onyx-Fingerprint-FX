@@ -134,6 +134,15 @@ final class WaterPreferences {
             absent(editor, prefs, "lockscreen_widget_no_background", false);
             editor.putBoolean("safe_defaults_v33", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v34", false)) {
+            // Highlight outline is OFF by default; strength / width are only
+            // filled when absent so an explicit user choice is never reset.
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "lockscreen_widget_outline", false);
+            absentInt(editor, prefs, "lockscreen_widget_outline_alpha", 70);
+            absentInt(editor, prefs, "lockscreen_widget_outline_width", 2);
+            editor.putBoolean("safe_defaults_v34", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

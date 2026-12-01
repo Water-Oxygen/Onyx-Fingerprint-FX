@@ -466,7 +466,17 @@ final class LockscreenWidgetComposer {
         return raw + "|force=" + (prefs != null
                 && prefs.getBoolean("lockscreen_force_draw", false))
                 + "|nobg=" + (prefs != null
-                && prefs.getBoolean("lockscreen_widget_no_background", false));
+                && prefs.getBoolean("lockscreen_widget_no_background", false))
+                + outlineSignature(prefs);
+    }
+
+    /** Slider values belong to the cache key: without them dragging a slider
+     *  rebuilds nothing and the change looks like "no effect". */
+    private static String outlineSignature(SharedPreferences prefs) {
+        if (prefs == null) return "|outline=off";
+        return "|outline=" + prefs.getBoolean("lockscreen_widget_outline", false)
+                + "|ow=" + prefs.getInt("lockscreen_widget_outline_width", 2)
+                + "|oa=" + prefs.getInt("lockscreen_widget_outline_alpha", 70);
     }
 
     /**
@@ -1048,10 +1058,11 @@ final class LockscreenWidgetComposer {
             return;
         }
         int rootW = host.getWidth(), rootH = host.getHeight();
-        String renderSignature = "water_lockscreen_widget_layer|v4|" + raw + "|"
+        String renderSignature = "water_lockscreen_widget_layer|v5|" + raw + "|"
                 + rootW + "x" + rootH + "|force="
                 + prefs.getBoolean("lockscreen_force_draw", false)
-                + "|nobg=" + prefs.getBoolean("lockscreen_widget_no_background", false);
+                + "|nobg=" + prefs.getBoolean("lockscreen_widget_no_background", false)
+                + outlineSignature(prefs);
         // Keep the existing widget views when the data and host geometry are unchanged.
         // Clearing before this check made every subsequent apply() erase the whole layer.
         if (renderSignature.equals(layer.getTag())) return;
@@ -1102,6 +1113,19 @@ final class LockscreenWidgetComposer {
                 continue;
             }
             if (widget == null) continue;
+            // 2.4.15: white highlight outline. Foreground keeps the edge above
+            // every widget's own onDraw() content, so it works with or without the
+            // "no dark panel" switch and is never covered by a coloured plate.
+            if (prefs != null && prefs.getBoolean("lockscreen_widget_outline", false)) {
+                try {
+                    int ow = Math.max(1, dp(host,
+                            prefs.getInt("lockscreen_widget_outline_width", 2)));
+                    int oa = Math.max(0, Math.min(100,
+                            prefs.getInt("lockscreen_widget_outline_alpha", 70)));
+                    widget.setForeground(buildHighlightOutline(ow, oa,
+                            Math.max(1f, dp(host, radius))));
+                } catch (Throwable ignored) { }
+            }
             if (widget instanceof ClockStyleView) {
                 android.util.Log.i(TAG, "Explicit clock rendered at index=" + i);
             }
@@ -1924,6 +1948,25 @@ final class LockscreenWidgetComposer {
                 && Math.abs(r - b) <= 26;
         boolean dark = Math.max(r, Math.max(g, b)) <= 110;
         return neutral && dark ? NO_WIDGET_BG : bg;
+    }
+
+    /** Two-layer white highlight: a wide soft glow plus a crisp inner line. It is
+     *  installed as the view FOREGROUND so it stays visible even when a widget
+     *  paints its own opaque panel in onDraw(). */
+    private static android.graphics.drawable.Drawable buildHighlightOutline(
+            int widthPx, int alphaPct, float radiusPx) {
+        int a = Math.round(Math.max(0, Math.min(100, alphaPct)) * 255f / 100f);
+        GradientDrawable glow = new GradientDrawable();
+        glow.setColor(Color.TRANSPARENT);
+        glow.setCornerRadius(radiusPx);
+        glow.setStroke(Math.max(1, Math.round(widthPx * 2.4f)),
+                Color.argb(Math.round(a * 0.30f), 255, 255, 255));
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(Color.TRANSPARENT);
+        line.setCornerRadius(radiusPx);
+        line.setStroke(Math.max(1, widthPx), Color.argb(a, 255, 255, 255));
+        return new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{glow, line});
     }
 
     private static int color(String s,int fallback){try{return Color.parseColor(s);}catch(Throwable e){return fallback;}}

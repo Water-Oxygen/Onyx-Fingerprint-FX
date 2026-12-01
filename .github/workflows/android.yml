@@ -1,4 +1,4 @@
-name: Build Water 2.4.14-Release APK
+name: Build Water 2.4.15-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.14-Release.' app/build.gradle
-          grep -q 'versionCode 85' app/build.gradle
+          grep -q 'versionName .2.4.15-Release.' app/build.gradle
+          grep -q 'versionCode 86' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -325,8 +325,19 @@ jobs:
           grep -q '隐藏小部件黑色底板' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '新增「无黑色底板」选项' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'safe_defaults_v33' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          # 2.4.15: adjustable white highlight outline for transparent widgets.
+          grep -q 'lockscreen_widget_outline"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'lockscreen_widget_outline' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'lockscreen_widget_outline_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'lockscreen_widget_outline_width' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'buildHighlightOutline' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'outlineSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'setForeground' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '小部件白色高光描边' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '白色高光可以调值' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'safe_defaults_v34' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
 
-      - name: Build Water 2.4.14-Release APK
+      - name: Build Water 2.4.15-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -345,8 +356,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.14-Release'"
-          echo "Water 2.4.14-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.15-Release'"
+          echo "Water 2.4.15-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -359,7 +370,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.14-Release-API102
+          name: Water-2.4.15-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -367,12 +378,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.14
-          name: Water 2.4.14-Release
+          tag_name: v2.4.15
+          name: Water 2.4.15-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.14-Release · Build 85
+            ## Water 2.4.15-Release · Build 86
 
             ### 更新日志
             - **重点修好「左右内边距只要调低就跟没调一样」**：这与下限无关，是渲染层
@@ -416,10 +427,21 @@ jobs:
               可视化预览也同步遵守该开关，编辑所见即锁屏所得。
             - **保留 2.4.13 的全部改进**：左右 / 上下内边距真实生效、负值全程可见、
               Dock 滑块即时刷新、锁屏小部件淡入淡出、方向键 0.5% 精细微调等。
-            - 包名、版本名、tag 统一为 2.4.14-Release / Build 85。
+            - **新增「白色高光描边」**：`lockscreen_widget_outline` 开关 +
+              「高光强度」（0–100%，默认 70%）与「描边粗细」（1–12 dp，默认 2 dp）
+              两个滑块，主要配合「隐藏小部件黑色底板」使用，让透明控件在壁纸上更清晰；
+              也可单独开启。描边由 `buildHighlightOutline()` 生成双层白色高光
+              （外圈柔光 + 内圈亮线），通过 `View.setForeground()` 绘制在控件内容
+              最上层，因此不会被各控件 `onDraw()` 里的底板盖住。窗口签名与重绘签名
+              都纳入开关与两个滑块值（`outlineSignature()`），拖动滑块立即重绘；
+              可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
+            - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
+              淡入淡出、方向键、内边距修复等。
+            - 包名、版本名、tag 统一为 2.4.15-Release / Build 86。
 
             ### 说明
-            「无黑色底板」开关、淡入淡出开关、时长与方向键都在「锁屏编辑器」里；
+            白色高光描边开关与两个数值滑块、「无黑色底板」开关、淡入淡出开关、
+            时长与方向键都在「锁屏编辑器」里；
             左右 / 上下内边距与宽度模式在「Dock 底座」设置里；样式在
             「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。
             若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
