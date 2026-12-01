@@ -173,19 +173,25 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Pre-release
-        if: false
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.1
-          name: Water 2.0.1 Release
+          tag_name: v2.2.18
+          name: Water 2.2.18-Release
           prerelease: false
           make_latest: true
-          generate_release_notes: true
           body: |
-            ## Water 2.0.1 Release
+            ## Water 2.2.18-Release · Build 69
 
-            此版本为 Water 2.0.1 正式发布版，由 water-1.7-dev 分支的 GitHub Actions 构建。
-            APK 已通过工作流中的构建与包结构检查。构建成功不代表所有设备功能均已验证。
+            ### 更新日志
+            - 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。
+            - 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。
+            - 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。
+            - 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。
+            - 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。
+            - 应用内更新日志统一为同一份文案，启动弹窗与「关于 → 查看更新日志」保持一致。
+
+            ### 说明
+            由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
+            锁屏视图结构因 ROM 而异，构建成功不代表所有设备功能均已验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。
           files: app/build/outputs/apk/debug/*.apk
-
