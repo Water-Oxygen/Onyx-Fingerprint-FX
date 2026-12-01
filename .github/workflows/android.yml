@@ -1,4 +1,4 @@
-name: Build Water 2.4.18-Release APK
+name: Build Water 2.4.19-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.18-Release.' app/build.gradle
-          grep -q 'versionCode 89' app/build.gradle
+          grep -q 'versionName .2.4.19-Release.' app/build.gradle
+          grep -q 'versionCode 90' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -385,8 +385,17 @@ jobs:
           grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'originalVolumePanelBackgrounds.isEmpty()' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'for (View panel : panels) restoreVolumeGlass(panel)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          # 2.4.19: exactly one renderer, no duplicated / cloned widgets.
+          grep -q 'primaryWindowActive' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'suppressShadeLayer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'suppressAllShadeLayers' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'diagWindowType' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Build 90' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.18-Release APK
+      - name: Build Water 2.4.19-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -405,8 +414,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.18-Release'"
-          echo "Water 2.4.18-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.19-Release'"
+          echo "Water 2.4.19-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -419,7 +428,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.18-Release-API102
+          name: Water-2.4.19-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -427,14 +436,29 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.18
-          name: Water 2.4.18-Release
+          tag_name: v2.4.19
+          name: Water 2.4.19-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.18-Release · Build 89
+            ## Water 2.4.19-Release · Build 90
 
             ### 更新日志
+            - **修好「小部件莫名多叠一层 / 每个小部件都被克隆一份」**（2.4.19）：
+              锁屏小部件同时存在两套渲染层——独立悬浮窗口（主渲染器）和注入锁屏
+              视图树里的备用层。心跳原本会把备用层也淡入，两套层各渲染同一份控件
+              列表，于是每个小部件都显示两份。现在改为**单渲染器**：
+              `primaryWindowActive()` 判定主窗口（TYPE_KEYGUARD_DIALOG）是否已接管，
+              接管时 `suppressShadeLayer()` / `suppressAllShadeLayers()` 让所有注入层
+              保持空且不可见，`setLayersHidden()`、`rebuild()` 和 `apply()` 的 render
+              回调三处都加了同一条仲裁；备用层仅在主窗口挂不上时兜底。
+            - **消除「孤儿窗口」重复源**：此前改小部件 / 拖滑块、以及每次解锁都会
+              销毁并重建独立窗口；若 `removeViewImmediate()` 失败，旧窗口残留而引用
+              丢失，下次锁屏又挂一个新窗口，形成两套完整控件叠加。2.4.19 起独立窗口
+              全程为单例：`ensureDiagnosticWindow()` 只创建一次，签名变化复用同一个
+              View 重绘内容；解锁只隐藏不销毁，重新锁屏直接复用。
+            - **保留 2.4.18 全部修复**：音量条真·透明、解锁飞入动画不再弄坏 Dock
+              图标、图案 / PIN 页隐藏小部件不再时灵时不灵。
             - **音量条透明化（修复 2.4.17 的严重回归）**：2.4.17 的「伪液态玻璃」把系统
               音量面板的深色底板替换成带一圈粗白边的分层 Drawable，底板并没有真正消失，
               还让面板卡住不自动收起、点面板外不关闭、触摸被吞掉，屏幕无法操作。
@@ -545,7 +569,7 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.18-Release / Build 89。
+            - 包名、版本名、tag 统一为 2.4.19-Release / Build 90。
 
             ### 说明
             音量条透明化在首页「音量条 · 透明化」板块；

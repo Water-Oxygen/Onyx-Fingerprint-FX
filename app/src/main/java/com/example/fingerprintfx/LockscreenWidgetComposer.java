@@ -461,6 +461,48 @@ final class LockscreenWidgetComposer {
         LockscreenDiag.record(prefs, "fade out: duration=" + fadeDuration(prefs) + "ms");
     }
 
+    /**
+     * 2.4.19: actual window type used for the singleton keyguard window.
+     * Only TYPE_KEYGUARD_DIALOG can draw above the keyguard; the
+     * TYPE_APPLICATION_OVERLAY fallback is covered by the keyguard and must
+     * leave the shade-tree layer as the visible fallback.
+     */
+    private static volatile int diagWindowType = -1;
+
+    /** 2.4.19: true when the standalone keyguard window owns the widgets. */
+    private static boolean primaryWindowActive() {
+        FrameLayout window = diagWindow;
+        return window != null && window.isAttachedToWindow()
+                && diagWindowType
+                == android.view.WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG;
+    }
+
+    /** 2.4.19: keep an injected layer empty and invisible so no widget is
+     *  ever drawn a second time. Safe to call from a layout callback. */
+    private static void suppressShadeLayer(FrameLayout layer) {
+        if (layer == null) return;
+        try {
+            layer.animate().cancel();
+            if (layer.getChildCount() > 0) layer.removeAllViews();
+            layer.setTag("water_lockscreen_widget_layer|pending");
+            layer.setAlpha(0f);
+            layer.setVisibility(View.INVISIBLE);
+        } catch (Throwable ignored) { }
+    }
+
+    /** 2.4.19: apply the single-renderer rule to every injected layer. */
+    private static void suppressAllShadeLayers() {
+        if (!primaryWindowActive()) return;
+        java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
+        synchronized (LAYERS) {
+            for (WeakReference<FrameLayout> ref : LAYERS.values()) {
+                FrameLayout layer = ref == null ? null : ref.get();
+                if (layer != null && layer != diagWindow) layers.add(layer);
+            }
+        }
+        for (FrameLayout layer : layers) suppressShadeLayer(layer);
+    }
+
     /** Force toggles the debug frame, so it must invalidate the cached window. */
     private static String windowSignature(String raw, SharedPreferences prefs) {
         return raw + "|force=" + (prefs != null
@@ -489,8 +531,26 @@ final class LockscreenWidgetComposer {
     private static void ensureDiagnosticWindow(android.content.Context context,
                                                String raw, SharedPreferences prefs) {
         String signature = windowSignature(raw, prefs);
-        if (diagWindow != null && signature.equals(diagWindowRaw)
-                && diagWindow.isAttachedToWindow()) return;
+        // 2.4.19: the keyguard window is a singleton. Destroying and re-adding
+        // it on every preference change (and on unlock) could leave an orphan
+        // window behind whenever removeViewImmediate() failed, so the next lock
+        // mounted a SECOND window and every widget appeared twice. Reuse the
+        // existing view and only redraw its contents instead.
+        if (diagWindow != null && diagWindow.isAttachedToWindow()) {
+            if (!signature.equals(diagWindowRaw)) {
+                diagWindowRaw = signature;
+                final FrameLayout existing = diagWindow;
+                existing.post(() -> {
+                    if (diagWindow != existing) return;
+                    try {
+                        rebuild(existing, existing, raw, prefs, true);
+                    } catch (Throwable error) {
+                        LockscreenDiag.record(prefs, "window redraw failed: " + error);
+                    }
+                });
+            }
+            return;
+        }
         if (diagWindow != null) removeDiagnosticWindow(prefs);
         LockscreenDiag.attach(context);
         try {
@@ -533,6 +593,7 @@ final class LockscreenWidgetComposer {
                                     android.graphics.PixelFormat.TRANSLUCENT);
                     params.setTitle("Water-Lockscreen-Diagnostic");
                     manager.addView(windowLayer, params);
+                    diagWindowType = type;
                     LockscreenDiag.record(prefs, "diagnostic window mounted: type=" + type
                             + ", showWhenLocked=true, mode="
                             + (prefs.getBoolean("lockscreen_force_draw", false) ? "force" : "normal"));
@@ -550,6 +611,9 @@ final class LockscreenWidgetComposer {
             diagWindowManager = manager;
             diagWindow = windowLayer;
             diagWindowRaw = signature;
+            // 2.4.19: the window now owns the widgets; make sure no injected
+            // shade-tree layer is still holding a duplicate set on this frame.
+            suppressAllShadeLayers();
             // rebuild() bails out when the host has no measured size. A freshly
             // added window can still be 0x0 on the first frame, so retry briefly
             // instead of silently never drawing the frame at all.
@@ -714,6 +778,17 @@ final class LockscreenWidgetComposer {
         if (current != null && (current.getVisibility() != View.VISIBLE
                 || current.getAlpha() < 0.99f)) {
             fadeIn(current, prefs);
+            // 2.4.19: the layout is usually edited while the device is unlocked.
+            // A redraw requested at that time is refused by rebuild() (the
+            // standalone path requires a locked keyguard), so force one now that
+            // the window is becoming visible again; otherwise edits made inside
+            // the app would not appear until another preference change.
+            try {
+                current.setTag("water_lockscreen_widget_layer|pending");
+                rebuild(current, current, raw, prefs, true);
+            } catch (Throwable error) {
+                LockscreenDiag.record(prefs, "window relock redraw failed: " + error);
+            }
         }
         setLayersHidden(false, prefs);
     }
@@ -722,6 +797,15 @@ final class LockscreenWidgetComposer {
      *  standalone window. apply() draws per-host overlays into LAYERS; those
      *  were previously left visible on the pattern / PIN page. */
     private static void setLayersHidden(boolean hidden, SharedPreferences prefs) {
+        // 2.4.19: when the standalone keyguard window is active it is the ONLY
+        // renderer. Fading the injected shade-tree layers in here made every
+        // widget appear twice ("each widget cloned once"). Keep them empty and
+        // invisible instead; they are used only as a fallback when no usable
+        // keyguard-layer window could be mounted.
+        if (!hidden && primaryWindowActive()) {
+            suppressAllShadeLayers();
+            return;
+        }
         java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
         synchronized (LAYERS) {
             for (WeakReference<FrameLayout> ref : LAYERS.values()) {
@@ -842,6 +926,7 @@ final class LockscreenWidgetComposer {
         diagWindow = null;
         diagWindowManager = null;
         diagWindowRaw = null;
+        diagWindowType = -1;
         if (windowLayer == null || manager == null) return;
         try {
             manager.removeViewImmediate(windowLayer);
@@ -996,6 +1081,15 @@ final class LockscreenWidgetComposer {
                         LockscreenDiag.record(prefs, "render deferred: keyguard not locked");
                         return;
                     }
+                    // 2.4.19: the standalone window is the only renderer. Never
+                    // fade an injected shade-tree layer in alongside it, or every
+                    // widget is drawn twice ("each widget cloned once").
+                    if (primaryWindowActive()) {
+                        suppressShadeLayer(target);
+                        LockscreenDiag.record(prefs,
+                                "shade layer suppressed: primary window active");
+                        return;
+                    }
                     // 2.4.18: a recovery scan can run while the credential page is
                     // up. Never reveal the overlay in that case, otherwise hiding
                     // works only for the standalone window and looks intermittent.
@@ -1015,7 +1109,16 @@ final class LockscreenWidgetComposer {
                     if (prefs.getBoolean("lockscreen_force_draw", false)) {
                         ensureDiagnosticWindow(context, raw, prefs);
                     } else if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
-                        removeDiagnosticWindow(prefs);
+                        // 2.4.19: never destroy the singleton window here;
+                        // updateStandaloneWindow() fades it out instead.
+                        FrameLayout w = diagWindow;
+                        if (w != null) {
+                            try {
+                                w.animate().cancel();
+                                w.setAlpha(0f);
+                                w.setVisibility(View.INVISIBLE);
+                            } catch (Throwable ignored) { }
+                        }
                     }
                 } catch (Throwable error) {
                     LockscreenDiag.record(prefs, "render threw: " + error);
@@ -1045,7 +1148,22 @@ final class LockscreenWidgetComposer {
         lastBouncerActive = Boolean.FALSE;
         lastUnlockUptime = android.os.SystemClock.uptimeMillis();
         LockscreenDiag.record(null, "unlock: latch set, widgets removed for this session");
-        removeDiagnosticWindow(null);
+        // 2.4.19: keep the singleton keyguard window alive. Destroying it here
+        // could leave an orphan view on screen if removeViewImmediate() failed,
+        // and the next relock would mount a second window with a full duplicate
+        // set of widgets. Hiding is enough (FLAG_NOT_TOUCHABLE + INVISIBLE).
+        FrameLayout window = diagWindow;
+        if (window != null) {
+            try {
+                window.animate().cancel();
+                window.setAlpha(0f);
+                window.setVisibility(View.INVISIBLE);
+                // Keep diagWindowRaw: a preference change already changes the
+                // window signature and triggers a redraw on the next lock, so
+                // clearing it here would only cause a pointless extra rebuild
+                // while the device is unlocked (force-draw mode).
+            } catch (Throwable ignored) { }
+        }
         final java.util.ArrayList<ViewGroup> roots = new java.util.ArrayList<>();
         synchronized (LAYERS) { roots.addAll(LAYERS.keySet()); }
         synchronized (KEYGUARD_RETRIES) {
@@ -1106,6 +1224,14 @@ final class LockscreenWidgetComposer {
                                 SharedPreferences prefs, boolean standalone) {
         if ((layer != host && layer.getParent() != host)
                 || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+        // 2.4.19: injected layers must stay empty whenever the standalone
+        // keyguard window is the active renderer. apply()'s layout listener
+        // and the recovery scan call rebuild() directly, so this guard is
+        // required in addition to the render-callback guard below.
+        if (!standalone && primaryWindowActive()) {
+            suppressShadeLayer(layer);
+            return;
+        }
         // The standalone window uses the 2.1 rule only: KeyguardManager says locked,
         // show it. The sticky unlock latch belongs to the shade-tree host and used
         // to keep the normal-mode window hidden forever after the first relock.
