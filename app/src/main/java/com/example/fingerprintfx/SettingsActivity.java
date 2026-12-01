@@ -35,9 +35,25 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.widget.Toast;
 import android.content.res.ColorStateList;
+import android.animation.ArgbEvaluator;
+import android.animation.ValueAnimator;
+import android.view.animation.PathInterpolator;
 
 
 public class SettingsActivity extends Activity {
+
+    // ---------------------------------------------------------------- M3E motion
+    /** M3 emphasized decelerate: fast start, long soft landing. */
+    private static final PathInterpolator M3_STANDARD = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    /** Expressive spring: a small overshoot is what makes the motion feel alive. */
+    private static final PathInterpolator M3_SPRING = new PathInterpolator(0.18f, 1.16f, 0.34f, 1f);
+    /** Short exit used before the next page lands. */
+    private static final PathInterpolator M3_EXIT = new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
+
+    private boolean firstPageDrawn;
+    private int pageTransitionToken;
+    private final java.util.IdentityHashMap<View, Integer> navTints = new java.util.IdentityHashMap<>();
+
     private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
     private void applyPalette() {
         boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -57,7 +73,7 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.2 更新内容：\n\n"
+            "Water 2.4.3 更新内容：\n\n"
             + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
             + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
             + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
@@ -68,9 +84,12 @@ public class SettingsActivity extends Activity {
             + "• 大文件夹改为「图标 + 文件夹格」布局：点图标直接启动应用，最后一格点开系统文件夹。\n"
             + "• 大文件夹图标直开：点网格图标直接启动应用，末尾文件夹格点击进入系统文件夹。\n"
             + "• 文件夹格改为紧随最后一个图标，图标较少时不再留空洞。\n"
-            + "• 修复升级后动画全关：旧版安全默认值会无条件写 false，新装或跨版本升级时把桌面飞入、通知、面板动画一次性关掉；现已改为只补缺失的键并自动恢复。\n"
-            + "• 设置界面恢复 M3 分层：白色卡片浮在浅蓝底上并带发丝描边，不再是纯白叠纯白。\n"
-            + "• 版本号 2.4.2-Release（Build 73）。\n\n"
+            + "• 设置界面加入 M3 Expressive 动效：弹窗淡入 + 缩放 + 上浮，带轻微弹性回弹。\n"
+            + "• 切换底部功能板块时，内容交叉淡出并沿轴向滑入，带轻微缩放。\n"
+            + "• 导航胶囊颜色补间 + 弹性缩放，不再是硬切。\n"
+            + "• 设置界面恢复 M3 分层：白色卡片浮在浅蓝底上并带发丝描边。\n"
+            + "• 安全默认值迁移改为只补缺失的键，不再覆盖已设置的功能开关。\n"
+            + "• 版本号 2.4.3-Release（Build 74）。\n\n"
             + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
 
     @Override protected void onResume() {
@@ -107,7 +126,7 @@ public class SettingsActivity extends Activity {
         warningBg.setCornerRadius(dp(18));
         warningBg.setStroke(dp(1), Color.rgb(220, 55, 65));
         warning.setBackground(warningBg);
-        new AlertDialog.Builder(this)
+        new M3DialogBuilder()
                 .setTitle("❗ 安全警告")
                 .setView(warning)
                 .setCancelable(false)
@@ -120,7 +139,7 @@ public class SettingsActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             int versionCode = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
-            new AlertDialog.Builder(this)
+            new M3DialogBuilder()
                     .setTitle("更新日志")
                     .setMessage(CHANGELOG_TEXT)
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
@@ -152,12 +171,123 @@ public class SettingsActivity extends Activity {
         root.addView(nav); return root;
     }
     private void showPage(int selected) {
-        page=selected;
+        if (!firstPageDrawn) {
+            // The first frame must not animate: it would look like the screen is sliding in.
+            firstPageDrawn = true;
+            page = selected;
+            buildPageContent(selected);
+            animateNavSelection(selected, false);
+            return;
+        }
+        if (selected == page) {
+            // Re-entering the same tab still rebuilds: a settings sub-page returns through
+            // this path, and skipping the rebuild would leave the caller's sub-page on screen.
+            animateNavSelection(selected, true);
+            buildPageContent(page);
+            content.setAlpha(0f);
+            content.animate().alpha(1f).setDuration(200).setInterpolator(M3_STANDARD).start();
+            return;
+        }
+        final int target = selected;
+        final int direction = target > page ? 1 : -1;
+        page = target;
+        animateNavSelection(target, true);
+        // Cancelling a ViewPropertyAnimator runs its end action, so a token is needed to tell
+        // a superseded transition from the one that is still current.
+        final int token = ++pageTransitionToken;
+        content.animate().cancel();
+        content.animate().alpha(0f).translationX(-dp(14) * direction)
+                .setDuration(110).setInterpolator(M3_EXIT)
+                .withEndAction(() -> {
+                    if (token != pageTransitionToken) return;
+                    buildPageContent(target);
+                    content.setTranslationX(dp(26) * direction);
+                    content.setAlpha(0f);
+                    content.setScaleX(0.985f);
+                    content.setScaleY(0.985f);
+                    content.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
+                            .setDuration(320).setInterpolator(M3_SPRING).start();
+                }).start();
+    }
+
+    /** Clears and refills the scrolling page body, always from a neutral transform state. */
+    private void buildPageContent(int which) {
         content.removeAllViews();
-        if(navigationBar!=null){for(int i=0;i<navigationBar.getChildCount();i++){View item=navigationBar.getChildAt(i);item.setBackground(i==selected?round(PRIMARY_CONTAINER,50):round(Color.TRANSPARENT,50));}}
-        if (page==0) activationPage();
-        else if (page==1) settingsPage();
+        content.setTranslationX(0f);
+        content.setAlpha(1f);
+        content.setScaleX(1f);
+        content.setScaleY(1f);
+        if (which == 0) activationPage();
+        else if (which == 1) settingsPage();
         else aboutPage();
+    }
+
+    /**
+     * Pills the selected navigation item with a tweened tint plus a spring scale, instead of
+     * swapping the background drawable in one frame.
+     */
+    private void animateNavSelection(int selected, boolean animated) {
+        if (navigationBar == null) return;
+        for (int i = 0; i < navigationBar.getChildCount(); i++) {
+            final View item = navigationBar.getChildAt(i);
+            GradientDrawable bg;
+            android.graphics.drawable.Drawable current = item.getBackground();
+            if (current instanceof GradientDrawable) {
+                bg = (GradientDrawable) current;
+            } else {
+                bg = round(Color.TRANSPARENT, 50);
+                item.setBackground(bg);
+            }
+            boolean on = i == selected;
+            int to = on ? PRIMARY_CONTAINER : Color.TRANSPARENT;
+            Integer stored = navTints.get(item);
+            int from = stored == null ? Color.TRANSPARENT : stored;
+            navTints.put(item, to);
+            if (!animated) {
+                bg.setColor(to);
+                item.setScaleX(1f);
+                item.setScaleY(1f);
+                continue;
+            }
+            ValueAnimator tint = ValueAnimator.ofObject(new ArgbEvaluator(), from, to);
+            tint.setDuration(on ? 280 : 200);
+            tint.setInterpolator(on ? M3_SPRING : M3_STANDARD);
+            tint.addUpdateListener(animation -> bg.setColor((Integer) animation.getAnimatedValue()));
+            tint.start();
+            if (on) {
+                item.animate().cancel();
+                item.setScaleX(0.92f);
+                item.setScaleY(0.92f);
+                item.animate().scaleX(1f).scaleY(1f)
+                        .setDuration(340).setInterpolator(M3_SPRING).start();
+            }
+        }
+    }
+
+    /** Every dialog on this screen goes through here so the M3E entrance stays consistent. */
+    private final class M3DialogBuilder extends AlertDialog.Builder {
+        M3DialogBuilder() { super(SettingsActivity.this); }
+        @Override public AlertDialog show() {
+            AlertDialog dialog = super.show();
+            animateDialogIn(dialog);
+            return dialog;
+        }
+    }
+
+    /** Volume-up style entrance: fade from 90% with a slight upward drift and a spring ease. */
+    private void animateDialogIn(AlertDialog dialog) {
+        try {
+            if (dialog == null) return;
+            android.view.Window window = dialog.getWindow();
+            if (window == null) return;
+            View decor = window.getDecorView();
+            decor.setAlpha(0f);
+            decor.setScaleX(0.9f);
+            decor.setScaleY(0.9f);
+            decor.setTranslationY(dp(18));
+            decor.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(320).setInterpolator(M3_SPRING).start();
+        } catch (Throwable ignored) { }
     }
 
     private boolean isScopeActive(String prefix) {
@@ -465,7 +595,7 @@ public class SettingsActivity extends Activity {
             input.setMaxLines(2);
             input.setHint("输入短签名或一句话");
             input.setText(prefs.getString("hyper_clock_signature", ""));
-            new AlertDialog.Builder(this).setTitle("杂志签名")
+            new M3DialogBuilder().setTitle("杂志签名")
                     .setView(input).setNegativeButton("取消", null)
                     .setNeutralButton("清除", (d, w) -> {
                         prefs.edit().putString("hyper_clock_signature", "").apply();
@@ -511,7 +641,7 @@ public class SettingsActivity extends Activity {
         content.addView(preview,previewLp);
         actionCard("＋ 添加控件", "每种控件有独立外观：数字时钟、模拟表盘、日历、天气卡、电量条、胶囊、圆环等", () -> {
             String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条","文字 / 签名","胶囊 / 标签","装饰圆环"};
-            new AlertDialog.Builder(this).setTitle("选择控件类别").setItems(names,(d,which)->{
+            new M3DialogBuilder().setTitle("选择控件类别").setItems(names,(d,which)->{
                 String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring"}; JSONObject item=new JSONObject();
                 try {
                     item.put("type",types[which]); item.put("text",which==6?"Your signature":which==7?"快捷标签":which==4?"天气":"");
@@ -541,7 +671,7 @@ public class SettingsActivity extends Activity {
         else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技"};
         else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签"};
         else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环"};
-        new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
+        new M3DialogBuilder().setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
                 if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
@@ -600,7 +730,7 @@ public class SettingsActivity extends Activity {
             });
             sliders.put(key,seek);maxes.put(key,min);
         }
-        new AlertDialog.Builder(this).setTitle("可视化编辑控件").setView(scroll)
+        new M3DialogBuilder().setTitle("可视化编辑控件").setView(scroll)
             .setNegativeButton("取消",null).setNeutralButton("删除",(d,w)->{
                 JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
                 saveWidgetLayout(next);showPage(1);
@@ -728,7 +858,7 @@ public class SettingsActivity extends Activity {
         box.setOnClickListener(v -> {
             EditText input = new EditText(this); input.setSingleLine(true); input.setHint("#AARRGGBB");
             input.setText(prefs.getString(key, fallback));
-            new AlertDialog.Builder(this).setTitle(heading).setView(input)
+            new M3DialogBuilder().setTitle(heading).setView(input)
                     .setNegativeButton("取消", null).setPositiveButton("保存", (d, w) -> {
                         String color = input.getText().toString().trim();
                         try { Color.parseColor(color); prefs.edit().putString(key, color).apply();
@@ -792,7 +922,7 @@ public class SettingsActivity extends Activity {
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("开发者", "梦");
         safetyWarningCard();
-        actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
+        actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new M3DialogBuilder()
                 .setTitle("Water 更新日志")
                 .setMessage(CHANGELOG_TEXT)
                 .setPositiveButton("关闭", null).show());

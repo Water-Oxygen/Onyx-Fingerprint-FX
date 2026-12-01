@@ -121,20 +121,6 @@ final class WaterPreferences {
             }
             editor.putBoolean("safe_defaults_v30", true).commit();
         }
-        if (!prefs.getBoolean("safe_defaults_v31", false)) {
-            // A fresh install, or a jump from 2.1 straight to a later build, ran the whole
-            // v22..v28 chain at once. Every one of those blocks wrote "false" for the
-            // animation switches, so the fly-in, the notification animation and the panel
-            // animation were all off without the user ever touching them. They are the point
-            // of the module, so they are turned back on once here; each switch stays
-            // individually controllable in Settings afterwards.
-            SharedPreferences.Editor editor = prefs.edit();
-            editor.putBoolean("desktop_enabled", true);
-            editor.putBoolean("notification_animation", true);
-            editor.putBoolean("qs_animation", true);
-            editor.putBoolean("transition_enabled", true);
-            editor.putBoolean("safe_defaults_v31", true).commit();
-        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);
