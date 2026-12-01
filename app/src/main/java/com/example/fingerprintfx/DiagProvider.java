@@ -20,6 +20,8 @@ public class DiagProvider extends ContentProvider {
     static final String AUTHORITY = "com.example.fingerprintfx.diag";
     static final String METHOD_SET = "set";
     static final String ARG_TEXT = "text";
+    /** Explicit broadcast action used by SystemUI to push the ring buffer back. */
+    static final String ACTION_DIAG = "com.example.fingerprintfx.DIAG";
 
     @Override
     public boolean onCreate() {

@@ -21,6 +21,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- Started on demand by an explicit SystemUI broadcast; writes the
+             lockscreen decision log into the app's own preferences. -->
+        <receiver
+            android:name=".DiagReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.fingerprintfx.DIAG" />
+            </intent-filter>
+        </receiver>
+
         <activity
             android:name=".SettingsActivity"
             android:exported="true"

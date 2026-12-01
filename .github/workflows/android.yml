@@ -1,4 +1,4 @@
-name: Build Water 2.4.8-Release APK
+name: Build Water 2.4.9-Release APK
 
 on:
   push:
@@ -111,8 +111,27 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.8-Release.' app/build.gradle
-          grep -q 'versionCode 79' app/build.gradle
+          grep -q 'versionName .2.4.9-Release.' app/build.gradle
+          grep -q 'versionCode 80' app/build.gradle
+          # Lockscreen window layering: the standalone diagnostic window must sit
+          # on a keyguard-layer type and carry FLAG_SHOW_WHEN_LOCKED.
+          grep -q 'TYPE_KEYGUARD_DIALOG' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'FLAG_SHOW_WHEN_LOCKED' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'showWhenLocked=true' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'diagnostic window mounted: type=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'every window type failed' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          # Force mode no longer waits for the scan/render chain.
+          grep -q 'onSystemUiReady' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'ensureDiagnosticsBootstrapped' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'bootstrap: SystemUI view tree active' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'postInvalidateDelayed(400L)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          # Two independent diagnostic channels back into the app process.
+          grep -q 'ACTION_DIAG' app/src/main/java/com/example/fingerprintfx/DiagProvider.java
+          grep -q 'sendBroadcast' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
+          grep -q 'Diagnostic broadcast failed' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
+          grep -q 'com.example.fingerprintfx.DIAG' app/src/main/AndroidManifest.xml
+          test -e app/src/main/java/com/example/fingerprintfx/DiagReceiver.java
+          grep -q 'LockscreenDiag.KEY' app/src/main/java/com/example/fingerprintfx/DiagReceiver.java
           grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -195,7 +214,7 @@ jobs:
           grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
 
-      - name: Build Water 2.4.8-Release APK
+      - name: Build Water 2.4.9-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -214,8 +233,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.8-Release'"
-          echo "Water 2.4.8-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.9-Release'"
+          echo "Water 2.4.9-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -228,7 +247,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.8-Release-API102
+          name: Water-2.4.9-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -236,30 +255,34 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.8
-          name: Water 2.4.8-Release
+          tag_name: v2.4.9
+          name: Water 2.4.9-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.8-Release · Build 79
+            ## Water 2.4.9-Release · Build 80
 
             ### 更新日志
-            - 查明「自检没有记录」的真正原因：`XposedModule.getRemotePreferences()` 是单向通道，
-              `OxygenApplication` 只把 App 设置同步到框架侧，SystemUI 写入的日志不会回流，
-              所以自检面板一直是空的，跟是否锁屏无关。
-            - 新增 `DiagProvider`：SystemUI 通过 ContentProvider 调用把日志写进应用自己的配置，
-              自检面板与复制按钮现在能真正读到内容。
-            - 模块附着 SystemUI 时立即建立通道并写入 `module: SystemUI attached` 记录，
-              即使锁屏扫描一次都没触发，也能确认通道是否连通。
-            - 强制绘制的红框里直接画出最近 10 条判定记录，可直接截图，不依赖任何跨进程通道。
-            - 复制按钮不再因无记录而拒绝，状态摘要（开关、诊断模式、控件数）始终可复制。
-            - 自检面板新增「日志通道 已联通 / 尚未收到 SystemUI 写入」提示。
-            - 包名、版本名、tag 统一为 2.4.8-Release / Build 79。
+            - 找到「锁屏根本不显示、一解锁进桌面才画出来」的真正原因：强制绘制的独立窗口
+              使用 `TYPE_APPLICATION_OVERLAY`，属于应用层，被 keyguard 窗口整个盖住。
+              `addView()` 其实一直成功，只是锁屏时看不见。
+            - 窗口改为优先挂载 `TYPE_KEYGUARD_DIALOG` 并加上 `FLAG_SHOW_WHEN_LOCKED`，
+              被 ROM 拒绝时自动降级到应用层类型；每次尝试的结果都写进判定记录。
+            - 诊断模式不再等待整套「扫描 → 判定 → 渲染」链路：只要 SystemUI 有界面就立刻挂窗口，
+              开关一开马上生效，无需重启或先锁屏一次。
+            - 增加视图树兜底初始化：LSPosed 常在进程启动后才注入，`Application.attach` 钩子会漏掉，
+              导致息屏 / 亮屏广播接收器与日志通道全都没建起来。现在任何 SystemUI 视图挂载都会补上。
+            - 红框里的判定记录改为持续刷新。之前只在挂载那一瞬间画一次，之后息屏、亮屏
+              新写入的记录根本不会出现在屏幕上，看起来就像「息屏了还是没有记录」。
+            - 日志回写增加「显式广播 + 静态接收器」双通道，绕开部分 ROM 对
+              `ContentProvider.call()` 的限制，息屏 / 亮屏 / 解锁事件现在都能进自检面板。
+            - 每次亮屏重新确认诊断窗口仍在，避免部分 ROM 息屏时丢弃浮层窗口。
+            - 包名、版本名、tag 统一为 2.4.9-Release / Build 80。
 
             ### 说明
-            本版专注修通诊断信息，暂未改动绘制时机与窗口层级。
-            装好后先看自检里有没有 `module: SystemUI attached` 这一行：
-            有 = 通道已通，可据后续记录定位锁屏不显示；没有 = 模块未激活或需要重启 SystemUI / 手机。
+            装好后打开「诊断模式：忽略锁屏判定」，直接锁屏看有没有红框与屏幕上的判定记录：
+            红框出现 = 窗口层级已修通；再按记录继续定位小部件本身的绘制。
+            自检面板里应能看到 `bootstrap: SystemUI view tree active` 与息屏 / 亮屏事件。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
 
           files: app/build/outputs/apk/debug/*.apk

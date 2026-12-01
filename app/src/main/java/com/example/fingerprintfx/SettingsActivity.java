@@ -74,15 +74,16 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.8 更新内容：\n\n"
-            + "• 查明「自检没有记录」的真正原因：框架侧 remote prefs 是单向的，SystemUI 写进去的日志永远回不到应用，所以面板一直是空的，与是否锁屏无关。\n"
-            + "• 新增诊断内容提供器：SystemUI 通过标准跨进程调用把日志写进应用自己的配置，自检面板和复制按钮现在真的能读到内容。\n"
-            + "• 模块附着 SystemUI 时立即建立通道并写入一条启动记录，即使锁屏扫描一次都没触发，也能确认通道是否连通。\n"
-            + "• 强制绘制的红框里直接画出最近 10 条判定记录，可以直接截图，完全不依赖任何跨进程通道。\n"
-            + "• 复制按钮不再因为没有记录就拒绝，状态摘要（开关、诊断模式、控件数）始终能复制。\n"
-            + "• 自检面板新增「日志通道 已联通 / 尚未收到 SystemUI 写入」提示，一眼区分「没事件」和「通道坏了」。\n"
-            + "• 版本号 2.4.8-Release（Build 79）。\n\n"
-            + "说明：本版专注修通诊断信息，暂未改动绘制时机与窗口层级。装好后先看自检里有没有「module: SystemUI attached」这一行，再据此定位锁屏不显示的问题。";
+            "Water 2.4.9 更新内容：\n\n"
+            + "• 找到「锁屏根本不显示、一解锁进桌面才画出来」的真正原因：强制绘制的独立窗口用的是应用层类型，被 keyguard 窗口整个盖住，addView 其实一直成功，只是锁屏时看不见。\n"
+            + "• 窗口改为优先挂在锁屏层（TYPE_KEYGUARD_DIALOG）并加上 FLAG_SHOW_WHEN_LOCKED，若 ROM 拒绝则自动降级，且把每次尝试结果写进日志。\n"
+            + "• 诊断模式不再等整套「扫描 → 判定 → 渲染」链路：只要 SystemUI 有界面就立刻挂窗口，开关一开马上生效，不用重启或锁屏一次。\n"
+            + "• 增加视图树兜底初始化：LSPosed 常在进程启动后才注入，Application.attach 钩子会漏掉，导致息屏/亮屏广播接收器和日志通道全都没建起来。现在任何 SystemUI 视图挂载都会补上。\n"
+            + "• 红框里的判定记录改成持续刷新（之前只在挂载那一瞬间画一次，之后息屏、亮屏新写入的记录根本不会出现在屏幕上）。\n"
+            + "• 日志回写增加显式广播 + 静态接收器双通道，绕开部分 ROM 对 ContentProvider.call 的限制；息屏、亮屏、解锁事件现在都能进自检面板。\n"
+            + "• 每次亮屏重新确认诊断窗口仍在，避免部分 ROM 息屏时丢窗口。\n"
+            + "• 版本号 2.4.9-Release（Build 80）。\n\n"
+            + "说明：装好后打开「诊断模式：忽略锁屏判定」，直接锁屏看有没有红框和屏幕上的判定记录；红框出现即窗口层级已修通，再看记录定位小部件本身。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -911,7 +912,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.8 锁屏诊断\n功能开关="
+            String full = "Water 2.4.9 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"

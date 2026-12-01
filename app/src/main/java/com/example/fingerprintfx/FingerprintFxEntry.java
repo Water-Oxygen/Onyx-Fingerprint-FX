@@ -67,6 +67,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static final java.util.Map<View, Long> lastSystemUiScanUptime =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile long widgetRecoveryGeneration;
+    private static volatile boolean diagnosticsBootstrapped;
     private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -115,6 +116,9 @@ public class FingerprintFxEntry extends XposedModule {
                         Handler handler = mainHandler;
                         if (handler == null) return;
                         handler.post(() -> {
+                            // Flipping diagnostic mode must mount/remove the keyguard-layer
+                            // window immediately, without waiting for a lock/unlock cycle.
+                            LockscreenWidgetComposer.onSystemUiReady(appContext, remotePrefs);
                             ArrayList<View> roots;
                             synchronized (observedSystemUiRoots) {
                                 roots = new ArrayList<>(observedSystemUiRoots.keySet());
@@ -186,6 +190,43 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    /**
+     * Application.attach() is easy to miss: LSPosed injects after the process has
+     * already started on many ROMs, so that hook never fires and every downstream
+     * initializer (screen receiver, diagnostic bridge, force window) stays dead.
+     * Any SystemUI view attach is a reliable second entry point, which is why the
+     * log used to stay empty even after a full screen-off / screen-on cycle.
+     */
+    private static void ensureDiagnosticsBootstrapped(Context context) {
+        if (context == null) return;
+        Context safe = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
+        if (appContext == null) appContext = safe;
+        if (mainHandler == null) {
+            Looper looper = Looper.getMainLooper();
+            if (looper != null) mainHandler = new Handler(looper);
+        }
+        if (diagnosticsBootstrapped) return;
+        synchronized (FingerprintFxEntry.class) {
+            if (diagnosticsBootstrapped) return;
+            diagnosticsBootstrapped = true;
+            LockscreenDiag.attach(safe);
+            LockscreenDiag.record(remotePrefs,
+                    "bootstrap: SystemUI view tree active, diagnostic bridge ready");
+            LockscreenDiag.flush(remotePrefs);
+            // Defer the window mount out of the hook's call stack: adding a window
+            // from inside a WindowManagerGlobal.addView intercept would re-enter it.
+            Runnable init = () -> {
+                registerSystemUiScreenReceiver(safe);
+                LockscreenWidgetComposer.onSystemUiReady(safe, remotePrefs);
+                Log.i(TAG, "Diagnostic bridge bootstrapped from the SystemUI view tree");
+            };
+            Handler handler = mainHandler;
+            if (handler != null) handler.post(init);
+            else init.run();
+        }
+    }
+
     /** Screen-off is deliberately non-destructive; screen-on requests a bounded remount check. */
     private static void registerSystemUiScreenReceiver(Context context) {
         if (context == null || systemUiScreenReceiver != null) return;
@@ -198,6 +239,9 @@ public class FingerprintFxEntry extends XposedModule {
                         String action = intent.getAction();
                         if (Intent.ACTION_SCREEN_ON.equals(action)) {
                             LockscreenDiag.record(remotePrefs, "event: screen on");
+                            // Re-assert the keyguard-layer window after every sleep:
+                            // some ROMs drop overlay windows while the display is off.
+                            LockscreenWidgetComposer.onSystemUiReady(receiverContext, remotePrefs);
                             Log.i(TAG, "Screen on observed; scheduling lockscreen widget recovery");
                             if (LockscreenWidgetComposer.isKeyguardVisibleSignal()) {
                                 showBottomIndicator(null, true);
@@ -215,6 +259,7 @@ public class FingerprintFxEntry extends XposedModule {
                             // Screen-off only arms the relock reset of the sticky unlock latch.
                             LockscreenDiag.record(remotePrefs, "event: screen off");
                             LockscreenWidgetComposer.onScreenOff();
+                            LockscreenDiag.flush(remotePrefs);
                             Log.d(TAG, "Screen off observed; preserving lockscreen widget state");
                         } else if (Intent.ACTION_USER_PRESENT.equals(action)) {
                             // Second, independent unlock signal: some ROMs skip the
@@ -1315,6 +1360,7 @@ public class FingerprintFxEntry extends XposedModule {
                         Object child = chain.getArg(0);
                         if (child instanceof View && !isSidebarOverlayView((View) child)
                                 && !isWidgetComposerView((View) child)) {
+                            ensureDiagnosticsBootstrapped(((View) child).getContext());
                             // Never traverse a SystemUI hierarchy inside addView itself.
                             // Queue one scan per root so bursts of child insertions coalesce.
                             scheduleSystemUiCustomization((View) child);
@@ -1335,6 +1381,7 @@ public class FingerprintFxEntry extends XposedModule {
                             Object root = chain.getArg(0);
                             if (root instanceof View && !isSidebarOverlayView((View) root)
                                     && !isWidgetComposerView((View) root)) {
+                                ensureDiagnosticsBootstrapped(((View) root).getContext());
                                 scheduleSystemUiCustomization((View) root);
                             }
                             return result;
@@ -3245,6 +3292,9 @@ public class FingerprintFxEntry extends XposedModule {
                             LockscreenDiag.flush(remotePrefs);
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
+                            // Second, view-tree based bootstrap in case this attach
+                            // hook was the only initializer that actually fired.
+                            ensureDiagnosticsBootstrapped(appContext);
                             if ("com.android.systemui".equals(packageName)) {
                                 // Create the fingerprint overlay lazily, only when requested.
                                 if (overlay == null) overlay = new Overlay(appContext);

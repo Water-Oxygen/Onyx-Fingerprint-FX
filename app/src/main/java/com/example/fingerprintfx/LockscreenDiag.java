@@ -76,6 +76,20 @@ final class LockscreenDiag {
         final String payload = snapshot();
         if (context == null || payload.isEmpty()) return;
         PUBLISHER.execute(() -> {
+            // Channel 1: an explicit broadcast. A manifest receiver in the app
+            // process is started on demand, so this works even when the settings
+            // activity was never opened and when ContentProvider.call() is blocked
+            // by the ROM's SELinux / package visibility rules.
+            try {
+                android.content.Intent intent = new android.content.Intent(
+                        DiagProvider.ACTION_DIAG)
+                        .setPackage("com.example.fingerprintfx")
+                        .putExtra(DiagProvider.ARG_TEXT, payload);
+                context.sendBroadcast(intent);
+            } catch (Throwable error) {
+                Log.w(TAG, "Diagnostic broadcast failed: " + error);
+            }
+            // Channel 2: provider call, kept as an independent second path.
             try {
                 Bundle extras = new Bundle();
                 extras.putString(DiagProvider.ARG_TEXT, payload);

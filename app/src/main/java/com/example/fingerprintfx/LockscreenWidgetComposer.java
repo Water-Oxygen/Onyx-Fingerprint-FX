@@ -396,7 +396,8 @@ final class LockscreenWidgetComposer {
      */
     private static void ensureDiagnosticWindow(android.content.Context context,
                                                String raw, SharedPreferences prefs) {
-        if (diagWindow != null && raw.equals(diagWindowRaw)) return;
+        if (diagWindow != null && raw.equals(diagWindowRaw)
+                && diagWindow.isAttachedToWindow()) return;
         if (diagWindow != null) removeDiagnosticWindow(prefs);
         LockscreenDiag.attach(context);
         try {
@@ -412,22 +413,57 @@ final class LockscreenWidgetComposer {
             windowLayer.setClickable(false);
             windowLayer.setFocusable(false);
             windowLayer.setTag("water_lockscreen_widget_layer|window");
-            android.view.WindowManager.LayoutParams params =
-                    new android.view.WindowManager.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                            android.graphics.PixelFormat.TRANSLUCENT);
-            manager.addView(windowLayer, params);
+            // Root cause of "it only shows after unlocking": TYPE_APPLICATION_OVERLAY
+            // sits below the keyguard window, so addView() succeeded while the layer
+            // stayed completely covered. Mount on a keyguard-layer type and keep
+            // FLAG_SHOW_WHEN_LOCKED on every attempt, with graceful fallbacks for
+            // ROMs that reject the higher type.
+            int baseFlags = android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                    | android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED;
+            int[] windowTypes = new int[]{
+                    android.view.WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG,
+                    android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            };
+            boolean mounted = false;
+            for (int type : windowTypes) {
+                try {
+                    android.view.WindowManager.LayoutParams params =
+                            new android.view.WindowManager.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    type, baseFlags,
+                                    android.graphics.PixelFormat.TRANSLUCENT);
+                    params.setTitle("Water-Lockscreen-Diagnostic");
+                    manager.addView(windowLayer, params);
+                    LockscreenDiag.record(prefs, "diagnostic window mounted: type=" + type
+                            + ", showWhenLocked=true");
+                    mounted = true;
+                    break;
+                } catch (Throwable error) {
+                    LockscreenDiag.record(prefs, "diagnostic window type=" + type
+                            + " rejected: " + error);
+                }
+            }
+            if (!mounted) {
+                LockscreenDiag.record(prefs, "diagnostic window: every window type failed");
+                return;
+            }
             diagWindowManager = manager;
             diagWindow = windowLayer;
             diagWindowRaw = raw;
-            LockscreenDiag.record(prefs, "diagnostic window mounted");
-            windowLayer.post(() -> {
+            // rebuild() bails out when the host has no measured size. A freshly
+            // added window can still be 0x0 on the first frame, so retry briefly
+            // instead of silently never drawing the frame at all.
+            final Runnable[] render = new Runnable[1];
+            render[0] = () -> {
+                if (diagWindow != windowLayer) return;
+                if (windowLayer.getWidth() <= 0 || windowLayer.getHeight() <= 0) {
+                    windowLayer.postDelayed(render[0], 60L);
+                    return;
+                }
                 try {
                     rebuild(windowLayer, windowLayer, raw, prefs);
                     LockscreenDiag.record(prefs, "diagnostic window rendered: "
@@ -437,9 +473,29 @@ final class LockscreenWidgetComposer {
                 } catch (Throwable error) {
                     LockscreenDiag.record(prefs, "diagnostic window render failed: " + error);
                 }
-            });
+            };
+            windowLayer.post(render[0]);
         } catch (Throwable error) {
             LockscreenDiag.record(prefs, "diagnostic window failed: " + error);
+        }
+    }
+
+    /**
+     * Force mode must not wait for the whole scan -> gate -> render chain. As soon
+     * as SystemUI gives us any context, mount the standalone keyguard-layer window
+     * directly. This also runs whenever preferences change, so flipping the switch
+     * takes effect immediately without a reboot or a lock/unlock cycle.
+     */
+    static void onSystemUiReady(android.content.Context context,
+                                SharedPreferences prefs) {
+        if (context == null) return;
+        LockscreenDiag.attach(context);
+        if (prefs == null) return;
+        if (prefs.getBoolean("lockscreen_force_draw", false)) {
+            String raw = prefs.getString("lockscreen_widget_layout", "[]");
+            ensureDiagnosticWindow(context, raw, prefs);
+        } else {
+            removeDiagnosticWindow(prefs);
         }
     }
 
@@ -855,6 +911,11 @@ final class LockscreenWidgetComposer {
                 if (line.length() > max) line = line.substring(0, max - 1) + "…";
                 canvas.drawText(line, dp(this, 14), top + lineHeight * (i + 2), paint);
             }
+            // The ring buffer keeps growing while the lockscreen is up (screen off,
+            // keyguard visibility, retries). Without a repaint the on-screen log froze
+            // at the first ten lines, which looked exactly like "still no records
+            // after I turned the screen off". Force mode only, so the cost is bounded.
+            postInvalidateDelayed(400L);
         }
     }
 
