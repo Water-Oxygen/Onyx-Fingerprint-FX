@@ -92,7 +92,8 @@ final class WaterPreferences {
                     .putInt("big_folder_radius", 28)
                     .putInt("big_folder_padding", 8)
                     .putInt("big_folder_icon_scale", 78)
-                    .putInt("big_folder_alpha", 100);
+                    .putInt("big_folder_alpha", 100)
+                    .putBoolean("big_folder_direct_open", true);
             if (!prefs.contains("dock_glass_color")) {
                 editor.putString("dock_glass_color", "#B8FFFFFF");
             }

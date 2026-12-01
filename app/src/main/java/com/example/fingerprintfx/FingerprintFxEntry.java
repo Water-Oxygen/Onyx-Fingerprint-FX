@@ -2436,6 +2436,9 @@ public class FingerprintFxEntry extends XposedModule {
                             && owner instanceof Activity) {
                         launcherActivity = new WeakReference<>((Activity) owner);
                         applyDockGlass((Activity) owner);
+                        // Returning from an app or from Keyguard does not always re-enter
+                        // onResume, so the folder pass is refreshed on focus as well.
+                        LauncherFolderStyler.apply((Activity) owner, launcherPrefs);
                     }
                     return result;
                 });
