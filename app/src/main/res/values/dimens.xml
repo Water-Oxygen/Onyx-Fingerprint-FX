@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material 3 spacing / shape tokens. Every screen dimension comes from here so the
+     whole control panel keeps the 4dp grid and the M3 corner scale. -->
+<resources>
+    <dimen name="water_space_xs">4dp</dimen>
+    <dimen name="water_space_sm">8dp</dimen>
+    <dimen name="water_space_md">12dp</dimen>
+    <dimen name="water_space_lg">16dp</dimen>
+    <dimen name="water_space_xl">24dp</dimen>
+    <dimen name="water_space_xxl">32dp</dimen>
+
+    <dimen name="water_corner_xs">8dp</dimen>
+    <dimen name="water_corner_sm">12dp</dimen>
+    <dimen name="water_corner_md">16dp</dimen>
+    <dimen name="water_corner_lg">20dp</dimen>
+    <dimen name="water_corner_xl">28dp</dimen>
+
+    <dimen name="water_page_padding">16dp</dimen>
+    <dimen name="water_list_item_min_height">72dp</dimen>
+    <dimen name="water_icon_container">44dp</dimen>
+    <dimen name="water_tile_icon">56dp</dimen>
+    <dimen name="water_nav_scroll_inset">96dp</dimen>
+</resources>

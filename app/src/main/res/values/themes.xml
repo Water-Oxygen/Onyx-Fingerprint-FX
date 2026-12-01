@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Material 3 dynamic-capable theme. DynamicColors applies the wallpaper palette on
-         Android 12+, the M3 baseline palette is used below that. -->
+         Android 12+, the M3 baseline palette is used below that. The system bars stay
+         transparent because the shell draws edge to edge and consumes the insets itself. -->
     <style name="Theme.Water" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:statusBarColor">?attr/colorSurface</item>
-        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/water_light_system_bars</item>
         <item name="android:windowLightNavigationBar">@bool/water_light_system_bars</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Water.Dialog</item>
     </style>
 

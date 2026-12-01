@@ -22,18 +22,22 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
@@ -44,6 +48,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.slider.Slider;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -68,18 +74,21 @@ public class SettingsActivity extends AppCompatActivity {
 
     private SharedPreferences prefs;
     private LinearLayout content;
-    private ScrollView scrollView;
+    private NestedScrollView scrollView;
+    private AppBarLayout appBar;
     private BottomNavigationView navigationBar;
     private int page = 0;
     private int settingsSection = -1;
     private boolean bindingNav;
     private boolean initializingChoice;
+    private boolean appBarLifted;
 
     // Material 3 colour roles, resolved from the (possibly dynamic) theme.
     private int C_SURFACE, C_SURFACE_VARIANT, C_SURFACE_CONTAINER, C_SURFACE_CONTAINER_LOW,
-            C_ON_SURFACE, C_ON_SURFACE_VARIANT, C_PRIMARY, C_SECONDARY_CONTAINER,
-            C_ON_SECONDARY_CONTAINER, C_ON_PRIMARY, C_OUTLINE, C_ERROR, C_ERROR_CONTAINER,
-            C_ON_ERROR_CONTAINER;
+            C_SURFACE_CONTAINER_HIGH, C_ON_SURFACE, C_ON_SURFACE_VARIANT, C_PRIMARY,
+            C_PRIMARY_CONTAINER, C_ON_PRIMARY_CONTAINER, C_SECONDARY_CONTAINER,
+            C_ON_SECONDARY_CONTAINER, C_ON_PRIMARY, C_OUTLINE, C_OUTLINE_VARIANT, C_ERROR,
+            C_ERROR_CONTAINER, C_ON_ERROR_CONTAINER;
 
     private final NavigationBarView.OnItemSelectedListener navListener = item -> {
         if (bindingNav) return true;
@@ -92,7 +101,9 @@ public class SettingsActivity extends AppCompatActivity {
         super.onCreate(state);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         applySafeDefaults();
-        setContentView(buildShell());
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        setContentView(R.layout.activity_water_settings);
+        bindShell();
         showPage(0);
         showStartupSafetyWarning();
     }
@@ -118,13 +129,17 @@ public class SettingsActivity extends AppCompatActivity {
         C_SURFACE_VARIANT = color(com.google.android.material.R.attr.colorSurfaceVariant);
         C_SURFACE_CONTAINER = color(com.google.android.material.R.attr.colorSurfaceContainer);
         C_SURFACE_CONTAINER_LOW = color(com.google.android.material.R.attr.colorSurfaceContainerLow);
+        C_SURFACE_CONTAINER_HIGH = color(com.google.android.material.R.attr.colorSurfaceContainerHigh);
         C_ON_SURFACE = color(com.google.android.material.R.attr.colorOnSurface);
         C_ON_SURFACE_VARIANT = color(com.google.android.material.R.attr.colorOnSurfaceVariant);
         C_PRIMARY = color(com.google.android.material.R.attr.colorPrimary);
+        C_PRIMARY_CONTAINER = color(com.google.android.material.R.attr.colorPrimaryContainer);
+        C_ON_PRIMARY_CONTAINER = color(com.google.android.material.R.attr.colorOnPrimaryContainer);
         C_ON_PRIMARY = color(com.google.android.material.R.attr.colorOnPrimary);
         C_SECONDARY_CONTAINER = color(com.google.android.material.R.attr.colorSecondaryContainer);
         C_ON_SECONDARY_CONTAINER = color(com.google.android.material.R.attr.colorOnSecondaryContainer);
         C_OUTLINE = color(com.google.android.material.R.attr.colorOutline);
+        C_OUTLINE_VARIANT = color(com.google.android.material.R.attr.colorOutlineVariant);
         C_ERROR = color(com.google.android.material.R.attr.colorError);
         C_ERROR_CONTAINER = color(com.google.android.material.R.attr.colorErrorContainer);
         C_ON_ERROR_CONTAINER = color(com.google.android.material.R.attr.colorOnErrorContainer);
@@ -139,14 +154,39 @@ public class SettingsActivity extends AppCompatActivity {
                 getResources().getDisplayMetrics()));
     }
 
+    /**
+     * Builds a label on the M3 type scale: the requested size selects the nearest M3 role,
+     * so line height, letter spacing and weight always match the spec.
+     */
     private TextView text(String value, float sizeSp, int textColor, boolean medium) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(sizeSp);
+        view.setTextAppearance(textAppearanceFor(sizeSp));
         view.setTextColor(textColor);
-        view.setLineSpacing(dp(2), 1.0f);
-        if (medium) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTypeface(Typeface.create(medium ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         return view;
+    }
+
+    /** Glyph-only label (chevron, colour dot, warning mark): keeps an explicit size. */
+    private TextView glyph(String value, float sizeSp, int tint) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(sizeSp);
+        view.setTextColor(tint);
+        view.setGravity(Gravity.CENTER);
+        view.setIncludeFontPadding(false);
+        return view;
+    }
+
+    private int textAppearanceFor(float sizeSp) {
+        if (sizeSp >= 30f) return R.style.TextAppearance_Water_DisplaySmall;
+        if (sizeSp >= 22f) return R.style.TextAppearance_Water_HeadlineMedium;
+        if (sizeSp >= 17.5f) return R.style.TextAppearance_Water_HeadlineSmall;
+        if (sizeSp >= 16.5f) return R.style.TextAppearance_Water_TitleLarge;
+        if (sizeSp >= 14.5f) return R.style.TextAppearance_Water_BodyLarge;
+        if (sizeSp >= 13f) return R.style.TextAppearance_Water_BodyMedium;
+        if (sizeSp >= 11.5f) return R.style.TextAppearance_Water_BodySmall;
+        return R.style.TextAppearance_Water_LabelMedium;
     }
 
     private GradientDrawable round(int fill, float radiusDp) {
@@ -158,37 +198,41 @@ public class SettingsActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------------ shell
 
-    private View buildShell() {
+    private void bindShell() {
         resolvePalette();
+        View root = findViewById(R.id.water_root);
+        appBar = findViewById(R.id.water_app_bar);
+        scrollView = findViewById(R.id.water_scroll);
+        content = findViewById(R.id.water_content);
+        navigationBar = findViewById(R.id.water_nav);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(C_SURFACE);
-
-        MaterialToolbar toolbar = new MaterialToolbar(this);
-        toolbar.setTitle("Water");
-        toolbar.setSubtitle("Android Visual Experience");
+        MaterialToolbar toolbar = findViewById(R.id.water_toolbar);
         toolbar.setSubtitleTextColor(C_ON_SURFACE_VARIANT);
-        root.addView(toolbar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        scrollView = new ScrollView(this);
-        scrollView.setFillViewport(true);
-        scrollView.setClipToPadding(false);
-        content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(4), dp(16), dp(32));
-        scrollView.addView(content);
-        root.addView(scrollView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        int side = getResources().getDimensionPixelSize(R.dimen.water_page_padding);
+        content.setPadding(side, dp(4), side, dp(8));
 
-        navigationBar = new BottomNavigationView(this);
-        navigationBar.inflateMenu(R.menu.water_nav);
-        navigationBar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         navigationBar.setOnItemSelectedListener(navListener);
-        root.addView(navigationBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return root;
+
+        ViewCompat.setOnApplyWindowInsetsListener(root, (view, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            appBar.setPadding(0, bars.top, 0, 0);
+            navigationBar.setPadding(0, 0, 0, bars.bottom);
+            scrollView.setPadding(0, 0, 0,
+                    getResources().getDimensionPixelSize(R.dimen.water_nav_scroll_inset) + bars.bottom);
+            return windowInsets;
+        });
+
+        // M3 top app bar: flat on surface at rest, surfaceContainer once content scrolls under.
+        scrollView.setOnScrollChangeListener(
+                (NestedScrollView.OnScrollChangeListener) (view, x, y, oldX, oldY) -> {
+                    boolean lifted = y > dp(4);
+                    if (lifted == appBarLifted) return;
+                    appBarLifted = lifted;
+                    appBar.setBackgroundColor(lifted ? C_SURFACE_CONTAINER : C_SURFACE);
+                });
+        ViewCompat.requestApplyInsets(root);
     }
 
     private void showPage(int selected) {
@@ -206,14 +250,22 @@ public class SettingsActivity extends AppCompatActivity {
         if (page == 0) activationPage();
         else if (page == 1) settingsPage();
         else aboutPage();
+
+        // M3 fade-through: the column fades in while settling from a small offset
+        // instead of swapping instantly.
+        content.setAlpha(0f);
+        content.setTranslationY(dp(12));
+        content.animate().alpha(1f).translationY(0f).setDuration(220L)
+                .setInterpolator(new DecelerateInterpolator(1.6f)).start();
     }
 
     // ------------------------------------------------------------------ shared components
 
+    /** M3 filled card: surface container, 16dp corner, no stroke and no elevation. */
     private MaterialCardView settingCard() {
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(C_SURFACE_CONTAINER_LOW);
-        card.setRadius(dp(20));
+        card.setRadius(dp(16));
         card.setCardElevation(0f);
         card.setStrokeWidth(0);
         return card;
@@ -222,7 +274,7 @@ public class SettingsActivity extends AppCompatActivity {
     private LinearLayout cardBody(MaterialCardView card) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(16), dp(18), dp(16));
+        box.setPadding(dp(16), dp(16), dp(16), dp(16));
         card.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
@@ -232,7 +284,8 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        box.setPadding(dp(18), dp(14), dp(18), dp(14));
+        box.setMinimumHeight(getResources().getDimensionPixelSize(R.dimen.water_list_item_min_height));
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.addView(box, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return box;
@@ -241,18 +294,19 @@ public class SettingsActivity extends AppCompatActivity {
     private void addCard(View card) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
+        lp.bottomMargin = dp(12);
         content.addView(card, lp);
     }
 
+    /** Page-level title, M3 headlineSmall. */
     private void title(String value) {
-        TextView view = text(value, 20, C_ON_SURFACE, true);
-        view.setPadding(dp(4), dp(18), dp(4), dp(10));
+        TextView view = text(value, 24, C_ON_SURFACE, true);
+        view.setPadding(dp(4), dp(24), dp(4), dp(8));
         content.addView(view);
     }
 
     private void sectionHint(String value) {
-        TextView view = text(value, 12.5f, C_ON_SURFACE_VARIANT, false);
+        TextView view = text(value, 14, C_ON_SURFACE_VARIANT, false);
         view.setPadding(dp(4), 0, dp(4), dp(12));
         content.addView(view);
     }
@@ -260,23 +314,24 @@ public class SettingsActivity extends AppCompatActivity {
     private void card(String heading, String body) {
         MaterialCardView card = settingCard();
         LinearLayout box = cardBody(card);
-        TextView title = text(heading, 14.5f, C_ON_SURFACE, true);
-        TextView detail = text(body, 13.5f, C_ON_SURFACE_VARIANT, false);
+        TextView title = text(heading, 16, C_ON_SURFACE, true);
+        TextView detail = text(body, 14, C_ON_SURFACE_VARIANT, false);
         detail.setPadding(0, dp(6), 0, 0);
         box.addView(title);
         box.addView(detail);
         addCard(card);
     }
 
+    /** M3 list item with a trailing switch: 72dp tall, titleMedium + bodyMedium. */
     private void toggle(String heading, String summary, String key, boolean def) {
         MaterialCardView card = settingCard();
         LinearLayout row = cardContent(card);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(heading, 14.5f, C_ON_SURFACE, false);
-        TextView detail = text(summary, 12, C_ON_SURFACE_VARIANT, false);
-        detail.setPadding(0, dp(3), dp(8), 0);
-        labels.addView(title);
+        TextView label = text(heading, 16, C_ON_SURFACE, true);
+        TextView detail = text(summary, 14, C_ON_SURFACE_VARIANT, false);
+        detail.setPadding(0, dp(2), dp(8), 0);
+        labels.addView(label);
         labels.addView(detail);
         row.addView(labels, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -284,42 +339,51 @@ public class SettingsActivity extends AppCompatActivity {
         MaterialSwitch switchView = new MaterialSwitch(this);
         switchView.setChecked(prefs.getBoolean(key, def));
         switchView.setOnCheckedChangeListener((button, checked) -> save(key, checked));
-        row.addView(switchView);
+        LinearLayout.LayoutParams switchLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        switchLp.leftMargin = dp(12);
+        row.addView(switchView, switchLp);
+
+        // M3 list items are tappable as a whole, not only on the trailing control.
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> switchView.toggle());
         addCard(card);
     }
 
+    /** M3 list item that navigates: title + supporting text + trailing chevron. */
     private void actionCard(String heading, String summary, Runnable action) {
         MaterialCardView card = settingCard();
         LinearLayout row = cardContent(card);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(heading, 14.5f, C_PRIMARY, true);
-        TextView detail = text(summary, 12, C_ON_SURFACE_VARIANT, false);
-        detail.setPadding(0, dp(3), dp(8), 0);
-        labels.addView(title);
+        TextView label = text(heading, 16, C_ON_SURFACE, true);
+        TextView detail = text(summary, 14, C_ON_SURFACE_VARIANT, false);
+        detail.setPadding(0, dp(2), dp(8), 0);
+        labels.addView(label);
         labels.addView(detail);
         row.addView(labels, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView chevron = text("›", 22, C_ON_SURFACE_VARIANT, false);
-        row.addView(chevron);
+        row.addView(glyph("›", 20, C_ON_SURFACE_VARIANT));
 
         card.setClickable(true);
         card.setFocusable(true);
-        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_ON_SURFACE, 0.10f)));
         card.setOnClickListener(v -> action.run());
         addCard(card);
     }
 
+    /** Value slider on an M3 card: title + labelLarge value + M3 slider track. */
     private void seek(String heading, String key, int min, int max, int def, String suffix) {
         MaterialCardView card = settingCard();
         LinearLayout box = cardBody(card);
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(heading, 14.5f, C_ON_SURFACE, false);
+        TextView label = text(heading, 16, C_ON_SURFACE, false);
         int current = Math.max(min, Math.min(max, prefs.getInt(key, def)));
-        TextView value = text(current + suffix, 13, C_PRIMARY, true);
-        header.addView(title, new LinearLayout.LayoutParams(
+        TextView value = text(current + suffix, 14, C_PRIMARY, true);
+        header.addView(label, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(value);
         box.addView(header);
@@ -329,7 +393,8 @@ public class SettingsActivity extends AppCompatActivity {
         slider.setValueTo(max);
         slider.setStepSize(1f);
         slider.setValue(current);
-        slider.setPadding(0, dp(4), 0, 0);
+        slider.setLabelBehavior(Slider.LABEL_VISIBILITY_GONE);
+        slider.setPadding(0, dp(2), 0, 0);
         slider.addOnChangeListener((bar, progress, fromUser) -> {
             int rounded = Math.round(progress);
             value.setText(rounded + suffix);
@@ -340,18 +405,23 @@ public class SettingsActivity extends AppCompatActivity {
         addCard(card);
     }
 
+    /**
+     * M3 segmented button. Up to three options sit on one row, longer lists stack so the
+     * labels keep the 48dp touch target instead of being squeezed.
+     */
     private void choice(String heading, String key, final String[] labels, int def) {
         MaterialCardView card = settingCard();
         LinearLayout box = cardBody(card);
-        box.addView(text(heading, 14.5f, C_ON_SURFACE, false));
+        box.addView(text(heading, 16, C_ON_SURFACE, true));
 
+        final boolean horizontal = labels.length <= 3;
         final MaterialButtonToggleGroup group = new MaterialButtonToggleGroup(this);
         group.setSingleSelection(true);
-        group.setOrientation(LinearLayout.VERTICAL);
         group.setSelectionRequired(true);
+        group.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         LinearLayout.LayoutParams groupLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        groupLp.topMargin = dp(10);
+        groupLp.topMargin = dp(12);
 
         for (int i = 0; i < labels.length; i++) {
             MaterialButton button = new MaterialButton(this, null,
@@ -360,13 +430,16 @@ public class SettingsActivity extends AppCompatActivity {
             button.setText(labels[i]);
             button.setAllCaps(false);
             button.setCheckable(true);
-            button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            button.setGravity(horizontal ? Gravity.CENTER : (Gravity.START | Gravity.CENTER_VERTICAL));
             button.setInsetTop(0);
             button.setInsetBottom(0);
-            button.setTextSize(13.5f);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(8);
+            button.setTextAppearance(R.style.TextAppearance_Water_LabelLarge);
+            button.setShapeAppearanceModel(segmentShape(i, labels.length, horizontal));
+            LinearLayout.LayoutParams lp = horizontal
+                    ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    : new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = horizontal ? 0 : dp(8);
             group.addView(button, lp);
         }
 
@@ -386,6 +459,29 @@ public class SettingsActivity extends AppCompatActivity {
         addCard(card);
     }
 
+    /** Rounded outer ends and square inner seams, as M3 segmented buttons do. */
+    private com.google.android.material.shape.ShapeAppearanceModel segmentShape(
+            int index, int count, boolean horizontal) {
+        float outer = dp(20);
+        boolean first = index == 0;
+        boolean last = index == count - 1;
+        if (horizontal) {
+            return new com.google.android.material.shape.ShapeAppearanceModel.Builder()
+                    .setTopLeftCornerSize(first ? outer : 0f)
+                    .setBottomLeftCornerSize(first ? outer : 0f)
+                    .setTopRightCornerSize(last ? outer : 0f)
+                    .setBottomRightCornerSize(last ? outer : 0f)
+                    .build();
+        }
+        float inner = dp(4);
+        return new com.google.android.material.shape.ShapeAppearanceModel.Builder()
+                .setTopLeftCornerSize(first ? outer : inner)
+                .setTopRightCornerSize(first ? outer : inner)
+                .setBottomLeftCornerSize(last ? outer : inner)
+                .setBottomRightCornerSize(last ? outer : inner)
+                .build();
+    }
+
     private void paintChoiceState(MaterialButtonToggleGroup group, int checkedId) {
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
@@ -393,9 +489,11 @@ public class SettingsActivity extends AppCompatActivity {
             MaterialButton button = (MaterialButton) child;
             boolean selected = button.getId() == checkedId;
             button.setBackgroundTintList(ColorStateList.valueOf(
-                    selected ? C_SECONDARY_CONTAINER : C_SURFACE_CONTAINER));
-            button.setTextColor(selected ? C_ON_SECONDARY_CONTAINER : C_ON_SURFACE_VARIANT);
-            button.setStrokeWidth(0);
+                    selected ? C_SECONDARY_CONTAINER : Color.TRANSPARENT));
+            button.setTextColor(selected ? C_ON_SECONDARY_CONTAINER : C_ON_SURFACE);
+            button.setStrokeColor(ColorStateList.valueOf(
+                    selected ? Color.TRANSPARENT : C_OUTLINE_VARIANT));
+            button.setStrokeWidth(selected ? 0 : Math.max(1, dp(1)));
         }
     }
 
@@ -404,33 +502,35 @@ public class SettingsActivity extends AppCompatActivity {
         LinearLayout row = cardContent(card);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(heading, 14.5f, C_ON_SURFACE, false));
-        TextView value = text(prefs.getString(key, fallback), 11.5f, C_ON_SURFACE_VARIANT, false);
-        value.setPadding(0, dp(3), 0, 0);
+        labels.addView(text(heading, 16, C_ON_SURFACE, true));
+        TextView value = text(prefs.getString(key, fallback), 14, C_ON_SURFACE_VARIANT, false);
+        value.setPadding(0, dp(2), 0, 0);
         labels.addView(value);
         row.addView(labels, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         View swatch = new View(this);
         try {
-            swatch.setBackground(round(Color.parseColor(prefs.getString(key, fallback)), 12));
+            swatch.setBackground(dot(Color.parseColor(prefs.getString(key, fallback)), C_OUTLINE_VARIANT));
         } catch (Throwable ignored) {
-            swatch.setBackground(round(C_OUTLINE, 12));
+            swatch.setBackground(dot(Color.TRANSPARENT, C_OUTLINE));
         }
         LinearLayout.LayoutParams swatchLp =
-                new LinearLayout.LayoutParams(dp(34), dp(34));
+                new LinearLayout.LayoutParams(dp(36), dp(36));
+        swatchLp.leftMargin = dp(12);
         row.addView(swatch, swatchLp);
 
         card.setClickable(true);
-        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setFocusable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_ON_SURFACE, 0.10f)));
         card.setOnClickListener(v -> {
-            EditText input = dialogInput("#AARRGGBB", prefs.getString(key, fallback));
+            Field field = field("#AARRGGBB", prefs.getString(key, fallback));
             new MaterialAlertDialogBuilder(this)
                     .setTitle(heading)
-                    .setView(padded(input))
+                    .setView(padded(field.box))
                     .setNegativeButton("取消", null)
                     .setPositiveButton("保存", (dialog, which) -> {
-                        String value1 = input.getText().toString().trim();
+                        String value1 = field.input.getText().toString().trim();
                         try {
                             Color.parseColor(value1);
                             prefs.edit().putString(key, value1).apply();
@@ -444,13 +544,27 @@ public class SettingsActivity extends AppCompatActivity {
         addCard(card);
     }
 
-    private EditText dialogInput(String hint, String initial) {
-        EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setHint(hint);
+    /** M3 filled text field wrapped with its own outline box. */
+    private Field field(String hint, String initial) {
+        TextInputLayout box = new TextInputLayout(this, null,
+                com.google.android.material.R.attr.textInputOutlinedStyle);
+        box.setHint(hint);
+        box.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        box.setBoxCornerRadii(dp(12), dp(12), dp(12), dp(12));
+        TextInputEditText input = new TextInputEditText(box.getContext());
         input.setText(initial);
-        input.setTextColor(C_ON_SURFACE);
-        return input;
+        box.addView(input, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return new Field(box, input);
+    }
+
+    private static final class Field {
+        final TextInputLayout box;
+        final TextInputEditText input;
+        Field(TextInputLayout box, TextInputEditText input) {
+            this.box = box;
+            this.input = input;
+        }
     }
 
     private View padded(View view) {
@@ -458,6 +572,48 @@ public class SettingsActivity extends AppCompatActivity {
         frame.setPadding(dp(24), dp(8), dp(24), 0);
         frame.addView(view);
         return frame;
+    }
+
+    /** Small caption that introduces a row of swatches. */
+    private TextView fieldLabel(String value) {
+        TextView view = text(value, 14, C_ON_SURFACE, true);
+        view.setPadding(0, dp(14), 0, dp(2));
+        return view;
+    }
+
+    /** 48dp touch target holding a circular colour dot; the tag carries the value. */
+    private View swatch(String colorValue) {
+        FrameLayout cell = new FrameLayout(this);
+        int fill;
+        try {
+            fill = Color.parseColor(colorValue);
+        } catch (Throwable ignored) {
+            fill = Color.TRANSPARENT;
+        }
+        View dotView = new View(this);
+        dotView.setBackground(dot(fill, C_OUTLINE_VARIANT));
+        cell.addView(dotView, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+        cell.setTag(colorValue);
+        cell.setClickable(true);
+        return cell;
+    }
+
+    /** Highlights the picked swatch with an M3 primary halo. */
+    private void markSelected(ViewGroup group, String value) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            boolean selected = value != null && value.equals(child.getTag());
+            child.setBackground(selected ? round(alpha(C_PRIMARY, 0.16f), 999) : null);
+        }
+    }
+
+    /** Circular colour dot with a hairline outline, used by the colour rows. */
+    private GradientDrawable dot(int fill, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.OVAL);
+        drawable.setColor(fill);
+        drawable.setStroke(Math.max(1, dp(1)), strokeColor);
+        return drawable;
     }
 
     private static int alpha(int color, float ratio) {
@@ -478,20 +634,35 @@ public class SettingsActivity extends AppCompatActivity {
         boolean systemUi = isScopeActive("systemui");
         boolean launcher = isScopeActive("launcher");
 
+        // M3 hero surface: extra-large corner, container colour, no elevation.
         MaterialCardView hero = settingCard();
-        hero.setCardBackgroundColor(C_SECONDARY_CONTAINER);
+        hero.setCardBackgroundColor(systemUi ? C_PRIMARY_CONTAINER : C_ERROR_CONTAINER);
+        hero.setRadius(dp(28));
         LinearLayout heroBox = cardBody(hero);
-        heroBox.setGravity(Gravity.CENTER);
-        heroBox.setPadding(dp(20), dp(26), dp(20), dp(26));
-        TextView state = text(systemUi ? "已激活" : "未激活", 28,
-                systemUi ? C_ON_SECONDARY_CONTAINER : C_ERROR, true);
+        heroBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        heroBox.setPadding(dp(20), dp(28), dp(20), dp(28));
+
+        int heroContent = systemUi ? C_ON_PRIMARY_CONTAINER : C_ON_ERROR_CONTAINER;
+        TextView state = text(systemUi ? "已激活" : "未激活", 28, heroContent, true);
         state.setGravity(Gravity.CENTER);
-        TextView caption = text(systemUi ? "SystemUI 已加载 Water 模块" : "尚未收到 SystemUI 加载信号",
-                12.5f, C_ON_SECONDARY_CONTAINER, false);
-        caption.setGravity(Gravity.CENTER);
-        caption.setPadding(0, dp(6), 0, 0);
         heroBox.addView(state);
+
+        TextView caption = text(systemUi ? "SystemUI 已加载 Water 模块" : "尚未收到 SystemUI 加载信号",
+                14, heroContent, false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setPadding(0, dp(8), 0, 0);
         heroBox.addView(caption);
+
+        LinearLayout pills = new LinearLayout(this);
+        pills.setOrientation(LinearLayout.HORIZONTAL);
+        pills.setGravity(Gravity.CENTER);
+        pills.setPadding(0, dp(18), 0, 0);
+        pills.addView(statusPill("SystemUI " + (systemUi ? "在线" : "离线"), heroContent));
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gap.leftMargin = dp(8);
+        pills.addView(statusPill("Launcher " + (launcher ? "在线" : "离线"), heroContent), gap);
+        heroBox.addView(pills);
         addCard(hero);
 
         activationStatusRow("SystemUI", systemUi);
@@ -510,11 +681,22 @@ public class SettingsActivity extends AppCompatActivity {
     private void activationStatusRow(String name, boolean active) {
         MaterialCardView card = settingCard();
         LinearLayout row = cardContent(card);
-        row.addView(text(name, 15.5f, C_ON_SURFACE, true),
+        row.addView(text(name, 16, C_ON_SURFACE, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView status = text(active ? "已激活" : "未激活", 13, active ? C_PRIMARY : C_ERROR, true);
+        TextView status = text(active ? "已激活" : "未激活", 12,
+                active ? C_ON_SECONDARY_CONTAINER : C_ON_ERROR_CONTAINER, false);
+        status.setPadding(dp(12), dp(6), dp(12), dp(6));
+        status.setBackground(round(active ? C_SECONDARY_CONTAINER : C_ERROR_CONTAINER, 999));
         row.addView(status);
         addCard(card);
+    }
+
+    /** Small M3 assist chip used inside the hero surface. */
+    private TextView statusPill(String value, int contentColor) {
+        TextView view = text(value, 12, contentColor, false);
+        view.setPadding(dp(12), dp(6), dp(12), dp(6));
+        view.setBackground(round(alpha(contentColor, 0.16f), 999));
+        return view;
     }
 
     private void restartProcess(final String packageName, final String label) {
@@ -535,19 +717,19 @@ public class SettingsActivity extends AppCompatActivity {
     private void settingsPage() {
         if (settingsSection < 0) {
             title("功能中心");
-            sectionHint("选择功能分类 · 大图标卡片布局");
+            sectionHint("9 个模块 · 点击进入设置");
 
             GridLayout grid = new GridLayout(this);
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
-            categoryCard(grid, dp(158), "锁屏与指纹", "锁屏视觉、快捷磁贴与指纹反馈", "fingerprint", 0);
-            categoryCard(grid, dp(158), "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
-            categoryCard(grid, dp(158), "视觉外观", "位置、尺寸与透明度", "palette", 2);
-            categoryCard(grid, dp(158), "安全保护", "异常保护与状态检查", "shield", 3);
-            categoryCard(grid, dp(158), "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
-            categoryCard(grid, dp(158), "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
-            categoryCard(grid, dp(158), "状态栏时钟", "时钟背景与颜色", "status", 7);
-            categoryCard(grid, dp(158), "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
+            categoryCard(grid, "锁屏与指纹", "锁屏视觉、快捷磁贴与指纹反馈", "fingerprint", 0);
+            categoryCard(grid, "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
+            categoryCard(grid, "视觉外观", "位置、尺寸与透明度", "palette", 2);
+            categoryCard(grid, "安全保护", "异常保护与状态检查", "shield", 3);
+            categoryCard(grid, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
+            categoryCard(grid, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
+            categoryCard(grid, "状态栏时钟", "时钟背景与颜色", "status", 7);
+            categoryCard(grid, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             content.addView(grid, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -559,11 +741,10 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
 
-        MaterialButton back = new MaterialButton(this);
-        back.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-        back.setStrokeWidth(0);
-        back.setTextColor(C_PRIMARY);
+        MaterialButton back = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonTextButtonStyle);
         back.setText("‹   所有功能");
+        back.setTextAppearance(R.style.TextAppearance_Water_LabelLarge);
         back.setAllCaps(false);
         back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         back.setInsetTop(0);
@@ -571,6 +752,7 @@ public class SettingsActivity extends AppCompatActivity {
         back.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
         LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        backLp.topMargin = dp(8);
         backLp.bottomMargin = dp(4);
         content.addView(back, backLp);
 
@@ -619,36 +801,42 @@ public class SettingsActivity extends AppCompatActivity {
         }
     }
 
-    private void categoryCard(GridLayout grid, int tileSize, String name,
+    /** M3 feature tile: rounded icon container, titleMedium label, bodySmall summary. */
+    private void categoryCard(GridLayout grid, String name,
                               String description, String symbol, final int section) {
         MaterialCardView card = new MaterialCardView(this);
-        card.setCardBackgroundColor(C_SURFACE_CONTAINER);
-        card.setRadius(dp(24));
+        card.setCardBackgroundColor(C_SURFACE_CONTAINER_LOW);
+        card.setRadius(dp(16));
         card.setCardElevation(0f);
         card.setStrokeWidth(0);
         card.setClickable(true);
-        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setFocusable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_ON_SURFACE, 0.10f)));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(10), dp(12), dp(10), dp(10));
+        box.setPadding(dp(14), dp(18), dp(14), dp(16));
         card.addView(box, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        int iconSize = getResources().getDimensionPixelSize(R.dimen.water_tile_icon);
+        FrameLayout iconBox = new FrameLayout(this);
+        iconBox.setBackground(round(C_SECONDARY_CONTAINER, 16));
         IconView icon = new IconView(this, symbol, C_ON_SECONDARY_CONTAINER);
-        icon.setBackground(round(C_SECONDARY_CONTAINER, 24));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(68), dp(68));
+        iconBox.addView(icon, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
         iconLp.gravity = Gravity.CENTER_HORIZONTAL;
-        iconLp.bottomMargin = dp(10);
-        box.addView(icon, iconLp);
+        iconLp.bottomMargin = dp(12);
+        box.addView(iconBox, iconLp);
 
-        TextView heading = text(name, 14.5f, C_ON_SURFACE, true);
+        TextView heading = text(name, 16, C_ON_SURFACE, true);
         heading.setGravity(Gravity.CENTER);
         heading.setMaxLines(2);
         box.addView(heading);
 
-        TextView summary = text(description, 11.5f, C_ON_SURFACE_VARIANT, false);
+        TextView summary = text(description, 12, C_ON_SURFACE_VARIANT, false);
         summary.setGravity(Gravity.CENTER);
         summary.setMaxLines(2);
         summary.setPadding(0, dp(4), 0, 0);
@@ -658,8 +846,8 @@ public class SettingsActivity extends AppCompatActivity {
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
                 GridLayout.spec(GridLayout.UNDEFINED, 1f));
         lp.width = 0;
-        lp.height = tileSize;
-        lp.setMargins(dp(5), dp(5), dp(5), dp(7));
+        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+        lp.setMargins(dp(6), dp(6), dp(6), dp(6));
         grid.addView(card, lp);
         card.setOnClickListener(v -> { settingsSection = section; showPage(1); });
     }
@@ -705,22 +893,20 @@ public class SettingsActivity extends AppCompatActivity {
     private void safetyWarningCard() {
         MaterialCardView card = new MaterialCardView(this);
         card.setCardBackgroundColor(C_ERROR_CONTAINER);
-        card.setRadius(dp(20));
+        card.setRadius(dp(16));
         card.setCardElevation(0f);
-        card.setStrokeColor(C_ERROR);
-        card.setStrokeWidth(dp(1));
+        card.setStrokeWidth(0);
 
         LinearLayout box = cardBody(card);
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mark = text("❗", 18, C_ERROR, false);
-        TextView title = text("安全警告", 15.5f, C_ERROR, true);
-        title.setPadding(dp(6), 0, 0, 0);
-        heading.addView(mark);
+        heading.addView(glyph("❗", 18, C_ERROR));
+        TextView title = text("安全警告", 16, C_ON_ERROR_CONTAINER, true);
+        title.setPadding(dp(8), 0, 0, 0);
         heading.addView(title);
         TextView body = text("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块",
-                12.5f, C_ON_ERROR_CONTAINER, false);
-        body.setPadding(0, dp(10), 0, 0);
+                14, C_ON_ERROR_CONTAINER, false);
+        body.setPadding(0, dp(12), 0, 0);
         box.addView(heading);
         box.addView(body);
         addCard(card);
@@ -744,20 +930,21 @@ public class SettingsActivity extends AppCompatActivity {
     private void signatureSetting() {
         MaterialCardView card = settingCard();
         LinearLayout box = cardBody(card);
-        box.addView(text("杂志签名文字", 14.5f, C_ON_SURFACE, false));
+        box.addView(text("杂志签名文字", 16, C_ON_SURFACE, true));
         String current = prefs.getString("hyper_clock_signature", "");
-        TextView value = text(current.isEmpty() ? "未设置 · 点击编辑" : current, 12, C_ON_SURFACE_VARIANT, false);
-        value.setPadding(0, dp(3), 0, 0);
+        TextView value = text(current.isEmpty() ? "未设置 · 点击编辑" : current, 14, C_ON_SURFACE_VARIANT, false);
+        value.setPadding(0, dp(2), 0, 0);
         box.addView(value);
         card.setClickable(true);
-        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setFocusable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_ON_SURFACE, 0.10f)));
         card.setOnClickListener(v -> {
-            EditText input = dialogInput("输入短签名或一句话", prefs.getString("hyper_clock_signature", ""));
-            input.setSingleLine(false);
-            input.setMaxLines(2);
+            Field field = field("输入短签名或一句话", prefs.getString("hyper_clock_signature", ""));
+            field.input.setSingleLine(false);
+            field.input.setMaxLines(2);
             new MaterialAlertDialogBuilder(this)
                     .setTitle("杂志签名")
-                    .setView(padded(input))
+                    .setView(padded(field.box))
                     .setNegativeButton("取消", null)
                     .setNeutralButton("清除", (dialog, which) -> {
                         prefs.edit().putString("hyper_clock_signature", "").apply();
@@ -765,7 +952,7 @@ public class SettingsActivity extends AppCompatActivity {
                         showPage(1);
                     })
                     .setPositiveButton("保存", (dialog, which) -> {
-                        String value1 = input.getText().toString().trim();
+                        String value1 = field.input.getText().toString().trim();
                         if (value1.length() > 48) value1 = value1.substring(0, 48);
                         prefs.edit().putString("hyper_clock_signature", value1).apply();
                         OxygenApplication.syncPreferences(this);
@@ -915,28 +1102,31 @@ public class SettingsActivity extends AppCompatActivity {
     private void editWidget(final int index, final JSONObject original) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(10), dp(24), dp(12));
-        ScrollView scroll = new ScrollView(this);
+        panel.setPadding(dp(24), dp(8), dp(24), dp(8));
+        NestedScrollView scroll = new NestedScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(panel);
 
-        TextView hint = text("可直接在上方画布拖动位置。下面只调整外观，所有变化保存后生效。", 12.5f, C_ON_SURFACE_VARIANT, false);
+        TextView hint = text("可直接在上方画布拖动位置。下面只调整外观，所有变化保存后生效。", 14, C_ON_SURFACE_VARIANT, false);
         panel.addView(hint);
 
-        final EditText textInput = dialogInput("控件文字 / 签名", original.optString("text", ""));
-        panel.addView(textInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+        final Field textField = field("控件文字 / 签名", original.optString("text", ""));
+        LinearLayout.LayoutParams fieldLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fieldLp.topMargin = dp(12);
+        panel.addView(textField.box, fieldLp);
 
-        MaterialButton preset = new MaterialButton(this);
-        preset.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-        preset.setStrokeWidth(0);
-        preset.setTextColor(C_PRIMARY);
-        preset.setText("✦ 选择外观预设");
+        MaterialButton preset = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        preset.setText("选择外观预设");
+        preset.setTextAppearance(R.style.TextAppearance_Water_LabelLarge);
         preset.setAllCaps(false);
-        preset.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         preset.setInsetTop(0);
         preset.setInsetBottom(0);
-        panel.addView(preset);
+        LinearLayout.LayoutParams presetLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        presetLp.topMargin = dp(12);
+        panel.addView(preset, presetLp);
         preset.setOnClickListener(v -> showWidgetPresets(original, () -> editWidget(index, original)));
 
         final String[] colors = {"#FFFFFFFF", "#FFD0BCFF", "#FF8BDCFF", "#FFFFD180", "#FF8CF0C2", "#FFFF8A80"};
@@ -944,65 +1134,67 @@ public class SettingsActivity extends AppCompatActivity {
         final String[] chosenColor = {original.optString("color", "#FFFFFFFF")};
         final String[] chosenBg = {original.optString("background", "#00000000")};
 
-        panel.addView(text("文字颜色", 13, C_ON_SURFACE, false));
+        panel.addView(fieldLabel("文字颜色"));
         LinearLayout colorRow = new LinearLayout(this);
         colorRow.setGravity(Gravity.CENTER_VERTICAL);
         panel.addView(colorRow);
         for (String color : colors) {
-            TextView swatch = text("●", 24, Color.parseColor(color), false);
-            swatch.setGravity(Gravity.CENTER);
-            swatch.setOnClickListener(v -> chosenColor[0] = color);
-            colorRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            View cell = swatch(color);
+            colorRow.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            cell.setOnClickListener(v -> {
+                chosenColor[0] = color;
+                markSelected(colorRow, color);
+            });
         }
+        markSelected(colorRow, chosenColor[0]);
 
         final boolean batteryWidget = "battery".equals(original.optString("type", ""));
         final String[] chosenBatteryBarColor = {original.optString("batteryBarColor", original.optString("color", "#FFFFFFFF"))};
         final String[] chosenBatteryBoltColor = {original.optString("batteryBoltColor", original.optString("batteryBarColor", original.optString("color", "#FFFFFFFF")))};
         if (batteryWidget) {
-            TextView barTitle = text("电量进度条颜色", 13, C_ON_SURFACE, false);
-            barTitle.setPadding(0, dp(10), 0, 0);
-            panel.addView(barTitle);
+            panel.addView(fieldLabel("电量进度条颜色"));
             LinearLayout barRow = new LinearLayout(this);
             barRow.setGravity(Gravity.CENTER_VERTICAL);
             panel.addView(barRow);
             for (String c : colors) {
-                TextView swatch = text("●", 24, Color.parseColor(c), false);
-                swatch.setGravity(Gravity.CENTER);
-                swatch.setOnClickListener(v -> chosenBatteryBarColor[0] = c);
-                barRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                View cell = swatch(c);
+                barRow.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1f));
+                cell.setOnClickListener(v -> {
+                    chosenBatteryBarColor[0] = c;
+                    markSelected(barRow, c);
+                });
             }
-            TextView boltTitle = text("充电闪电图标颜色", 13, C_ON_SURFACE, false);
-            boltTitle.setPadding(0, dp(8), 0, 0);
-            panel.addView(boltTitle);
+            markSelected(barRow, chosenBatteryBarColor[0]);
+            panel.addView(fieldLabel("充电闪电图标颜色"));
             LinearLayout boltRow = new LinearLayout(this);
             boltRow.setGravity(Gravity.CENTER_VERTICAL);
             panel.addView(boltRow);
             for (String c : colors) {
-                TextView swatch = text("ϟ", 24, Color.parseColor(c), false);
-                swatch.setGravity(Gravity.CENTER);
-                swatch.setOnClickListener(v -> chosenBatteryBoltColor[0] = c);
-                boltRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(44), 1f));
+                View cell = swatch(c);
+                boltRow.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1f));
+                cell.setOnClickListener(v -> {
+                    chosenBatteryBoltColor[0] = c;
+                    markSelected(boltRow, c);
+                });
             }
+            markSelected(boltRow, chosenBatteryBoltColor[0]);
         }
 
-        TextView bgTitle = text("背景样式", 13, C_ON_SURFACE, false);
-        bgTitle.setPadding(0, dp(10), 0, 0);
-        panel.addView(bgTitle);
+        panel.addView(fieldLabel("背景样式"));
         LinearLayout bgRow = new LinearLayout(this);
         bgRow.setGravity(Gravity.CENTER_VERTICAL);
         panel.addView(bgRow);
         for (String bg : backgrounds) {
-            TextView chip = text("●", 22, Color.parseColor(bg), false);
-            chip.setGravity(Gravity.CENTER);
-            chip.setBackground(round(C_SURFACE_VARIANT, 12));
-            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(44), 1f);
-            cp.setMargins(dp(2), dp(4), dp(2), dp(4));
-            bgRow.addView(chip, cp);
-            chip.setOnClickListener(v -> chosenBg[0] = bg);
+            View cell = swatch(bg);
+            bgRow.addView(cell, new LinearLayout.LayoutParams(0, dp(48), 1f));
+            cell.setOnClickListener(v -> {
+                chosenBg[0] = bg;
+                markSelected(bgRow, bg);
+            });
         }
+        markSelected(bgRow, chosenBg[0]);
 
-        final java.util.LinkedHashMap<String, SeekBar> sliders = new java.util.LinkedHashMap<>();
-        final java.util.LinkedHashMap<String, Integer> offsets = new java.util.LinkedHashMap<>();
+        final java.util.LinkedHashMap<String, Slider> sliders = new java.util.LinkedHashMap<>();
         String[][] defs = {{"size", "字号", "8"}, {"w", "控件宽度", "4"}, {"h", "控件高度", "4"}, {"alpha", "透明度", "0"}};
         int[] initial = {original.optInt("size", 28), original.optInt("w", 84), original.optInt("h", 16), original.optInt("alpha", 100)};
         int[] limits = {120, 100, 60, 100};
@@ -1010,22 +1202,20 @@ public class SettingsActivity extends AppCompatActivity {
             final String key = defs[i][0];
             final int min = Integer.parseInt(defs[i][2]);
             final int max = limits[i];
-            final TextView label = text(defs[i][1] + " · " + initial[i], 13, C_ON_SURFACE, false);
-            label.setPadding(0, dp(12), 0, dp(2));
+            final TextView label = text(defs[i][1] + " · " + initial[i], 14, C_ON_SURFACE, false);
+            label.setPadding(0, dp(12), 0, 0);
             panel.addView(label);
-            SeekBar seek = new SeekBar(this);
-            seek.setMax(max - min);
-            seek.setProgress(Math.max(0, Math.min(max - min, initial[i] - min)));
-            panel.addView(seek);
-            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-                public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                    label.setText(defsLabel(key) + " · " + (progress + min));
-                }
-                public void onStartTrackingTouch(SeekBar bar) { }
-                public void onStopTrackingTouch(SeekBar bar) { }
-            });
-            sliders.put(key, seek);
-            offsets.put(key, min);
+            Slider slider = new Slider(this);
+            slider.setValueFrom(min);
+            slider.setValueTo(max);
+            slider.setStepSize(1f);
+            slider.setValue(Math.max(min, Math.min(max, initial[i])));
+            slider.setLabelBehavior(Slider.LABEL_VISIBILITY_GONE);
+            panel.addView(slider, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            slider.addOnChangeListener((bar, value, fromUser) ->
+                    label.setText(defsLabel(key) + " · " + Math.round(value)));
+            sliders.put(key, slider);
         }
 
         new MaterialAlertDialogBuilder(this)
@@ -1041,8 +1231,8 @@ public class SettingsActivity extends AppCompatActivity {
                 .setPositiveButton("保存", (d, w) -> {
                     try {
                         JSONObject updated = new JSONObject(original.toString());
-                        updated.put("text", textInput.getText().toString());
-                        for (String key : sliders.keySet()) updated.put(key, sliders.get(key).getProgress() + offsets.get(key));
+                        updated.put("text", textField.input.getText().toString());
+                        for (String key : sliders.keySet()) updated.put(key, Math.round(sliders.get(key).getValue()));
                         updated.put("color", chosenColor[0]);
                         updated.put("background", chosenBg[0]);
                         if (batteryWidget) {
@@ -1206,11 +1396,12 @@ public class SettingsActivity extends AppCompatActivity {
             card("当前版本", "无法读取");
         }
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
+        card("界面规范", "控制面板使用 Material 3：动态取色（Android 12+ 取壁纸色，以下走 M3 基线色）、M3 排版令牌、填充卡片与列表项、分段按钮、M3 滑块与描边输入框，以及边到边布局与滚动变色顶栏。");
         card("开发者", "梦");
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new MaterialAlertDialogBuilder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("2.2.17 · Build 68\n\n• 修复锁屏时钟可能完全不显示的问题。\n• 设置界面重构为 Material 3，支持 Android 12+ 动态取色。\n\n注意：云端编译和 APK 结构检查不等于真实设备实测；仍需在目标设备上验证锁屏显示。")
+                .setMessage("2.2.17 · Build 68\n\n• 修复锁屏时钟可能完全不显示的问题。\n• 控制面板全面重构为 Material 3：动态取色、M3 排版令牌、填充卡片与列表项、分段按钮、M3 滑块与描边输入框、边到边布局与滚动变色顶栏。\n\n注意：云端编译和 APK 结构检查不等于真实设备实测；仍需在目标设备上验证锁屏显示。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
@@ -1312,7 +1503,7 @@ public class SettingsActivity extends AppCompatActivity {
         TextView warning = text("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块",
                 14, C_ON_ERROR_CONTAINER, false);
         warning.setPadding(dp(20), dp(18), dp(20), dp(18));
-        warning.setBackground(round(C_ERROR_CONTAINER, 20));
+        warning.setBackground(round(C_ERROR_CONTAINER, 16));
         new MaterialAlertDialogBuilder(this)
                 .setTitle("❗ 安全警告")
                 .setView(padded(warning))
@@ -1328,7 +1519,7 @@ public class SettingsActivity extends AppCompatActivity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new MaterialAlertDialogBuilder(this)
                     .setTitle("更新日志")
-                    .setMessage("Water 2.2.17 更新内容：\n\n• 修复锁屏时钟可能完全不显示的问题：原生时钟只在自定义时钟真正渲染后隐藏，解锁或渲染失败时自动恢复。\n• 修复入场动画被中断后时钟停留在透明状态的问题。\n• 设置界面全面重构为 Material 3，支持 Android 12+ 动态取色。\n\n注意：不同 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
+                    .setMessage("Water 2.2.17 更新内容：\n\n• 修复锁屏时钟可能完全不显示的问题：原生时钟只在自定义时钟真正渲染后隐藏，解锁或渲染失败时自动恢复。\n• 修复入场动画被中断后时钟停留在透明状态的问题。\n• 控制面板全面重构为 Material 3：动态取色、M3 排版令牌、填充卡片与列表项、分段按钮、M3 滑块与描边输入框、边到边布局与滚动变色顶栏。\n\n注意：不同 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
