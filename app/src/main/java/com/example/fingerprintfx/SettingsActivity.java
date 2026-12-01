@@ -57,13 +57,15 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.3 更新内容：\n\n"
+            "Water 2.4 更新内容：\n\n"
             + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
             + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
             + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
             + "• 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。\n"
             + "• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。\n"
-            + "• 版本号 2.3-Release（Build 70）。\n\n"
+            + "• 新增桌面大文件夹：文件夹可放大为 2 × 2 / 3 × 3 / 4 × 4，图标铺在可调颜色与圆角的底板上。\n"
+            + "• Dock 底座默认改为白色半透明。\n"
+            + "• 版本号 2.4-Release（Build 71）。\n\n"
             + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
 
     @Override protected void onResume() {
@@ -679,7 +681,7 @@ public class SettingsActivity extends Activity {
 
         title("底部 Dock 底座");
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
-        colorSetting("底座颜色", "dock_glass_color", "#B820242C");
+        colorSetting("底座颜色", "dock_glass_color", "#B8FFFFFF");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
         seek("底栏宽度", "dock_glass_width", 1, 800, 180, " dp");
         seek("底栏高度", "dock_glass_height", 1, 240, 64, " dp");
@@ -693,6 +695,16 @@ public class SettingsActivity extends Activity {
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
         seek("Dock 图标大小", "desktop_icon_scale", 1, 180, 100, "%");
         seek("Dock 图标透明度", "desktop_icon_alpha", 0, 100, 100, "%");
+
+        title("大文件夹");
+        toggle("启用大文件夹", "把桌面上的文件夹放大成 2 × 2 / 3 × 3 / 4 × 4，图标直接铺在圆角底板上；关闭后恢复系统原样", "big_folder_enabled", false);
+        choice("网格尺寸", "big_folder_grid", new String[]{"2 × 2（4 个图标）", "3 × 3（9 个图标）", "4 × 4（16 个图标，需要空位）"}, 0);
+        colorSetting("底板颜色", "big_folder_color", "#FFFFFFFF");
+        seek("底板圆角", "big_folder_radius", 0, 64, 28, " dp");
+        seek("底板内边距", "big_folder_padding", 0, 40, 8, " dp");
+        seek("图标大小", "big_folder_icon_scale", 40, 100, 78, "%");
+        seek("底板不透明度", "big_folder_alpha", 10, 100, 100, "%");
+        card("大文件夹说明", "只改文件夹图标的占位与外观，不动桌面数据库、不改文件夹内容。文件夹本身仍然可点击、可拖拽，点开还是系统原生文件夹。放大后需要周围有空格，否则会盖住相邻图标；出现异常请关闭本项或拖回原位。");
         card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
         card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
     }

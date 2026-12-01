@@ -81,6 +81,23 @@ final class WaterPreferences {
                     .putBoolean("safe_defaults_v24", true)
                     .commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v29", false)) {
+            // Large folders change the cell footprint of a live workspace item, so they stay
+            // opt-in. The white dock capsule is the new visual default, but an explicitly
+            // chosen user colour is never overwritten.
+            android.content.SharedPreferences.Editor editor = prefs.edit()
+                    .putBoolean("big_folder_enabled", false)
+                    .putInt("big_folder_grid", 0)
+                    .putString("big_folder_color", "#FFFFFFFF")
+                    .putInt("big_folder_radius", 28)
+                    .putInt("big_folder_padding", 8)
+                    .putInt("big_folder_icon_scale", 78)
+                    .putInt("big_folder_alpha", 100);
+            if (!prefs.contains("dock_glass_color")) {
+                editor.putString("dock_glass_color", "#B8FFFFFF");
+            }
+            editor.putBoolean("safe_defaults_v29", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         prefs.edit()
                 .putBoolean("enabled", false)
