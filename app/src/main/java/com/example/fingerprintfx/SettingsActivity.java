@@ -393,7 +393,6 @@ public class SettingsActivity extends AppCompatActivity {
         slider.setValueTo(max);
         slider.setStepSize(1f);
         slider.setValue(current);
-        slider.setLabelBehavior(Slider.LABEL_VISIBILITY_GONE);
         slider.setPadding(0, dp(2), 0, 0);
         slider.addOnChangeListener((bar, progress, fromUser) -> {
             int rounded = Math.round(progress);
@@ -741,8 +740,10 @@ public class SettingsActivity extends AppCompatActivity {
             return;
         }
 
-        MaterialButton back = new MaterialButton(this, null,
-                com.google.android.material.R.attr.materialButtonTextButtonStyle);
+        MaterialButton back = new MaterialButton(this);
+        back.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        back.setStrokeWidth(0);
+        back.setTextColor(C_PRIMARY);
         back.setText("‹   所有功能");
         back.setTextAppearance(R.style.TextAppearance_Water_LabelLarge);
         back.setAllCaps(false);
@@ -1210,8 +1211,7 @@ public class SettingsActivity extends AppCompatActivity {
             slider.setValueTo(max);
             slider.setStepSize(1f);
             slider.setValue(Math.max(min, Math.min(max, initial[i])));
-            slider.setLabelBehavior(Slider.LABEL_VISIBILITY_GONE);
-            panel.addView(slider, new LinearLayout.LayoutParams(
+                panel.addView(slider, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             slider.addOnChangeListener((bar, value, fromUser) ->
                     label.setText(defsLabel(key) + " · " + Math.round(value)));
