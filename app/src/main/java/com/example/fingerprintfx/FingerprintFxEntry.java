@@ -3236,6 +3236,13 @@ public class FingerprintFxEntry extends XposedModule {
                             Context context = (Context) chain.getArg(0);
                             appContext = context.getApplicationContext() != null
                                     ? context.getApplicationContext() : context;
+                            // The diagnostic bridge must exist even when no lockscreen
+                            // scan ever runs; otherwise the panel stays empty and the
+                            // user cannot tell "no events" from "broken channel".
+                            LockscreenDiag.attach(appContext);
+                            LockscreenDiag.record(remotePrefs,
+                                    "module: SystemUI attached, diagnostic bridge ready");
+                            LockscreenDiag.flush(remotePrefs);
                             Looper looper = Looper.getMainLooper();
                             if (looper != null) mainHandler = new Handler(looper);
                             if ("com.android.systemui".equals(packageName)) {

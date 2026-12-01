@@ -398,6 +398,7 @@ final class LockscreenWidgetComposer {
                                                String raw, SharedPreferences prefs) {
         if (diagWindow != null && raw.equals(diagWindowRaw)) return;
         if (diagWindow != null) removeDiagnosticWindow(prefs);
+        LockscreenDiag.attach(context);
         try {
             android.view.WindowManager manager = (android.view.WindowManager)
                     context.getSystemService(android.content.Context.WINDOW_SERVICE);
@@ -489,6 +490,7 @@ final class LockscreenWidgetComposer {
             }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
+            LockscreenDiag.attach(context);
             if (!prefs.getBoolean("lockscreen_force_draw", false)) {
                 removeDiagnosticWindow(prefs);
             }
@@ -830,6 +832,29 @@ final class LockscreenWidgetComposer {
             paint.setTextSize(dp(this, 12));
             canvas.drawText("看到这个框 = 图层挂载成功；看不到 = 被遮挡或未挂载",
                     w / 2f, dp(this, 84), paint);
+
+            float top = dp(this, 100);
+            String snapshot = LockscreenDiag.snapshot();
+            String[] lines = snapshot.isEmpty() ? new String[0] : snapshot.split("\n");
+            int count = Math.min(10, lines.length);
+            float lineHeight = dp(this, 15);
+            float boxHeight = lineHeight * (count + 1) + dp(this, 12);
+            paint.setColor(0xCC000000);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRect(dp(this, 8), top, w - dp(this, 8), top + boxHeight, paint);
+            paint.setColor(0xFF8CF0C2);
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(dp(this, 10));
+            canvas.drawText("最近判定记录（可直接截图）", dp(this, 14),
+                    top + lineHeight, paint);
+            paint.setColor(0xFFFFFFFF);
+            for (int i = 0; i < count; i++) {
+                String line = lines[lines.length - count + i];
+                // Keep each row inside the box on narrow screens.
+                int max = 46;
+                if (line.length() > max) line = line.substring(0, max - 1) + "…";
+                canvas.drawText(line, dp(this, 14), top + lineHeight * (i + 2), paint);
+            }
         }
     }
 

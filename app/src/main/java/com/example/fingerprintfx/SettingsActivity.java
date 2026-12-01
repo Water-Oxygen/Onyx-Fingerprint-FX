@@ -74,15 +74,15 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.7 更新内容：\n\n"
-            + "• 修复「诊断模式」形同虚设：强制绘制此前仍被解锁闩锁和恢复扫描两道门挡住，开了也不会画。现在从扫描、挂载到渲染全程放行。\n"
-            + "• 强制绘制开启后，锁屏会出现醒目的红色边框与「强制绘制已生效」提示：看到框 = 图层挂载成功，看不到 = 被遮挡或未挂载。\n"
-            + "• 新增独立悬浮窗渲染：若 ROM 把锁屏画在更高层窗口里盖住了小部件，强制绘制会额外在系统窗口层画一份。\n"
-            + "• 修复复制诊断日志无效：改用标准剪贴板服务，任何失败都会给出提示，记录文本也支持长按直接选择。\n"
-            + "• 判定记录细化到每个环节：图层挂载、渲染前的每一次提前退出、每个控件的实际尺寸与坐标、布局完成后的真实测量结果。\n"
-            + "• 渲染签名加入引擎版本，升级后不会再复用旧图层。\n"
-            + "• 版本号 2.4.7-Release（Build 78）。\n\n"
-            + "排查建议：开启「诊断模式」后锁屏，如果能看到红框但仍看不到控件，把诊断记录复制发出来；如果连红框都没有，说明是窗口层级问题。";
+            "Water 2.4.8 更新内容：\n\n"
+            + "• 查明「自检没有记录」的真正原因：框架侧 remote prefs 是单向的，SystemUI 写进去的日志永远回不到应用，所以面板一直是空的，与是否锁屏无关。\n"
+            + "• 新增诊断内容提供器：SystemUI 通过标准跨进程调用把日志写进应用自己的配置，自检面板和复制按钮现在真的能读到内容。\n"
+            + "• 模块附着 SystemUI 时立即建立通道并写入一条启动记录，即使锁屏扫描一次都没触发，也能确认通道是否连通。\n"
+            + "• 强制绘制的红框里直接画出最近 10 条判定记录，可以直接截图，完全不依赖任何跨进程通道。\n"
+            + "• 复制按钮不再因为没有记录就拒绝，状态摘要（开关、诊断模式、控件数）始终能复制。\n"
+            + "• 自检面板新增「日志通道 已联通 / 尚未收到 SystemUI 写入」提示，一眼区分「没事件」和「通道坏了」。\n"
+            + "• 版本号 2.4.8-Release（Build 79）。\n\n"
+            + "说明：本版专注修通诊断信息，暂未改动绘制时机与窗口层级。装好后先看自检里有没有「module: SystemUI attached」这一行，再据此定位锁屏不显示的问题。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -866,9 +866,12 @@ public class SettingsActivity extends Activity {
         box.addView(log, new LinearLayout.LayoutParams(-1, -2));
         addBox(box);
         Runnable refresh = () -> {
-            String text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
+            // DiagProvider writes into the app's own preferences, so read those
+            // first. The remote copy is only a fallback for builds where the
+            // provider call could not be made.
+            String text = prefs.getString("lockscreen_diag", "");
             if (text == null || text.trim().isEmpty()) {
-                text = prefs.getString("lockscreen_diag", "");
+                text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
             JSONArray layout = readWidgetLayout();
             int enabled = 0, supported = 0;
@@ -885,9 +888,12 @@ public class SettingsActivity extends Activity {
             }
             summary.setText("控件总数 " + layout.length() + " · 已启用 " + enabled
                     + " · 可绘制 " + supported
-                    + " · 功能开关 " + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关"));
+                    + " · 功能开关 " + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
+                    + "\n日志通道 " + ((text != null && !text.trim().isEmpty()) ? "已联通" : "尚未收到 SystemUI 写入"));
             if (text == null || text.trim().isEmpty()) {
-                log.setText("（还没有记录）\n先确认上面的功能开关已打开、至少添加一个控件，\n然后锁屏一次，再回来点「刷新」。");
+                log.setText("（还没有记录）\n这跟锁没锁屏无关：请确认模块已激活并重启 SystemUI\n"
+                        + "（或重启手机），然后锁屏一次再回来点「刷新」。\n"
+                        + "也可以开启诊断模式后直接截图锁屏上的红框与记录。");
                 return;
             }
             String[] lines = text.split("\n");
@@ -900,23 +906,25 @@ public class SettingsActivity extends Activity {
         };
         refresh.run();
         actionCard("刷新自检", "重新读取模块在 SystemUI 里写下的判定记录", refresh);
-        actionCard("复制诊断日志", "把整段记录放进剪贴板，方便贴出来", () -> {
-            String text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
+        actionCard("复制诊断日志", "把状态摘要与整段记录放进剪贴板，空记录也能复制", () -> {
+            String text = prefs.getString("lockscreen_diag", "");
             if (text == null || text.trim().isEmpty()) {
-                Toast.makeText(this, "暂无记录：先锁屏一次，再回来复制", Toast.LENGTH_LONG).show();
-                return;
+                text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 锁屏诊断\n功能开关="
+            String full = "Water 2.4.8 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
-                    + " · 控件数=" + readWidgetLayout().length() + "\n\n" + text;
+                    + " · 控件数=" + readWidgetLayout().length() + "\n\n"
+                    + (text == null || text.trim().isEmpty()
+                    ? "（无判定记录：SystemUI 侧未写入，请确认模块已激活并重启）" : text);
             try {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
                         getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                 if (clipboard == null) throw new IllegalStateException("no clipboard service");
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
                         "Water 锁屏诊断", full));
-                Toast.makeText(this, "已复制 " + full.length() + " 字", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "已复制 " + full.length() + " 字（含状态摘要）",
+                        Toast.LENGTH_SHORT).show();
             } catch (Throwable error) {
                 // Never fail silently: the old button did exactly that when the
                 // clipboard service returned null on some ROMs.

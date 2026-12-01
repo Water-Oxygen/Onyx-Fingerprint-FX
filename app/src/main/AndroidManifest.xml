@@ -7,6 +7,12 @@
         android:description="@string/xposed_description"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <provider
+            android:name=".DiagProvider"
+            android:authorities="com.example.fingerprintfx.diag"
+            android:exported="true"
+            android:enabled="true" />
+
         <receiver
             android:name=".CrashProtectionReceiver"
             android:exported="true">

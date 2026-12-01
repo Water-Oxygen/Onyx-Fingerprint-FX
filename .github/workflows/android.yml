@@ -1,4 +1,4 @@
-name: Build Water 2.4.7-Release APK
+name: Build Water 2.4.8-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.7-Release.' app/build.gradle
-          grep -q 'versionCode 78' app/build.gradle
+          grep -q 'versionName .2.4.8-Release.' app/build.gradle
+          grep -q 'versionCode 79' app/build.gradle
           grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -142,7 +142,15 @@ jobs:
           grep -q 'render aborted: generation/layer mismatch' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'setTextIsSelectable' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'CLIPBOARD_SERVICE' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '暂无记录' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '（无判定记录' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          test -e app/src/main/java/com/example/fingerprintfx/DiagProvider.java
+          grep -q '<provider' app/src/main/AndroidManifest.xml
+          grep -q 'com.example.fingerprintfx.diag' app/src/main/AndroidManifest.xml
+          grep -q 'DiagProvider.AUTHORITY' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
+          grep -q 'module: SystemUI attached' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q '最近判定记录（可直接截图）' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '日志通道 ' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'prefs.getString("lockscreen_diag"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           test -e app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
           grep -q 'keyguardStatusViews=' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'no KeyguardStatusView under this root' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -187,7 +195,7 @@ jobs:
           grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
 
-      - name: Build Water 2.4.7-Release APK
+      - name: Build Water 2.4.8-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -206,8 +214,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.7-Release'"
-          echo "Water 2.4.7-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.8-Release'"
+          echo "Water 2.4.8-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -220,7 +228,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.7-Release-API102
+          name: Water-2.4.8-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -228,31 +236,30 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.7
-          name: Water 2.4.7-Release
+          tag_name: v2.4.8
+          name: Water 2.4.8-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.7-Release · Build 78
+            ## Water 2.4.8-Release · Build 79
 
             ### 更新日志
-            - 修复「诊断模式」形同虚设：强制绘制此前仍被解锁闩锁与恢复扫描两道门挡住，开启后不会绘制。
-              现在扫描、挂载、渲染全程放行。
-            - 强制绘制开启后锁屏出现红色边框与「强制绘制已生效」提示，可直接肉眼判断图层是否挂载成功。
-            - 新增独立悬浮窗渲染：若 ROM 把锁屏画在更高层窗口里盖住小部件，强制绘制会额外在系统窗口层画一份。
-            - 修复「复制诊断日志」无效：改用标准剪贴板服务，失败有明确提示；记录文本支持长按直接选择。
-            - 判定记录细化到每个环节：图层挂载、渲染前每次提前退出、每个控件的尺寸与坐标、布局后真实测量结果。
-            - 渲染签名加入引擎版本，升级后不再复用旧图层。
-            - 包名、版本名、tag 统一为 2.4.7-Release / Build 78。
-
-            ### 锁屏排查步骤
-            1. 设置 → 锁屏编辑器 → 底部「锁屏自检」，确认功能开关打开、至少有一个控件。
-            2. 打开「诊断模式：忽略锁屏判定」，锁屏一次。
-            3. 出现红框说明图层挂载成功；看不到红框说明被窗口层级遮挡或未挂载。
-            4. 回来点「复制诊断日志」或长按记录文本，把内容发出来。
+            - 查明「自检没有记录」的真正原因：`XposedModule.getRemotePreferences()` 是单向通道，
+              `OxygenApplication` 只把 App 设置同步到框架侧，SystemUI 写入的日志不会回流，
+              所以自检面板一直是空的，跟是否锁屏无关。
+            - 新增 `DiagProvider`：SystemUI 通过 ContentProvider 调用把日志写进应用自己的配置，
+              自检面板与复制按钮现在能真正读到内容。
+            - 模块附着 SystemUI 时立即建立通道并写入 `module: SystemUI attached` 记录，
+              即使锁屏扫描一次都没触发，也能确认通道是否连通。
+            - 强制绘制的红框里直接画出最近 10 条判定记录，可直接截图，不依赖任何跨进程通道。
+            - 复制按钮不再因无记录而拒绝，状态摘要（开关、诊断模式、控件数）始终可复制。
+            - 自检面板新增「日志通道 已联通 / 尚未收到 SystemUI 写入」提示。
+            - 包名、版本名、tag 统一为 2.4.8-Release / Build 79。
 
             ### 说明
+            本版专注修通诊断信息，暂未改动绘制时机与窗口层级。
+            装好后先看自检里有没有 `module: SystemUI attached` 这一行：
+            有 = 通道已通，可据后续记录定位锁屏不显示；没有 = 模块未激活或需要重启 SystemUI / 手机。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
-            诊断模式与独立悬浮窗仅在该开关打开时生效，关闭后自动移除，不影响正常使用。
 
           files: app/build/outputs/apk/debug/*.apk
