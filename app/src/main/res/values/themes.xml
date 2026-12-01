@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Water brand theme: white surfaces with a saturated blue accent.
+         The whole M3 colour role set is overridden with the water_* palette so the
+         panel no longer inherits a wallpaper-derived (and therefore often grey)
+         scheme. System bars stay transparent because the shell is edge to edge and
+         consumes the insets itself. -->
+    <style name="Theme.Water" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/water_primary</item>
+        <item name="colorOnPrimary">@color/water_on_primary</item>
+        <item name="colorPrimaryContainer">@color/water_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/water_on_primary_container</item>
+        <item name="colorPrimaryInverse">@color/water_inverse_primary</item>
+
+        <item name="colorSecondary">@color/water_secondary</item>
+        <item name="colorOnSecondary">@color/water_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/water_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/water_on_secondary_container</item>
+
+        <item name="colorTertiary">@color/water_tertiary</item>
+        <item name="colorOnTertiary">@color/water_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/water_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/water_on_tertiary_container</item>
+
+        <item name="android:colorBackground">@color/water_surface</item>
+        <item name="colorOnBackground">@color/water_on_surface</item>
+        <item name="colorSurface">@color/water_surface</item>
+        <item name="colorOnSurface">@color/water_on_surface</item>
+        <item name="colorSurfaceVariant">@color/water_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/water_on_surface_variant</item>
+
+        <item name="colorSurfaceContainerLowest">@color/water_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/water_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/water_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/water_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/water_surface_container_highest</item>
+
+        <item name="colorOutline">@color/water_outline</item>
+        <item name="colorOutlineVariant">@color/water_outline_variant</item>
+
+        <item name="colorError">@color/water_error</item>
+        <item name="colorOnError">@color/water_on_error</item>
+        <item name="colorErrorContainer">@color/water_error_container</item>
+        <item name="colorOnErrorContainer">@color/water_on_error_container</item>
+
+        <item name="colorSurfaceInverse">@color/water_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/water_inverse_on_surface</item>
+
+        <item name="android:windowBackground">@color/water_surface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/water_light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/water_light_system_bars</item>
+        <item name="android:enforceStatusBarContrast">false</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Water.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.Water.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Water.Dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.Water.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">28dp</item>
+    </style>
+</resources>

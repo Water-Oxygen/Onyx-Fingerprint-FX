@@ -27,6 +27,10 @@ final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile long unlockGeneration;
+    /** Set as soon as the device is seen unlocked; cleared only when the device is
+     *  locked again. While it is set nothing is ever painted, which is what stops the
+     *  notification/control shade from resurrecting widgets over the home screen. */
+    private static volatile boolean unlockedSession;
     private static final String TAG = "WaterWidget";
 
     private LockscreenWidgetComposer() {}
@@ -87,54 +91,6 @@ final class LockscreenWidgetComposer {
     }
 
     /**
-     * Updated only by the real KeyguardUpdateMonitor visibility transition.
-     * Do not infer lockscreen attachment from KeyguardManager: on this ROM it
-     * can lag behind the lockscreen surface and prevent the overlay being added.
-     */
-    private static volatile boolean keyguardVisibleSignal;
-
-    static void onKeyguardVisibilityChanged(boolean visible) {
-        // A false visibility callback can mean screen-off, AOD, shade transitions,
-        // or a temporary SystemUI surface change. It is not proof of unlock.
-        // Keep the last confirmed lockscreen state until dismissForUnlock().
-        if (visible) {
-            keyguardVisibleSignal = true;
-            android.util.Log.i(TAG, "Keyguard visibility confirmed; widget attach enabled");
-        } else {
-            android.util.Log.d(TAG, "Keyguard visibility false ignored; awaiting unlock completion");
-        }
-    }
-
-    static boolean isKeyguardVisibleSignal() {
-        return keyguardVisibleSignal;
-    }
-
-    private static boolean isBouncerShowing(View anchor) {
-        if (anchor == null) return false;
-        try {
-            ClassLoader loader = anchor.getContext().getClassLoader();
-            Class<?> monitorClass = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
-            Object monitor = null;
-            for (java.lang.reflect.Method method : monitorClass.getDeclaredMethods()) {
-                if (!"getInstance".equals(method.getName())
-                        || method.getParameterTypes().length != 1
-                        || !android.content.Context.class.isAssignableFrom(method.getParameterTypes()[0])) {
-                    continue;
-                }
-                method.setAccessible(true);
-                monitor = method.invoke(null, anchor.getContext());
-                if (monitor != null) break;
-            }
-            if (monitor != null) {
-                java.lang.reflect.Field bouncer = monitorClass.getDeclaredField("mBouncer");
-                bouncer.setAccessible(true);
-                return Boolean.TRUE.equals(bouncer.get(monitor));
-            }
-        } catch (Throwable ignored) { }
-        return false;
-    }
-
-    /**
      * Retry briefly because KeyguardManager can lag behind keyguard visibility.
      * This avoids depending on another SystemUI hierarchy scan to trigger rendering.
      */
@@ -156,7 +112,10 @@ final class LockscreenWidgetComposer {
                     }
                     return;
                 }
-                if (keyguardVisibleSignal && !isBouncerShowing(currentStatus)) {
+                android.app.KeyguardManager manager = (android.app.KeyguardManager)
+                        currentStatus.getContext().getSystemService(
+                                android.content.Context.KEYGUARD_SERVICE);
+                if (isDeviceLocked(manager)) {
                     synchronized (KEYGUARD_RETRIES) { KEYGUARD_RETRIES.remove(currentHost); }
                     apply(currentStatus, prefs);
                     return;
@@ -194,30 +153,6 @@ final class LockscreenWidgetComposer {
                 android.util.Log.w(TAG, "Removed legacy widget layer from KeyguardStatusView");
             }
         }
-    }
-
-    /** Called when SystemUI creates/replaces the full-screen keyguard window. */
-    static void onNotificationShadeWindowAttached(View view) {
-        if (view == null || !view.isAttachedToWindow()) return;
-        android.util.Log.d(TAG, "NotificationShadeWindowView attached; waiting for hierarchy population");
-    }
-
-    /** Called when SystemUI destroys/replaces the full-screen keyguard window. */
-    static void onNotificationShadeWindowDetached(View view) {
-        if (!(view instanceof ViewGroup)) return;
-        Class<?> type = view.getClass();
-        boolean shadeWindow = false;
-        while (type != null) {
-            if (type.getName().contains("NotificationShadeWindowView")) {
-                shadeWindow = true;
-                break;
-            }
-            type = type.getSuperclass();
-        }
-        if (!shadeWindow) return;
-        ViewGroup host = (ViewGroup) view;
-        removeLayer(host);
-        android.util.Log.i(TAG, "NotificationShadeWindowView detached; stale widget layer discarded");
     }
 
     static boolean hasAnyLayer() {
@@ -259,6 +194,50 @@ final class LockscreenWidgetComposer {
         return null;
     }
 
+    /**
+     * isDeviceLocked() is stricter than isKeyguardLocked(): after an unlock it stays false
+     * even when SystemUI re-attaches the keyguard hierarchy for the notification shade.
+     * That difference is exactly the 2.1 bug where pulling down quick settings painted the
+     * lockscreen widgets on top of the launcher.
+     */
+    static boolean isDeviceLocked(android.app.KeyguardManager manager) {
+        if (manager == null) return false;
+        try { return manager.isDeviceLocked(); }
+        catch (Throwable ignored) { return manager.isKeyguardLocked(); }
+    }
+
+    /** The 2.1 algorithm needs no separate visibility signal; keep the entry point happy. */
+    static boolean isKeyguardVisibleSignal() { return true; }
+
+    static void onKeyguardVisibilityChanged(boolean visible) {
+        // Keyguard gone can mean AOD, screen-off or a real unlock. Record the suspicion
+        // here and let apply()/rebuild() confirm it against isDeviceLocked().
+        if (!visible) unlockedSession = true;
+    }
+
+    static void onNotificationShadeWindowAttached(View view) { }
+
+    static void onNotificationShadeWindowDetached(View view) {
+        if (view instanceof ViewGroup) removeLayer((ViewGroup) view);
+    }
+
+    /** True when a clock widget is actually laid out on screen. */
+    static boolean hasRenderedClock() {
+        synchronized (LAYERS) {
+            for (Map.Entry<ViewGroup, WeakReference<FrameLayout>> entry : LAYERS.entrySet()) {
+                FrameLayout layer = entry.getValue() == null ? null : entry.getValue().get();
+                if (layer == null || layer.getChildCount() == 0) continue;
+                for (int i = 0; i < layer.getChildCount(); i++) {
+                    Object tag = layer.getChildAt(i).getTag();
+                    if (tag instanceof String && ((String) tag).startsWith("water_widget:clock")) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     static void apply(View view, SharedPreferences prefs) {
         if (view == null || prefs == null || !isKeyguardStatusView(view)) return;
         try {
@@ -270,19 +249,30 @@ final class LockscreenWidgetComposer {
             }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
+            final android.app.KeyguardManager km = (android.app.KeyguardManager)
+                    context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
                 return;
             }
-            // During keyguard entrance, SystemUI can attach KeyguardStatusView a little
-            // before KeyguardManager flips to locked. Defer instead of destroying the layer.
-            if (!keyguardVisibleSignal || isBouncerShowing(view)) {
+            // Unlock is sticky for the whole unlocked session: once the device is unlocked
+            // nothing is painted until it is locked again, no matter how often SystemUI
+            // re-attaches KeyguardStatusView (quick settings, control centre, AOD wake).
+            if (!isDeviceLocked(km)) {
                 FrameLayout existing = getLayer(host);
                 if (existing != null) existing.setVisibility(View.INVISIBLE);
+                if (km != null) {
+                    unlockedSession = true;
+                    removeLayer(host);
+                    android.util.Log.i(TAG, "Skip paint: device is unlocked; widgets stay hidden until the next lock");
+                    return;
+                }
+                // KeyguardManager not ready yet: an entrance transition, not an unlock.
                 retryUntilKeyguardLocked(view, host, prefs);
-                android.util.Log.d(TAG, "Widget add deferred until explicit keyguard-visible event; bounded retry scheduled");
+                android.util.Log.d(TAG, "Widget render deferred; keyguard state not ready, bounded retry scheduled");
                 return;
             }
+            unlockedSession = false;
             cancelKeyguardRetry(host);
 
             final String raw = prefs.getString("lockscreen_widget_layout", "[]");
@@ -341,24 +331,22 @@ final class LockscreenWidgetComposer {
                         retryWhenAttached(host, view, prefs);
                         return;
                     }
+                    android.app.KeyguardManager currentKm = (android.app.KeyguardManager)
+                            context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
                     if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
                             || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
                         removeLayer(host);
                         return;
                     }
-                    if (!keyguardVisibleSignal || isBouncerShowing(view)) {
+                    if (unlockedSession || !isDeviceLocked(currentKm)) {
                         target.setVisibility(View.INVISIBLE);
-                        retryUntilKeyguardLocked(view, host, prefs);
-                        android.util.Log.d(TAG, "Widget render deferred; keyguard-visible signal absent or bouncer shown; retry retained");
+                        removeLayer(host);
+                        android.util.Log.d(TAG, "Widget render skipped; device is unlocked");
                         return;
                     }
                     target.setAlpha(1f);
                     target.setVisibility(View.VISIBLE);
-                    // SystemUI can add clock/bouncer/notification children after our
-                    // overlay. A matching render signature must not skip z-order repair.
-                    target.bringToFront();
                     rebuild(host, target, raw, prefs);
-                    host.invalidate();
                     android.util.Log.i(TAG, "Lockscreen layer rendered: children="
                             + target.getChildCount() + ", root=" + host.getWidth()
                             + "x" + host.getHeight());
@@ -372,10 +360,11 @@ final class LockscreenWidgetComposer {
         }
     }
 
-    /** Unlock is the only dismissal rule: immediately remove every widget layer. */
+    /** Unlock is the only dismissal rule: immediately remove every widget layer and
+     *  latch the session so a later shade/quick-settings attach cannot repaint them. */
     static void dismissForUnlock() {
+        unlockedSession = true;
         unlockGeneration++;
-        keyguardVisibleSignal = false;
         final java.util.ArrayList<ViewGroup> roots = new java.util.ArrayList<>();
         synchronized (LAYERS) { roots.addAll(LAYERS.keySet()); }
         synchronized (KEYGUARD_RETRIES) {
@@ -435,6 +424,11 @@ final class LockscreenWidgetComposer {
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
                                 SharedPreferences prefs) {
         if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+        if (unlockedSession) {
+            layer.removeAllViews();
+            layer.setVisibility(View.INVISIBLE);
+            return;
+        }
         int rootW = host.getWidth(), rootH = host.getHeight();
         String renderSignature = "water_lockscreen_widget_layer|" + raw + "|" + rootW + "x" + rootH;
         // Keep the existing widget views when the data and host geometry are unchanged.

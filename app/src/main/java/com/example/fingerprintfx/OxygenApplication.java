@@ -17,6 +17,9 @@ public class OxygenApplication extends Application implements XposedServiceHelpe
 
     @Override public void onCreate() {
         super.onCreate();
+        // The panel uses a fixed white + blue brand palette (see Theme.Water).
+        // Dynamic colour is deliberately NOT applied: wallpaper-derived schemes
+        // desaturate the accent and made the whole panel look grey.
         XposedServiceHelper.registerListener(this);
     }
 
