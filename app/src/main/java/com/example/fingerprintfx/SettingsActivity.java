@@ -74,16 +74,15 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.9 更新内容：\n\n"
-            + "• 找到「锁屏根本不显示、一解锁进桌面才画出来」的真正原因：强制绘制的独立窗口用的是应用层类型，被 keyguard 窗口整个盖住，addView 其实一直成功，只是锁屏时看不见。\n"
-            + "• 窗口改为优先挂在锁屏层（TYPE_KEYGUARD_DIALOG）并加上 FLAG_SHOW_WHEN_LOCKED，若 ROM 拒绝则自动降级，且把每次尝试结果写进日志。\n"
-            + "• 诊断模式不再等整套「扫描 → 判定 → 渲染」链路：只要 SystemUI 有界面就立刻挂窗口，开关一开马上生效，不用重启或锁屏一次。\n"
-            + "• 增加视图树兜底初始化：LSPosed 常在进程启动后才注入，Application.attach 钩子会漏掉，导致息屏/亮屏广播接收器和日志通道全都没建起来。现在任何 SystemUI 视图挂载都会补上。\n"
-            + "• 红框里的判定记录改成持续刷新（之前只在挂载那一瞬间画一次，之后息屏、亮屏新写入的记录根本不会出现在屏幕上）。\n"
-            + "• 日志回写增加显式广播 + 静态接收器双通道，绕开部分 ROM 对 ContentProvider.call 的限制；息屏、亮屏、解锁事件现在都能进自检面板。\n"
-            + "• 每次亮屏重新确认诊断窗口仍在，避免部分 ROM 息屏时丢窗口。\n"
-            + "• 版本号 2.4.9-Release（Build 80）。\n\n"
-            + "说明：装好后打开「诊断模式：忽略锁屏判定」，直接锁屏看有没有红框和屏幕上的判定记录；红框出现即窗口层级已修通，再看记录定位小部件本身。";
+            "Water 2.4.10 更新内容：\n\n"
+            + "• 修好「只有开强制显示才跟着显示，正常模式锁屏根本不显示」：强制模式和正常模式原本走两条完全不同的路，强制模式用已验证可见的锁屏层独立窗口，正常模式却还把图层塞进 SystemUI 视图树，在你的 ROM 上依旧被 keyguard 盖住。\n"
+            + "• 现在两种模式共用一个锁屏层窗口，正常模式不再依赖扫描 KeyguardStatusView、找 shade 宿主那一整套链路。\n"
+            + "• 加入 500ms 的 KeyguardManager 轮询：锁屏就显示、解锁就隐藏，不再依赖息屏/亮屏广播、keyguard 可见回调或 Application.attach 钩子有没有赶上时机，重新锁屏也能立刻恢复。\n"
+            + "• 判定记录新增「heartbeat: keyguard locked=…」状态变化行，锁屏/解锁的时间点在日志里一目了然。\n"
+            + "• 新增独立的「运行日志」板块：首页就能进，完整记录、每 1.5 秒自动刷新、一键复制全部、一键分享（微信/QQ/备忘录等）、清空后单独截取一次复现过程。\n"
+            + "• 导出的日志自带版本号、导出时间、功能开关、诊断模式、控件数和通道状态，反馈问题时不用再补说明。\n"
+            + "• 版本号 2.4.10-Release（Build 81）。\n\n"
+            + "说明：正常模式现在应该直接显示；若仍有问题，首页 →「运行日志」→「分享日志」把完整记录发我即可。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -552,6 +551,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
+            categoryCard(grid, tileSize, "运行日志", "查看、复制、分享模块判定记录", "info", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
             title("重启操作");
             actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
@@ -599,6 +599,9 @@ public class SettingsActivity extends Activity {
                 break;
             case 9:
                 superIslandSettings();
+                break;
+            case 10:
+                logCenter();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -912,7 +915,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.9 锁屏诊断\n功能开关="
+            String full = "Water 2.4.10 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -937,6 +940,121 @@ public class SettingsActivity extends Activity {
             OxygenApplication.syncPreferences(this);
             refresh.run();
         });
+    }
+
+    /**
+     * Dedicated log centre. The lockscreen self-check only shows the tail of the
+     * ring buffer deep inside a settings sub page; this is the one place to read,
+     * copy and share the whole decision log, so a problem can be reported in a tap.
+     */
+    private void logCenter() {
+        title("运行日志");
+        card("怎么用", "模块在 SystemUI 里的每一条判定都会写到这里。遇到锁屏不显示、解锁后仍在绘制、诊断模式效果不对，直接点「分享日志」发给我即可，不用截图也不用连 adb。页面每 1.5 秒自动刷新，看到的始终是最新记录。");
+        LinearLayout box = settingBox();
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView summary = new TextView(this);
+        summary.setTextSize(12);
+        summary.setTextColor(MUTED);
+        box.addView(summary);
+        android.widget.ScrollView logScroll = new android.widget.ScrollView(this);
+        TextView log = new TextView(this);
+        log.setTextSize(11);
+        log.setTypeface(Typeface.MONOSPACE);
+        log.setTextColor(ON_SURFACE);
+        log.setPadding(dp(6), dp(8), dp(6), dp(8));
+        log.setHorizontallyScrolling(true);
+        log.setTextIsSelectable(true);
+        logScroll.addView(log, new android.widget.ScrollView.LayoutParams(-1, -2));
+        box.addView(logScroll, new LinearLayout.LayoutParams(-1, dp(320)));
+        addBox(box);
+
+        Runnable render = () -> {
+            String text = readDiagText();
+            int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
+            summary.setText("日志通道 " + (lines > 0 ? "已联通" : "尚未收到 SystemUI 写入")
+                    + " · 共 " + lines + " 条"
+                    + "\n功能开关 " + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
+                    + " · 诊断模式 " + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关"));
+            log.setText(lines == 0
+                    ? "（还没有记录）\n请确认模块已激活并重启 SystemUI / 手机，然后锁屏一次再回来刷新。\n也可以开启诊断模式后直接截图锁屏上的红框。"
+                    : text);
+        };
+        render.run();
+        // One repeating chain only; it stops itself as soon as the page is left.
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            if (!log.isAttachedToWindow()) return;
+            render.run();
+            log.postDelayed(tick[0], 1500L);
+        };
+        log.postDelayed(tick[0], 1500L);
+
+        actionCard("刷新日志", "立即重新读取模块写下的判定记录", render);
+        actionCard("复制全部日志", "连同版本、开关状态和时间一起放进剪贴板", () -> copyLog());
+        actionCard("分享日志", "通过微信、QQ、备忘录等把完整日志发给我（推荐）", () -> shareLog());
+        actionCard("清空记录", "重新开始记录，方便只截取本次复现过程", () -> {
+            prefs.edit().putString("lockscreen_diag", "").apply();
+            OxygenApplication.syncPreferences(this);
+            render.run();
+            Toast.makeText(this, "已清空，下次事件会重新写入", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private String readDiagText() {
+        String text = prefs.getString("lockscreen_diag", "");
+        if (text == null || text.trim().isEmpty()) {
+            text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
+        }
+        return text == null ? "" : text;
+    }
+
+    private String buildLogExport() {
+        String text = readDiagText();
+        JSONArray layout = readWidgetLayout();
+        int enabled = 0;
+        for (int i = 0; i < layout.length(); i++) {
+            JSONObject item = layout.optJSONObject(i);
+            if (item != null && item.optBoolean("enabled", true)) enabled++;
+        }
+        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
+                java.util.Locale.CHINA).format(new java.util.Date());
+        int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
+        return "Water 2.4.10-Release (Build 81) 运行日志\n"
+                + "导出时间：" + stamp + "\n"
+                + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
+                + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
+                + " · 控件数：" + layout.length() + "（启用 " + enabled + "）\n"
+                + "日志通道：" + (lines > 0 ? "已联通，共 " + lines + " 条" : "尚未收到 SystemUI 写入") + "\n"
+                + "────────────────────\n"
+                + (lines == 0 ? "（无记录：请确认模块已激活并重启 SystemUI / 手机）" : text);
+    }
+
+    private void copyLog() {
+        String full = buildLogExport();
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("no clipboard service");
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "Water 运行日志", full));
+            Toast.makeText(this, "已复制 " + full.length() + " 字", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "复制失败，请长按日志手动选择", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void shareLog() {
+        String full = buildLogExport();
+        try {
+            android.content.Intent send = new android.content.Intent(
+                    android.content.Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.10 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_TEXT, full);
+            startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
+        } catch (Throwable error) {
+            Toast.makeText(this, "分享失败，请改用「复制全部日志」", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showWidgetPresets(JSONObject item,Runnable done){

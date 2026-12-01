@@ -27,10 +27,17 @@ final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile long unlockGeneration;
-    /** Standalone overlay used only while force-draw is on. */
+    /**
+     * Standalone keyguard-layer window. It used to be a force-draw-only diagnostic
+     * overlay; 2.4.10 makes it the primary renderer for normal mode too, because
+     * injecting into the SystemUI shade tree is covered by the keyguard on many
+     * ROMs. Kept on this single verified-visible window type.
+     */
     private static volatile FrameLayout diagWindow;
     private static volatile android.view.WindowManager diagWindowManager;
     private static volatile String diagWindowRaw;
+    /** SystemUI application context, used for KeyguardManager-only lock checks. */
+    private static volatile android.content.Context systemUiContext;
     /**
      * Sticky unlock latch. A completed unlock sets it, and every later attach,
      * retry, shade expansion or QS pull-down is refused while it is set. This is
@@ -388,15 +395,23 @@ final class LockscreenWidgetComposer {
         return view.getClass().getName() + " " + view.getWidth() + "x" + view.getHeight();
     }
 
+    /** Force toggles the debug frame, so it must invalidate the cached window. */
+    private static String windowSignature(String raw, SharedPreferences prefs) {
+        return raw + "|force=" + (prefs != null
+                && prefs.getBoolean("lockscreen_force_draw", false));
+    }
+
     /**
-     * Some ROMs draw the keyguard in a window stacked above the shade window, so a
-     * view inside NotificationShadeWindowView is simply covered. Force-draw therefore
-     * also renders the same widgets into a standalone overlay window; if that shows
-     * up, the shade host was the problem, not the widget views.
+     * The keyguard-layer window is the primary renderer in both modes. On many ROMs
+     * a view injected into NotificationShadeWindowView is simply covered by the
+     * keyguard window, which is why normal mode stayed blank while force mode (on
+     * the standalone window) showed up. Mounting everything on one verified-visible
+     * window removes that split behaviour.
      */
     private static void ensureDiagnosticWindow(android.content.Context context,
                                                String raw, SharedPreferences prefs) {
-        if (diagWindow != null && raw.equals(diagWindowRaw)
+        String signature = windowSignature(raw, prefs);
+        if (diagWindow != null && signature.equals(diagWindowRaw)
                 && diagWindow.isAttachedToWindow()) return;
         if (diagWindow != null) removeDiagnosticWindow(prefs);
         LockscreenDiag.attach(context);
@@ -439,7 +454,8 @@ final class LockscreenWidgetComposer {
                     params.setTitle("Water-Lockscreen-Diagnostic");
                     manager.addView(windowLayer, params);
                     LockscreenDiag.record(prefs, "diagnostic window mounted: type=" + type
-                            + ", showWhenLocked=true");
+                            + ", showWhenLocked=true, mode="
+                            + (prefs.getBoolean("lockscreen_force_draw", false) ? "force" : "normal"));
                     mounted = true;
                     break;
                 } catch (Throwable error) {
@@ -453,11 +469,12 @@ final class LockscreenWidgetComposer {
             }
             diagWindowManager = manager;
             diagWindow = windowLayer;
-            diagWindowRaw = raw;
+            diagWindowRaw = signature;
             // rebuild() bails out when the host has no measured size. A freshly
             // added window can still be 0x0 on the first frame, so retry briefly
             // instead of silently never drawing the frame at all.
             final Runnable[] render = new Runnable[1];
+            final int[] attempts = {0};
             render[0] = () -> {
                 if (diagWindow != windowLayer) return;
                 if (windowLayer.getWidth() <= 0 || windowLayer.getHeight() <= 0) {
@@ -465,7 +482,14 @@ final class LockscreenWidgetComposer {
                     return;
                 }
                 try {
-                    rebuild(windowLayer, windowLayer, raw, prefs);
+                    rebuild(windowLayer, windowLayer, raw, prefs, true);
+                    // KeyguardManager can lag behind the keyguard surface for a few
+                    // frames, in which case rebuild() deliberately draws nothing.
+                    // Retry briefly so the clock is not lost forever on that ROM.
+                    if (windowLayer.getChildCount() == 0 && ++attempts[0] < 20) {
+                        windowLayer.postDelayed(render[0], 120L);
+                        return;
+                    }
                     LockscreenDiag.record(prefs, "diagnostic window rendered: "
                             + windowLayer.getWidth() + "x" + windowLayer.getHeight()
                             + ", children=" + windowLayer.getChildCount());
@@ -481,21 +505,99 @@ final class LockscreenWidgetComposer {
     }
 
     /**
-     * Force mode must not wait for the whole scan -> gate -> render chain. As soon
-     * as SystemUI gives us any context, mount the standalone keyguard-layer window
-     * directly. This also runs whenever preferences change, so flipping the switch
-     * takes effect immediately without a reboot or a lock/unlock cycle.
+     * Normal mode now uses the very same keyguard-layer window that force mode
+     * proved visible, instead of injecting into the SystemUI shade tree (which is
+     * covered by the keyguard on this ROM). Runs on SystemUI attach, preference
+     * changes, keyguard visibility and screen-on; a light heartbeat covers the rest.
      */
     static void onSystemUiReady(android.content.Context context,
                                 SharedPreferences prefs) {
         if (context == null) return;
         LockscreenDiag.attach(context);
+        systemUiContext = context.getApplicationContext() != null
+                ? context.getApplicationContext() : context;
         if (prefs == null) return;
-        if (prefs.getBoolean("lockscreen_force_draw", false)) {
-            String raw = prefs.getString("lockscreen_widget_layout", "[]");
-            ensureDiagnosticWindow(context, raw, prefs);
-        } else {
-            removeDiagnosticWindow(prefs);
+        LockscreenDiag.record(prefs, "window: sync, mode="
+                + (prefs.getBoolean("lockscreen_force_draw", false) ? "force" : "normal")
+                + ", locked=" + isDeviceLocked() + ", enabled="
+                + prefs.getBoolean("lockscreen_widgets_enabled", false));
+        updateStandaloneWindow(prefs);
+        startLockscreenHeartbeat(prefs);
+    }
+
+    /**
+     * A 500ms poll of KeyguardManager removes every timing dependency. Broadcasts
+     * (screen on/off, user present), the keyguard visibility callback and the
+     * Application.attach hook can all be missed on different ROMs; polling cannot.
+     * The window itself is kept mounted and only its visibility is toggled, so an
+     * unlocked launcher is never covered and a relock needs no re-attach event.
+     */
+    private static volatile boolean heartbeatRunning;
+    private static volatile Boolean lastHeartbeatLocked;
+    private static final long HEARTBEAT_MS = 500L;
+
+    private static void startLockscreenHeartbeat(final SharedPreferences prefs) {
+        if (heartbeatRunning) return;
+        synchronized (LockscreenWidgetComposer.class) {
+            if (heartbeatRunning) return;
+            heartbeatRunning = true;
+        }
+        final android.os.Handler handler =
+                new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable[] tick = new Runnable[1];
+        tick[0] = () -> {
+            try { updateStandaloneWindow(prefs); }
+            catch (Throwable ignored) { }
+            handler.postDelayed(tick[0], HEARTBEAT_MS);
+        };
+        handler.postDelayed(tick[0], HEARTBEAT_MS);
+        LockscreenDiag.record(prefs, "heartbeat started (500ms KeyguardManager poll)");
+    }
+
+    private static void updateStandaloneWindow(SharedPreferences prefs) {
+        android.content.Context context = systemUiContext;
+        if (context == null || prefs == null) return;
+        boolean force = prefs.getBoolean("lockscreen_force_draw", false);
+        boolean enabled = prefs.getBoolean("lockscreen_widgets_enabled", false);
+        boolean locked = isDeviceLocked();
+        // Log only transitions, never every tick, so the ring buffer stays useful
+        // and the user can see exactly when the device locked / unlocked.
+        Boolean previous = lastHeartbeatLocked;
+        if (previous == null || previous.booleanValue() != locked) {
+            lastHeartbeatLocked = Boolean.valueOf(locked);
+            LockscreenDiag.record(prefs, "heartbeat: keyguard locked=" + locked
+                    + ", mode=" + (force ? "force" : "normal"));
+        }
+        FrameLayout window = diagWindow;
+        if (!force && !enabled) {
+            if (window != null) window.setVisibility(View.INVISIBLE);
+            return;
+        }
+        // 2.1 clock rule: KeyguardManager is the only gate. In force mode the
+        // diagnostic window stays visible regardless, as before.
+        if (!force && !locked) {
+            if (window != null) window.setVisibility(View.INVISIBLE);
+            return;
+        }
+        String raw = prefs.getString("lockscreen_widget_layout", "[]");
+        ensureDiagnosticWindow(context, raw, prefs);
+        FrameLayout current = diagWindow;
+        if (current != null && current.getVisibility() != View.VISIBLE) {
+            current.setVisibility(View.VISIBLE);
+            current.invalidate();
+        }
+    }
+
+    /** 2.1 clock rule, independent of any SystemUI anchor view. */
+    private static boolean isDeviceLocked() {
+        android.content.Context context = systemUiContext;
+        if (context == null) return false;
+        try {
+            android.app.KeyguardManager manager = (android.app.KeyguardManager)
+                    context.getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            return manager != null && manager.isKeyguardLocked();
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 
@@ -547,9 +649,9 @@ final class LockscreenWidgetComposer {
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
             LockscreenDiag.attach(context);
-            if (!prefs.getBoolean("lockscreen_force_draw", false)) {
-                removeDiagnosticWindow(prefs);
-            }
+            // The standalone keyguard-layer window is now the primary renderer and
+            // is owned by onSystemUiReady(). Never tear it down from the shade-host
+            // path, which is only a secondary best-effort host on other ROMs.
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
                 LockscreenDiag.record(prefs, "apply skipped: lockscreen_widgets_enabled=false");
@@ -617,7 +719,7 @@ final class LockscreenWidgetComposer {
                 final FrameLayout measuredLayer = layer;
                 measuredLayer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {
                     if (r > l && b > t && measuredLayer.getChildCount() == 0) {
-                        rebuild(host, measuredLayer, raw, prefs);
+                        rebuild(host, measuredLayer, raw, prefs, false);
                     }
                 });
                 synchronized (LAYERS) { LAYERS.put(host, new WeakReference<>(layer)); }
@@ -663,11 +765,11 @@ final class LockscreenWidgetComposer {
                     target.bringToFront();
                     LockscreenDiag.record(prefs, "render pass: " + describe(host)
                             + ", force=" + prefs.getBoolean("lockscreen_force_draw", false));
-                    rebuild(host, target, raw, prefs);
+                    rebuild(host, target, raw, prefs, false);
                     host.invalidate();
                     if (prefs.getBoolean("lockscreen_force_draw", false)) {
                         ensureDiagnosticWindow(context, raw, prefs);
-                    } else {
+                    } else if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                         removeDiagnosticWindow(prefs);
                     }
                 } catch (Throwable error) {
@@ -749,13 +851,22 @@ final class LockscreenWidgetComposer {
     }
 
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
-                                SharedPreferences prefs) {
+                                SharedPreferences prefs, boolean standalone) {
         if ((layer != host && layer.getParent() != host)
                 || host.getWidth() <= 0 || host.getHeight() <= 0) return;
-        // A deferred layout pass or a late preference refresh must not recreate the
-        // widgets after the unlock latch was set. Hide instead of detaching here:
-        // removing a child from inside its own layout pass is not safe.
-        if (isUnlockBlocking(host, prefs)) {
+        // The standalone window uses the 2.1 rule only: KeyguardManager says locked,
+        // show it. The sticky unlock latch belongs to the shade-tree host and used
+        // to keep the normal-mode window hidden forever after the first relock.
+        if (standalone) {
+            if (!isKeyguardLocked(host, prefs)) {
+                layer.setVisibility(View.INVISIBLE);
+                LockscreenDiag.record(prefs, "window rebuild: keyguard not locked, hidden");
+                return;
+            }
+        } else if (isUnlockBlocking(host, prefs)) {
+            // A deferred layout pass or a late preference refresh must not recreate
+            // the widgets after the unlock latch was set. Hide instead of detaching:
+            // removing a child from inside its own layout pass is not safe.
             layer.setVisibility(View.INVISIBLE);
             LockscreenDiag.record(prefs, "rebuild blocked: unlock latch held");
             return;

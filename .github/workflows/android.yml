@@ -1,4 +1,4 @@
-name: Build Water 2.4.9-Release APK
+name: Build Water 2.4.10-Release APK
 
 on:
   push:
@@ -111,8 +111,26 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.9-Release.' app/build.gradle
-          grep -q 'versionCode 80' app/build.gradle
+          grep -q 'versionName .2.4.10-Release.' app/build.gradle
+          grep -q 'versionCode 81' app/build.gradle
+          # Normal mode must share the verified keyguard-layer window, not the
+          # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
+          grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'startLockscreenHeartbeat' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'heartbeat started (500ms KeyguardManager poll)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'heartbeat: keyguard locked=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'isDeviceLocked()' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'windowSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'window rebuild: keyguard not locked, hidden' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'rebuild(windowLayer, windowLayer, raw, prefs, true)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          # Dedicated in-app log centre with copy and share.
+          grep -q 'logCenter()' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'private void logCenter' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'buildLogExport' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'shareLog()' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'ACTION_SEND' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '分享日志' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '每 1.5 秒自动刷新' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           # Lockscreen window layering: the standalone diagnostic window must sit
           # on a keyguard-layer type and carry FLAG_SHOW_WHEN_LOCKED.
           grep -q 'TYPE_KEYGUARD_DIALOG' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -214,7 +232,7 @@ jobs:
           grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
 
-      - name: Build Water 2.4.9-Release APK
+      - name: Build Water 2.4.10-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -233,8 +251,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.9-Release'"
-          echo "Water 2.4.9-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.10-Release'"
+          echo "Water 2.4.10-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -247,7 +265,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.9-Release-API102
+          name: Water-2.4.10-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -255,34 +273,34 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.9
-          name: Water 2.4.9-Release
+          tag_name: v2.4.10
+          name: Water 2.4.10-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.9-Release · Build 80
+            ## Water 2.4.10-Release · Build 81
 
             ### 更新日志
-            - 找到「锁屏根本不显示、一解锁进桌面才画出来」的真正原因：强制绘制的独立窗口
-              使用 `TYPE_APPLICATION_OVERLAY`，属于应用层，被 keyguard 窗口整个盖住。
-              `addView()` 其实一直成功，只是锁屏时看不见。
-            - 窗口改为优先挂载 `TYPE_KEYGUARD_DIALOG` 并加上 `FLAG_SHOW_WHEN_LOCKED`，
-              被 ROM 拒绝时自动降级到应用层类型；每次尝试的结果都写进判定记录。
-            - 诊断模式不再等待整套「扫描 → 判定 → 渲染」链路：只要 SystemUI 有界面就立刻挂窗口，
-              开关一开马上生效，无需重启或先锁屏一次。
-            - 增加视图树兜底初始化：LSPosed 常在进程启动后才注入，`Application.attach` 钩子会漏掉，
-              导致息屏 / 亮屏广播接收器与日志通道全都没建起来。现在任何 SystemUI 视图挂载都会补上。
-            - 红框里的判定记录改为持续刷新。之前只在挂载那一瞬间画一次，之后息屏、亮屏
-              新写入的记录根本不会出现在屏幕上，看起来就像「息屏了还是没有记录」。
-            - 日志回写增加「显式广播 + 静态接收器」双通道，绕开部分 ROM 对
-              `ContentProvider.call()` 的限制，息屏 / 亮屏 / 解锁事件现在都能进自检面板。
-            - 每次亮屏重新确认诊断窗口仍在，避免部分 ROM 息屏时丢弃浮层窗口。
-            - 包名、版本名、tag 统一为 2.4.9-Release / Build 80。
+            - 修好「只有开启强制显示才跟着显示，正常模式锁屏根本不显示」：两种模式原本走两条
+              完全不同的路。强制模式用上一版已验证可见的锁屏层独立窗口，正常模式却仍把图层
+              注入 SystemUI 的 `NotificationShadeWindowView` 视图树，在该 ROM 上依旧被 keyguard
+              窗口整个盖住。
+            - 现在两种模式共用同一个 `TYPE_KEYGUARD_DIALOG` + `FLAG_SHOW_WHEN_LOCKED` 窗口，
+              正常模式不再依赖扫描 `KeyguardStatusView`、寻找 shade 宿主、解锁闩锁那一整套链路。
+            - 加入 500ms 的 `KeyguardManager.isKeyguardLocked()` 轮询：锁屏显示、解锁隐藏，
+              不再依赖息屏 / 亮屏广播、keyguard 可见回调或 `Application.attach` 钩子是否赶上时机；
+              重新锁屏也能立刻恢复，且解锁后不会在控制中心 / 通知中心里重新出现。
+            - 判定记录新增 `heartbeat: keyguard locked=…` 状态变化行，锁屏 / 解锁时间点一目了然。
+            - 窗口签名包含布局与诊断模式，切换开关会即时重画，不会残留旧红框或旧控件。
+            - 新增独立的「运行日志」板块：首页直接进，完整记录、每 1.5 秒自动刷新、
+              一键复制全部、一键分享（微信 / QQ / 备忘录等）、清空后单独截取一次复现过程。
+            - 导出的日志自带版本号、导出时间、功能开关、诊断模式、控件数与通道状态，
+              反馈问题时不用再补说明。
+            - 包名、版本名、tag 统一为 2.4.10-Release / Build 81。
 
             ### 说明
-            装好后打开「诊断模式：忽略锁屏判定」，直接锁屏看有没有红框与屏幕上的判定记录：
-            红框出现 = 窗口层级已修通；再按记录继续定位小部件本身的绘制。
-            自检面板里应能看到 `bootstrap: SystemUI view tree active` 与息屏 / 亮屏事件。
+            正常模式现在应该直接显示，无需开启诊断模式。若仍有问题：
+            首页 →「运行日志」→「分享日志」把完整记录发回即可。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
 
           files: app/build/outputs/apk/debug/*.apk
