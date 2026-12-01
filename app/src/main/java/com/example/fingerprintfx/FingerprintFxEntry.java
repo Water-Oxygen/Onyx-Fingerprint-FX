@@ -2311,7 +2311,7 @@ public class FingerprintFxEntry extends XposedModule {
             int top = Math.round(targetCenterY - barHeight / 2f - dragLocation[1]);
 
             int base = android.graphics.Color.parseColor(
-                    prefs.getString("dock_glass_color", "#B8FFFFFF"));
+                    prefs.getString("dock_glass_color", "#E6FFFFFF"));
             int alpha = Math.max(10, Math.min(100, prefs.getInt("dock_glass_alpha", 68)));
             int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
             GradientDrawable capsule = new GradientDrawable(

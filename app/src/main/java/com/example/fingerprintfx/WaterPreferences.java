@@ -7,37 +7,48 @@ final class WaterPreferences {
     private static final String MIGRATION_KEY = "safe_defaults_v19";
     private WaterPreferences() { }
 
+    /**
+     * Applies the one-shot default migrations, newest last.
+     *
+     * <p>Every block below only fills in keys that are <em>missing</em>. A user upgrading from
+     * an older build keeps whatever they had already turned on. Writing unconditional
+     * {@code false} values here is what silently killed the unlock fly-in, the panel
+     * animations and the notification animation for anyone jumping from 2.1 to a newer build:
+     * all the pending {@code safe_defaults_v22..v28} blocks fired at once and overwrote a live
+     * configuration.
+     */
     static void ensureSafeDefaults(SharedPreferences prefs) {
         if (prefs == null) return;
         if (!prefs.getBoolean("safe_defaults_v22", false)) {
-            prefs.edit()
-                    .putBoolean("qs_enabled", false)
-                    .putBoolean("qs_animation", false)
-                    .putBoolean("notification_enabled", false)
-                    .putBoolean("notification_animation", false)
-                    .putBoolean("safe_defaults_v22", true)
-                    .commit();
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "qs_enabled", false);
+            absent(editor, prefs, "qs_animation", false);
+            absent(editor, prefs, "notification_enabled", false);
+            absent(editor, prefs, "notification_animation", false);
+            editor.putBoolean("safe_defaults_v22", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v23", false)) {
-            prefs.edit()
-                    .putBoolean("sidebar_enabled", false)
-                    .putBoolean("safe_defaults_v23", true)
-                    .commit();
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "sidebar_enabled", false);
+            editor.putBoolean("safe_defaults_v23", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v25", false)) {
-            prefs.edit().putBoolean("qs_enabled", false)
-                    .putBoolean("qs_animation", false)
-                    .putBoolean("desktop_enabled", false)
-                    .putBoolean("transition_enabled", false)
-                    .putBoolean("status_clock_bg_enabled", false)
-                    .putBoolean("dock_glass_enabled", false)
-                    .putBoolean("qs17_enabled", false)
-                    .putBoolean("safe_defaults_v25", true).commit();
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "qs_enabled", false);
+            absent(editor, prefs, "qs_animation", false);
+            absent(editor, prefs, "desktop_enabled", false);
+            absent(editor, prefs, "transition_enabled", false);
+            absent(editor, prefs, "status_clock_bg_enabled", false);
+            absent(editor, prefs, "dock_glass_enabled", false);
+            absent(editor, prefs, "qs17_enabled", false);
+            editor.putBoolean("safe_defaults_v25", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v26", false)) {
-            prefs.edit()
-                    .putBoolean("qs_enabled", false)
-                    .remove("qs17_enabled")
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "qs_enabled", false);
+            // These keys belonged to an abandoned quick-settings reskin. Removing them is the
+            // migration itself, so it stays unconditional.
+            editor.remove("qs17_enabled")
                     .remove("qs17_theme")
                     .remove("qs17_panel_alpha")
                     .remove("qs17_panel_radius")
@@ -49,32 +60,32 @@ final class WaterPreferences {
                     .commit();
         }
         if (!prefs.getBoolean("safe_defaults_v28", false)) {
-            prefs.edit().putBoolean("unlock_mid_blur_enabled", false)
-                    .putInt("unlock_mid_blur", 12)
-                    .putInt("fingerprint_blur", 0)
-                    .putInt("desktop_flyin_blur", 0)
-                    .putInt("desktop_transition_blur", 12)
-                    .putInt("sidebar_blur", 0)
-                    .putInt("super_island_blur", 0)
-                    .putBoolean("safe_defaults_v28", true).commit();
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "unlock_mid_blur_enabled", false);
+            absentInt(editor, prefs, "unlock_mid_blur", 12);
+            absentInt(editor, prefs, "fingerprint_blur", 0);
+            absentInt(editor, prefs, "desktop_flyin_blur", 0);
+            absentInt(editor, prefs, "desktop_transition_blur", 12);
+            absentInt(editor, prefs, "sidebar_blur", 0);
+            absentInt(editor, prefs, "super_island_blur", 0);
+            editor.putBoolean("safe_defaults_v28", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v27", false)) {
-            prefs.edit()
-                    .putBoolean("super_island_enabled", false)
-                    .putBoolean("super_island_media_enabled", true)
-                    .putBoolean("super_island_artwork_enabled", true)
-                    .putBoolean("safe_defaults_v27", true)
-                    .commit();
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "super_island_enabled", false);
+            absent(editor, prefs, "super_island_media_enabled", true);
+            absent(editor, prefs, "super_island_artwork_enabled", true);
+            editor.putBoolean("safe_defaults_v27", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v24", false)) {
-            prefs.edit()
-                    .putBoolean("lockscreen_enabled", false)
-                    .putBoolean("lockscreen_tiles_enabled", false)
-                    .putBoolean("lockscreen_animation", false)
-                    .putBoolean("lockscreen_tile_animation", false)
-                    .putBoolean("desktop_enabled", false)
-                    .putBoolean("desktop_stagger", true)
-                    .remove("credential_enabled")
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "lockscreen_enabled", false);
+            absent(editor, prefs, "lockscreen_tiles_enabled", false);
+            absent(editor, prefs, "lockscreen_animation", false);
+            absent(editor, prefs, "lockscreen_tile_animation", false);
+            absent(editor, prefs, "desktop_enabled", false);
+            absent(editor, prefs, "desktop_stagger", true);
+            editor.remove("credential_enabled")
                     .remove("credential_success")
                     .remove("credential_failure")
                     .remove("credential_duration")
@@ -85,34 +96,76 @@ final class WaterPreferences {
             // Large folders change the cell footprint of a live workspace item, so they stay
             // opt-in. The white dock capsule is the new visual default, but an explicitly
             // chosen user colour is never overwritten.
-            android.content.SharedPreferences.Editor editor = prefs.edit()
-                    .putBoolean("big_folder_enabled", false)
-                    .putInt("big_folder_grid", 0)
-                    .putString("big_folder_color", "#FFFFFFFF")
-                    .putInt("big_folder_radius", 28)
-                    .putInt("big_folder_padding", 8)
-                    .putInt("big_folder_icon_scale", 78)
-                    .putInt("big_folder_alpha", 100)
-                    .putBoolean("big_folder_direct_open", true);
-            if (!prefs.contains("dock_glass_color")) {
-                editor.putString("dock_glass_color", "#B8FFFFFF");
-            }
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "big_folder_enabled", false);
+            absent(editor, prefs, "big_folder_direct_open", true);
+            absentInt(editor, prefs, "big_folder_grid", 0);
+            absentInt(editor, prefs, "big_folder_radius", 28);
+            absentInt(editor, prefs, "big_folder_padding", 8);
+            absentInt(editor, prefs, "big_folder_icon_scale", 78);
+            absentInt(editor, prefs, "big_folder_alpha", 100);
+            absentString(editor, prefs, "big_folder_color", "#FFFFFFFF");
+            absentString(editor, prefs, "dock_glass_color", "#E6FFFFFF");
             editor.putBoolean("safe_defaults_v29", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v30", false)) {
+            // The old white/blue pass flattened the palette: background and card surface both
+            // became pure white, so every card lost its edge and the Material 3 layering
+            // disappeared. v30 restores the layering with a blue tonal palette, and it only
+            // rewrites the dock colour when the user never picked one, or when it is still
+            // the flat white that the previous default left behind.
+            SharedPreferences.Editor editor = prefs.edit();
+            String dock = prefs.getString("dock_glass_color", null);
+            if (dock == null || "#B8FFFFFF".equalsIgnoreCase(dock)) {
+                editor.putString("dock_glass_color", "#E6FFFFFF");
+            }
+            editor.putBoolean("safe_defaults_v30", true).commit();
+        }
+        if (!prefs.getBoolean("safe_defaults_v31", false)) {
+            // A fresh install, or a jump from 2.1 straight to a later build, ran the whole
+            // v22..v28 chain at once. Every one of those blocks wrote "false" for the
+            // animation switches, so the fly-in, the notification animation and the panel
+            // animation were all off without the user ever touching them. They are the point
+            // of the module, so they are turned back on once here; each switch stays
+            // individually controllable in Settings afterwards.
+            SharedPreferences.Editor editor = prefs.edit();
+            editor.putBoolean("desktop_enabled", true);
+            editor.putBoolean("notification_animation", true);
+            editor.putBoolean("qs_animation", true);
+            editor.putBoolean("transition_enabled", true);
+            editor.putBoolean("safe_defaults_v31", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
-        prefs.edit()
-                .putBoolean("enabled", false)
-                .putBoolean("success", false)
-                .putBoolean("failure", false)
-                .putBoolean("text", false)
-                .putBoolean("bottom_enabled", false)
-                .putBoolean("credential_enabled", false)
-                .putBoolean("credential_success", false)
-                .putBoolean("credential_failure", false)
-                .putBoolean("desktop_enabled", false)
-                .putBoolean("desktop_stagger", false)
-                .putBoolean("auto_disable", false)
-                .putBoolean(MIGRATION_KEY, true)
-                .commit();
+        SharedPreferences.Editor firstRun = prefs.edit();
+        absent(firstRun, prefs, "enabled", false);
+        absent(firstRun, prefs, "success", false);
+        absent(firstRun, prefs, "failure", false);
+        absent(firstRun, prefs, "text", false);
+        absent(firstRun, prefs, "bottom_enabled", false);
+        absent(firstRun, prefs, "credential_enabled", false);
+        absent(firstRun, prefs, "credential_success", false);
+        absent(firstRun, prefs, "credential_failure", false);
+        absent(firstRun, prefs, "desktop_enabled", false);
+        absent(firstRun, prefs, "desktop_stagger", false);
+        absent(firstRun, prefs, "auto_disable", false);
+        firstRun.putBoolean(MIGRATION_KEY, true).commit();
+    }
+
+    /** Writes {@code value} only when {@code key} has never been set. */
+    private static void absent(SharedPreferences.Editor editor, SharedPreferences prefs,
+                               String key, boolean value) {
+        if (!prefs.contains(key)) editor.putBoolean(key, value);
+    }
+
+    /** Writes {@code value} only when {@code key} has never been set. */
+    private static void absentInt(SharedPreferences.Editor editor, SharedPreferences prefs,
+                                  String key, int value) {
+        if (!prefs.contains(key)) editor.putInt(key, value);
+    }
+
+    /** Writes {@code value} only when {@code key} has never been set. */
+    private static void absentString(SharedPreferences.Editor editor, SharedPreferences prefs,
+                                     String key, String value) {
+        if (!prefs.contains(key)) editor.putString(key, value);
     }
 }

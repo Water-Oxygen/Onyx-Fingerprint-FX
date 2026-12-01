@@ -41,8 +41,8 @@ public class SettingsActivity extends Activity {
     private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
     private void applyPalette() {
         boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (dark) { BG=0xff0b1220; SURFACE=0xff141c2b; SURFACE_LOW=0xff18202f; SURFACE_HIGH=0xff232d40; PRIMARY=0xff7cb4ff; PRIMARY_CONTAINER=0xff1b3a66; ON_PRIMARY_CONTAINER=0xffd6e7ff; ON_SURFACE=0xffe6eef9; MUTED=0xffb3c2d6; OUTLINE=0xff7d8da3; }
-        else { BG=0xffffffff; SURFACE=0xffffffff; SURFACE_LOW=0xfff2f7ff; SURFACE_HIGH=0xffe2ecfb; PRIMARY=0xff1a73e8; PRIMARY_CONTAINER=0xffd7e7ff; ON_PRIMARY_CONTAINER=0xff00306b; ON_SURFACE=0xff10203a; MUTED=0xff5b6b80; OUTLINE=0xff8ca0ba; }
+        if (dark) { BG=0xff0b1220; SURFACE=0xff16202f; SURFACE_LOW=0xff1b2637; SURFACE_HIGH=0xff26344a; PRIMARY=0xffa9c7ff; PRIMARY_CONTAINER=0xff1d3b66; ON_PRIMARY_CONTAINER=0xffd7e6ff; ON_SURFACE=0xffe4ecf8; MUTED=0xffa8b7ca; OUTLINE=0xff7e8fa6; }
+        else { BG=0xfff7f9ff; SURFACE=0xffffffff; SURFACE_LOW=0xffedf2fb; SURFACE_HIGH=0xffe1e9f6; PRIMARY=0xff1a73e8; PRIMARY_CONTAINER=0xffd5e3ff; ON_PRIMARY_CONTAINER=0xff001b3e; ON_SURFACE=0xff101b2c; MUTED=0xff46586f; OUTLINE=0xff77899f; }
     }
     private SharedPreferences prefs;
     private LinearLayout root;
@@ -57,7 +57,7 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.1 更新内容：\n\n"
+            "Water 2.4.2 更新内容：\n\n"
             + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
             + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
             + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
@@ -68,7 +68,9 @@ public class SettingsActivity extends Activity {
             + "• 大文件夹改为「图标 + 文件夹格」布局：点图标直接启动应用，最后一格点开系统文件夹。\n"
             + "• 大文件夹图标直开：点网格图标直接启动应用，末尾文件夹格点击进入系统文件夹。\n"
             + "• 文件夹格改为紧随最后一个图标，图标较少时不再留空洞。\n"
-            + "• 版本号 2.4.1-Release（Build 72）。\n\n"
+            + "• 修复升级后动画全关：旧版安全默认值会无条件写 false，新装或跨版本升级时把桌面飞入、通知、面板动画一次性关掉；现已改为只补缺失的键并自动恢复。\n"
+            + "• 设置界面恢复 M3 分层：白色卡片浮在浅蓝底上并带发丝描边，不再是纯白叠纯白。\n"
+            + "• 版本号 2.4.2-Release（Build 73）。\n\n"
             + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
 
     @Override protected void onResume() {
@@ -198,7 +200,7 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(20), dp(18), dp(20), dp(18));
-        row.setBackground(round(SURFACE, 22));
+        row.setBackground(roundOutlined(SURFACE, 22));
         TextView label = new TextView(this);
         label.setText(name);
         label.setTextColor(ON_SURFACE);
@@ -684,7 +686,7 @@ public class SettingsActivity extends Activity {
 
         title("底部 Dock 底座");
         toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
-        colorSetting("底座颜色", "dock_glass_color", "#B8FFFFFF");
+        colorSetting("底座颜色", "dock_glass_color", "#E6FFFFFF");
         seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
         seek("底栏宽度", "dock_glass_width", 1, 800, 180, " dp");
         seek("底栏高度", "dock_glass_height", 1, 240, 64, " dp");
@@ -894,8 +896,8 @@ public class SettingsActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20),dp(18),dp(20),dp(18));
-        box.setBackground(round(SURFACE,24));
-        box.setElevation(dp(1));
+        box.setBackground(roundOutlined(SURFACE,24));
+        box.setElevation(dp(2));
         TextView h = new TextView(this);
         h.setText(heading); h.setTextSize(15); h.setTypeface(null,Typeface.BOLD); h.setTextColor(ON_SURFACE);
         TextView b = new TextView(this);
@@ -964,10 +966,12 @@ public class SettingsActivity extends Activity {
     }
 
     private LinearLayout settingBox(){
-        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(20),dp(18),dp(20),dp(18));box.setBackground(round(SURFACE,24));box.setElevation(dp(1));return box;
+        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(20),dp(18),dp(20),dp(18));box.setBackground(roundOutlined(SURFACE,24));box.setElevation(dp(1));return box;
     }
     private void addBox(LinearLayout box){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);content.addView(box,lp);}
     private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+    /** Same rounded fill plus a hairline outline: white cards need an edge on a pale blue canvas. */
+    private GradientDrawable roundOutlined(int color,int radius){GradientDrawable d=round(color,radius);d.setStroke(Math.max(1,dp(1)),(OUTLINE&0x00FFFFFF)|0x2E000000);return d;}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
     private final class IconView extends View {
