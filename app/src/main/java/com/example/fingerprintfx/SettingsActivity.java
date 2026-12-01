@@ -1,72 +1,95 @@
 package com.example.fingerprintfx;
 
-import android.app.Activity;
-import android.app.AlertDialog;
-import android.os.Build;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
-import android.net.Uri;
-import org.json.JSONObject;
-import org.json.JSONArray;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.Iterator;
-import android.os.Bundle;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.LinearLayout;
-import android.widget.GridLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
+import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.Switch;
+import android.widget.FrameLayout;
+import android.widget.GridLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.RadioGroup;
-import android.widget.RadioButton;
-import android.content.SharedPreferences;
-import android.content.Intent;
+import android.widget.TextView;
 import android.widget.Toast;
-import android.content.res.ColorStateList;
 
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
 
-public class SettingsActivity extends Activity {
-    private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
-    private void applyPalette() {
-        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        if (dark) { BG=0xff141218; SURFACE=0xff1d1b20; SURFACE_LOW=0xff211f26; SURFACE_HIGH=0xff2b2930; PRIMARY=0xffd0bcff; PRIMARY_CONTAINER=0xff4f378b; ON_PRIMARY_CONTAINER=0xffeaddff; ON_SURFACE=0xffe6e0e9; MUTED=0xffcac4d0; OUTLINE=0xff938f99; }
-        else { BG=0xfff7f2fa; SURFACE=0xfffff7ff; SURFACE_LOW=0xfff3edf7; SURFACE_HIGH=0xffece6f0; PRIMARY=0xff6750a4; PRIMARY_CONTAINER=0xffeaddff; ON_PRIMARY_CONTAINER=0xff21005d; ON_SURFACE=0xff1d1b20; MUTED=0xff49454f; OUTLINE=0xff79747e; }
-    }
-    private SharedPreferences prefs;
-    private LinearLayout root;
-    private LinearLayout content;
-    private LinearLayout navigationBar;
-    private int page = 0;
-    private int settingsSection = -1;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.color.MaterialColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.navigation.NavigationBarView;
+import com.google.android.material.slider.Slider;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Water control panel. Material 3 only: the page structure, preference keys and
+ * every side effect are unchanged, so behaviour stays identical to the previous UI.
+ */
+public class SettingsActivity extends AppCompatActivity {
+    private static final int BASE_CHOICE_ID = 100000;
     private static final int REQUEST_EXPORT_CONFIG = 7101;
     private static final int REQUEST_IMPORT_CONFIG = 7102;
     private static final int REQUEST_CLOCK_FONT = 7103;
     private static final String PREF_LAST_CHANGELOG_VERSION = "last_changelog_version_code";
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (page == 0 && content != null) showPage(0);
-    }
+    private SharedPreferences prefs;
+    private LinearLayout content;
+    private ScrollView scrollView;
+    private BottomNavigationView navigationBar;
+    private int page = 0;
+    private int settingsSection = -1;
+    private boolean bindingNav;
+    private boolean initializingChoice;
+
+    // Material 3 colour roles, resolved from the (possibly dynamic) theme.
+    private int C_SURFACE, C_SURFACE_VARIANT, C_SURFACE_CONTAINER, C_SURFACE_CONTAINER_LOW,
+            C_ON_SURFACE, C_ON_SURFACE_VARIANT, C_PRIMARY, C_SECONDARY_CONTAINER,
+            C_ON_SECONDARY_CONTAINER, C_ON_PRIMARY, C_OUTLINE, C_ERROR, C_ERROR_CONTAINER,
+            C_ON_ERROR_CONTAINER;
+
+    private final NavigationBarView.OnItemSelectedListener navListener = item -> {
+        if (bindingNav) return true;
+        int id = item.getItemId();
+        showPage(id == R.id.nav_status ? 0 : id == R.id.nav_features ? 1 : 2);
+        return true;
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        applyPalette();
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         prefs = getSharedPreferences("fingerprint_fx", MODE_PRIVATE);
         applySafeDefaults();
         setContentView(buildShell());
@@ -74,41 +97,9 @@ public class SettingsActivity extends Activity {
         showStartupSafetyWarning();
     }
 
-    private void showStartupSafetyWarning() {
-        if (prefs.getBoolean("dismiss_startup_safety_warning", false)) {
-            showChangelogIfUpdated();
-            return;
-        }
-        TextView warning = new TextView(this);
-        warning.setText("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块");
-        warning.setTextColor(Color.rgb(255, 110, 110));
-        warning.setTextSize(15);
-        warning.setPadding(dp(18), dp(18), dp(18), dp(18));
-        GradientDrawable warningBg = new GradientDrawable();
-        warningBg.setColor(Color.rgb(65, 12, 16));
-        warningBg.setCornerRadius(dp(18));
-        warningBg.setStroke(dp(1), Color.rgb(220, 55, 65));
-        warning.setBackground(warningBg);
-        new AlertDialog.Builder(this)
-                .setTitle("❗ 安全警告")
-                .setView(warning)
-                .setCancelable(false)
-                .setPositiveButton("我已了解", (dialog, which) -> showChangelogIfUpdated())
-                .show();
-    }
-
-    private void showChangelogIfUpdated() {
-        try {
-            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
-            int versionCode = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
-            if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
-            new AlertDialog.Builder(this)
-                    .setTitle("更新日志")
-                    .setMessage("Water 2.1-Release 更新内容：\\n\\n• 新增 HyperOS 风格 Classic、Rhombus、Magazine 三种锁屏时钟模式。\\n• 新增 10 种 Rhombus 数字排版预设。\\n• 新增 TTF / OTF 自定义字体导入、字重、字号与字间距。\\n• 新增时钟、日期、签名独立配色与多彩数字。\\n• Magazine 新增自定义签名及 6 种位置。\\n• 暂不打包未验证的 RRO 安装包，避免覆盖未知 SystemUI 资源。\\n\\n注意：不同 Android 11 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
-                    .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
-                    .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
-                    .show();
-        } catch (Throwable ignored) { }
+    @Override protected void onResume() {
+        super.onResume();
+        if (page == 0 && content != null) showPage(0);
     }
 
     private void applySafeDefaults() {
@@ -116,34 +107,368 @@ public class SettingsActivity extends Activity {
         OxygenApplication.syncPreferences(this);
     }
 
-    private View buildShell() {
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
-        LinearLayout appBar = new LinearLayout(this); appBar.setGravity(Gravity.CENTER_VERTICAL); appBar.setPadding(dp(24),dp(22),dp(20),dp(18));
-        LinearLayout brand = new LinearLayout(this); brand.setOrientation(LinearLayout.VERTICAL);
-        TextView top = new TextView(this); top.setText("Water"); top.setTextColor(ON_SURFACE); top.setTextSize(28); top.setTypeface(null,Typeface.BOLD);
-        TextView subtitle = new TextView(this); subtitle.setText("Android Visual Experience"); subtitle.setTextColor(MUTED); subtitle.setTextSize(13);
-        brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(appBar);
-        ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
-        String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
-        for(int i=0;i<3;i++){ final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setPadding(dp(8),dp(5),dp(8),dp(5));
-            IconView icon=new IconView(this,symbols[i],PRIMARY); item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
-            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD); label.setTextColor(ON_SURFACE); label.setGravity(Gravity.CENTER); label.setIncludeFontPadding(false); item.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(58),1)); item.setOnClickListener(v->showPage(index)); }
-        root.addView(nav); return root;
+    // ------------------------------------------------------------------ theme helpers
+
+    private int color(int attr) {
+        return MaterialColors.getColor(this, attr, 0xff000000);
     }
+
+    private void resolvePalette() {
+        C_SURFACE = color(com.google.android.material.R.attr.colorSurface);
+        C_SURFACE_VARIANT = color(com.google.android.material.R.attr.colorSurfaceVariant);
+        C_SURFACE_CONTAINER = color(com.google.android.material.R.attr.colorSurfaceContainer);
+        C_SURFACE_CONTAINER_LOW = color(com.google.android.material.R.attr.colorSurfaceContainerLow);
+        C_ON_SURFACE = color(com.google.android.material.R.attr.colorOnSurface);
+        C_ON_SURFACE_VARIANT = color(com.google.android.material.R.attr.colorOnSurfaceVariant);
+        C_PRIMARY = color(com.google.android.material.R.attr.colorPrimary);
+        C_ON_PRIMARY = color(com.google.android.material.R.attr.colorOnPrimary);
+        C_SECONDARY_CONTAINER = color(com.google.android.material.R.attr.colorSecondaryContainer);
+        C_ON_SECONDARY_CONTAINER = color(com.google.android.material.R.attr.colorOnSecondaryContainer);
+        C_OUTLINE = color(com.google.android.material.R.attr.colorOutline);
+        C_ERROR = color(com.google.android.material.R.attr.colorError);
+        C_ERROR_CONTAINER = color(com.google.android.material.R.attr.colorErrorContainer);
+        C_ON_ERROR_CONTAINER = color(com.google.android.material.R.attr.colorOnErrorContainer);
+    }
+
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private int sp(float value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value,
+                getResources().getDisplayMetrics()));
+    }
+
+    private TextView text(String value, float sizeSp, int textColor, boolean medium) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(sizeSp);
+        view.setTextColor(textColor);
+        view.setLineSpacing(dp(2), 1.0f);
+        if (medium) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        return view;
+    }
+
+    private GradientDrawable round(int fill, float radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fill);
+        drawable.setCornerRadius(dp(radiusDp));
+        return drawable;
+    }
+
+    // ------------------------------------------------------------------ shell
+
+    private View buildShell() {
+        resolvePalette();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(C_SURFACE);
+
+        MaterialToolbar toolbar = new MaterialToolbar(this);
+        toolbar.setTitle("Water");
+        toolbar.setSubtitle("Android Visual Experience");
+        toolbar.setSubtitleTextColor(C_ON_SURFACE_VARIANT);
+        root.addView(toolbar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        scrollView = new ScrollView(this);
+        scrollView.setFillViewport(true);
+        scrollView.setClipToPadding(false);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(4), dp(16), dp(32));
+        scrollView.addView(content);
+        root.addView(scrollView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        navigationBar = new BottomNavigationView(this);
+        navigationBar.inflateMenu(R.menu.water_nav);
+        navigationBar.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        navigationBar.setOnItemSelectedListener(navListener);
+        root.addView(navigationBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return root;
+    }
+
     private void showPage(int selected) {
-        page=selected;
+        page = selected;
+        if (navigationBar != null) {
+            bindingNav = true;
+            navigationBar.setOnItemSelectedListener(null);
+            navigationBar.setSelectedItemId(selected == 0 ? R.id.nav_status
+                    : selected == 1 ? R.id.nav_features : R.id.nav_about);
+            navigationBar.setOnItemSelectedListener(navListener);
+            bindingNav = false;
+        }
         content.removeAllViews();
-        if(navigationBar!=null){for(int i=0;i<navigationBar.getChildCount();i++){View item=navigationBar.getChildAt(i);item.setBackground(i==selected?round(PRIMARY_CONTAINER,50):round(Color.TRANSPARENT,50));}}
-        if (page==0) activationPage();
-        else if (page==1) settingsPage();
+        if (scrollView != null) scrollView.scrollTo(0, 0);
+        if (page == 0) activationPage();
+        else if (page == 1) settingsPage();
         else aboutPage();
     }
 
+    // ------------------------------------------------------------------ shared components
+
+    private MaterialCardView settingCard() {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(C_SURFACE_CONTAINER_LOW);
+        card.setRadius(dp(20));
+        card.setCardElevation(0f);
+        card.setStrokeWidth(0);
+        return card;
+    }
+
+    private LinearLayout cardBody(MaterialCardView card) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
+    private LinearLayout cardContent(MaterialCardView card) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(18), dp(14), dp(18), dp(14));
+        card.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
+    private void addCard(View card) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(10);
+        content.addView(card, lp);
+    }
+
+    private void title(String value) {
+        TextView view = text(value, 20, C_ON_SURFACE, true);
+        view.setPadding(dp(4), dp(18), dp(4), dp(10));
+        content.addView(view);
+    }
+
+    private void sectionHint(String value) {
+        TextView view = text(value, 12.5f, C_ON_SURFACE_VARIANT, false);
+        view.setPadding(dp(4), 0, dp(4), dp(12));
+        content.addView(view);
+    }
+
+    private void card(String heading, String body) {
+        MaterialCardView card = settingCard();
+        LinearLayout box = cardBody(card);
+        TextView title = text(heading, 14.5f, C_ON_SURFACE, true);
+        TextView detail = text(body, 13.5f, C_ON_SURFACE_VARIANT, false);
+        detail.setPadding(0, dp(6), 0, 0);
+        box.addView(title);
+        box.addView(detail);
+        addCard(card);
+    }
+
+    private void toggle(String heading, String summary, String key, boolean def) {
+        MaterialCardView card = settingCard();
+        LinearLayout row = cardContent(card);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(heading, 14.5f, C_ON_SURFACE, false);
+        TextView detail = text(summary, 12, C_ON_SURFACE_VARIANT, false);
+        detail.setPadding(0, dp(3), dp(8), 0);
+        labels.addView(title);
+        labels.addView(detail);
+        row.addView(labels, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        MaterialSwitch switchView = new MaterialSwitch(this);
+        switchView.setChecked(prefs.getBoolean(key, def));
+        switchView.setOnCheckedChangeListener((button, checked) -> save(key, checked));
+        row.addView(switchView);
+        addCard(card);
+    }
+
+    private void actionCard(String heading, String summary, Runnable action) {
+        MaterialCardView card = settingCard();
+        LinearLayout row = cardContent(card);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text(heading, 14.5f, C_PRIMARY, true);
+        TextView detail = text(summary, 12, C_ON_SURFACE_VARIANT, false);
+        detail.setPadding(0, dp(3), dp(8), 0);
+        labels.addView(title);
+        labels.addView(detail);
+        row.addView(labels, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView chevron = text("›", 22, C_ON_SURFACE_VARIANT, false);
+        row.addView(chevron);
+
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setOnClickListener(v -> action.run());
+        addCard(card);
+    }
+
+    private void seek(String heading, String key, int min, int max, int def, String suffix) {
+        MaterialCardView card = settingCard();
+        LinearLayout box = cardBody(card);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text(heading, 14.5f, C_ON_SURFACE, false);
+        int current = Math.max(min, Math.min(max, prefs.getInt(key, def)));
+        TextView value = text(current + suffix, 13, C_PRIMARY, true);
+        header.addView(title, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        header.addView(value);
+        box.addView(header);
+
+        Slider slider = new Slider(this);
+        slider.setValueFrom(min);
+        slider.setValueTo(max);
+        slider.setStepSize(1f);
+        slider.setValue(current);
+        slider.setPadding(0, dp(4), 0, 0);
+        slider.addOnChangeListener((bar, progress, fromUser) -> {
+            int rounded = Math.round(progress);
+            value.setText(rounded + suffix);
+            if (fromUser) save(key, rounded);
+        });
+        box.addView(slider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        addCard(card);
+    }
+
+    private void choice(String heading, String key, final String[] labels, int def) {
+        MaterialCardView card = settingCard();
+        LinearLayout box = cardBody(card);
+        box.addView(text(heading, 14.5f, C_ON_SURFACE, false));
+
+        final MaterialButtonToggleGroup group = new MaterialButtonToggleGroup(this);
+        group.setSingleSelection(true);
+        group.setOrientation(LinearLayout.VERTICAL);
+        group.setSelectionRequired(true);
+        LinearLayout.LayoutParams groupLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        groupLp.topMargin = dp(10);
+
+        for (int i = 0; i < labels.length; i++) {
+            MaterialButton button = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle);
+            button.setId(BASE_CHOICE_ID + i);
+            button.setText(labels[i]);
+            button.setAllCaps(false);
+            button.setCheckable(true);
+            button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            button.setInsetTop(0);
+            button.setInsetBottom(0);
+            button.setTextSize(13.5f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            group.addView(button, lp);
+        }
+
+        final int checked = Math.max(0, Math.min(labels.length - 1, prefs.getInt(key, def)));
+        initializingChoice = true;
+        group.check(BASE_CHOICE_ID + checked);
+        initializingChoice = false;
+        paintChoiceState(group, BASE_CHOICE_ID + checked);
+
+        group.addOnButtonCheckedListener((grid, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            paintChoiceState(grid, checkedId);
+            if (initializingChoice) return;
+            save(key, checkedId - BASE_CHOICE_ID);
+        });
+        box.addView(group, groupLp);
+        addCard(card);
+    }
+
+    private void paintChoiceState(MaterialButtonToggleGroup group, int checkedId) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof MaterialButton)) continue;
+            MaterialButton button = (MaterialButton) child;
+            boolean selected = button.getId() == checkedId;
+            button.setBackgroundTintList(ColorStateList.valueOf(
+                    selected ? C_SECONDARY_CONTAINER : C_SURFACE_CONTAINER));
+            button.setTextColor(selected ? C_ON_SECONDARY_CONTAINER : C_ON_SURFACE_VARIANT);
+            button.setStrokeWidth(0);
+        }
+    }
+
+    private void colorSetting(String heading, String key, final String fallback) {
+        MaterialCardView card = settingCard();
+        LinearLayout row = cardContent(card);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.addView(text(heading, 14.5f, C_ON_SURFACE, false));
+        TextView value = text(prefs.getString(key, fallback), 11.5f, C_ON_SURFACE_VARIANT, false);
+        value.setPadding(0, dp(3), 0, 0);
+        labels.addView(value);
+        row.addView(labels, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        View swatch = new View(this);
+        try {
+            swatch.setBackground(round(Color.parseColor(prefs.getString(key, fallback)), 12));
+        } catch (Throwable ignored) {
+            swatch.setBackground(round(C_OUTLINE, 12));
+        }
+        LinearLayout.LayoutParams swatchLp =
+                new LinearLayout.LayoutParams(dp(34), dp(34));
+        row.addView(swatch, swatchLp);
+
+        card.setClickable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setOnClickListener(v -> {
+            EditText input = dialogInput("#AARRGGBB", prefs.getString(key, fallback));
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(heading)
+                    .setView(padded(input))
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("保存", (dialog, which) -> {
+                        String value1 = input.getText().toString().trim();
+                        try {
+                            Color.parseColor(value1);
+                            prefs.edit().putString(key, value1).apply();
+                            OxygenApplication.syncPreferences(this);
+                            showPage(1);
+                        } catch (Throwable error) {
+                            Toast.makeText(this, "颜色格式无效", Toast.LENGTH_LONG).show();
+                        }
+                    }).show();
+        });
+        addCard(card);
+    }
+
+    private EditText dialogInput(String hint, String initial) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint(hint);
+        input.setText(initial);
+        input.setTextColor(C_ON_SURFACE);
+        return input;
+    }
+
+    private View padded(View view) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setPadding(dp(24), dp(8), dp(24), 0);
+        frame.addView(view);
+        return frame;
+    }
+
+    private static int alpha(int color, float ratio) {
+        int a = Math.max(0, Math.min(255, Math.round(255 * ratio)));
+        return (color & 0x00ffffff) | (a << 24);
+    }
+
+    // ------------------------------------------------------------------ pages
+
     private boolean isScopeActive(String prefix) {
-        long nowBoot = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime();
+        long nowBoot = System.currentTimeMillis() - SystemClock.elapsedRealtime();
         long seenBoot = prefs.getLong(prefix + "_boot_marker_ms", 0L);
         long seen = prefs.getLong(prefix + "_last_seen_wall", 0L);
         return seen > 0L && seenBoot > 0L && Math.abs(nowBoot - seenBoot) <= 120000L;
@@ -152,55 +477,47 @@ public class SettingsActivity extends Activity {
     private void activationPage() {
         boolean systemUi = isScopeActive("systemui");
         boolean launcher = isScopeActive("launcher");
-        LinearLayout hero = new LinearLayout(this);
-        hero.setOrientation(LinearLayout.VERTICAL);
-        hero.setGravity(Gravity.CENTER);
-        hero.setPadding(dp(22), dp(26), dp(22), dp(26));
-        hero.setBackground(round(SURFACE_LOW, 28));
-        TextView state = new TextView(this);
-        state.setText(systemUi ? "已激活" : "未激活");
-        state.setTextSize(30);
-        state.setTypeface(null, Typeface.BOLD);
-        state.setTextColor(systemUi ? 0xff2e7d32 : 0xffb3261e);
+
+        MaterialCardView hero = settingCard();
+        hero.setCardBackgroundColor(C_SECONDARY_CONTAINER);
+        LinearLayout heroBox = cardBody(hero);
+        heroBox.setGravity(Gravity.CENTER);
+        heroBox.setPadding(dp(20), dp(26), dp(20), dp(26));
+        TextView state = text(systemUi ? "已激活" : "未激活", 28,
+                systemUi ? C_ON_SECONDARY_CONTAINER : C_ERROR, true);
         state.setGravity(Gravity.CENTER);
-        hero.addView(state, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
-        heroLp.bottomMargin = dp(14);
-        content.addView(hero, heroLp);
+        TextView caption = text(systemUi ? "SystemUI 已加载 Water 模块" : "尚未收到 SystemUI 加载信号",
+                12.5f, C_ON_SECONDARY_CONTAINER, false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setPadding(0, dp(6), 0, 0);
+        heroBox.addView(state);
+        heroBox.addView(caption);
+        addCard(hero);
+
         activationStatusRow("SystemUI", systemUi);
         activationStatusRow("Launcher", launcher);
+
         title("设备信息");
         card("设备型号", Build.MANUFACTURER + " " + Build.MODEL);
         card("Android 版本", "Android " + Build.VERSION.RELEASE + " · API " + Build.VERSION.SDK_INT);
         card("系统版本", Build.DISPLAY == null || Build.DISPLAY.isEmpty() ? "未提供" : Build.DISPLAY);
-        card("处理器架构", android.os.Build.SUPPORTED_ABIS.length == 0 ? "未知" : android.os.Build.SUPPORTED_ABIS[0]);
+        card("处理器架构", Build.SUPPORTED_ABIS.length == 0 ? "未知" : Build.SUPPORTED_ABIS[0]);
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        card("屏幕分辨率", dm.widthPixels + " × " + dm.heightPixels + " px · " + String.format(java.util.Locale.getDefault(), "%.2f", dm.density) + " 倍密度");
+        card("屏幕分辨率", dm.widthPixels + " × " + dm.heightPixels + " px · "
+                + String.format(Locale.getDefault(), "%.2f", dm.density) + " 倍密度");
     }
 
     private void activationStatusRow(String name, boolean active) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(20), dp(18), dp(20), dp(18));
-        row.setBackground(round(SURFACE, 22));
-        TextView label = new TextView(this);
-        label.setText(name);
-        label.setTextColor(ON_SURFACE);
-        label.setTextSize(16);
-        label.setTypeface(null, Typeface.BOLD);
-        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView status = new TextView(this);
-        status.setText(active ? "已激活" : "未激活");
-        status.setTextColor(active ? 0xff2e7d32 : 0xffb3261e);
-        status.setTextSize(14);
-        status.setTypeface(null, Typeface.BOLD);
+        MaterialCardView card = settingCard();
+        LinearLayout row = cardContent(card);
+        row.addView(text(name, 15.5f, C_ON_SURFACE, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView status = text(active ? "已激活" : "未激活", 13, active ? C_PRIMARY : C_ERROR, true);
         row.addView(status);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(10);
-        content.addView(row, lp);
+        addCard(card);
     }
 
-    private void restartProcess(String packageName, String label) {
+    private void restartProcess(final String packageName, final String label) {
         Toast.makeText(this, "正在请求 Root 重启" + label + "…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
@@ -217,44 +534,46 @@ public class SettingsActivity extends Activity {
 
     private void settingsPage() {
         if (settingsSection < 0) {
-            title("Water · 功能中心");
-            TextView hint = new TextView(this);
-            hint.setText("选择功能分类 · 大图标卡片布局");
-            hint.setTextSize(13);
-            hint.setTextColor(MUTED);
-            hint.setPadding(dp(8), 0, 0, dp(14));
-            content.addView(hint);
+            title("功能中心");
+            sectionHint("选择功能分类 · 大图标卡片布局");
 
             GridLayout grid = new GridLayout(this);
             grid.setColumnCount(2);
             grid.setUseDefaultMargins(false);
-            int tileSize = dp(158);
-            categoryCard(grid, tileSize, "锁屏与指纹", "锁屏视觉、快捷磁贴与指纹反馈", "fingerprint", 0);
-            categoryCard(grid, tileSize, "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
-            categoryCard(grid, tileSize, "视觉外观", "位置、尺寸与透明度", "palette", 2);
-            categoryCard(grid, tileSize, "安全保护", "异常保护与状态检查", "shield", 3);
-            categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
-            categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
-            categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
-            categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
-            content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+            categoryCard(grid, dp(158), "锁屏与指纹", "锁屏视觉、快捷磁贴与指纹反馈", "fingerprint", 0);
+            categoryCard(grid, dp(158), "桌面设置", "重构桌面入场动画与曲线控制", "apps", 1);
+            categoryCard(grid, dp(158), "视觉外观", "位置、尺寸与透明度", "palette", 2);
+            categoryCard(grid, dp(158), "安全保护", "异常保护与状态检查", "shield", 3);
+            categoryCard(grid, dp(158), "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
+            categoryCard(grid, dp(158), "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
+            categoryCard(grid, dp(158), "状态栏时钟", "时钟背景与颜色", "status", 7);
+            categoryCard(grid, dp(158), "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
+            content.addView(grid, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
             title("重启操作");
-            actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）", () -> restartProcess("com.android.launcher3", "桌面作用域"));
-            actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）", () -> restartProcess("com.android.systemui", "SystemUI"));
+            actionCard("重启桌面作用域", "重新启动 crDroid Launcher 进程，使桌面作用域重新加载（com.android.launcher3）",
+                    () -> restartProcess("com.android.launcher3", "桌面作用域"));
+            actionCard("重启 SystemUI", "重新启动系统界面（com.android.systemui）",
+                    () -> restartProcess("com.android.systemui", "SystemUI"));
             return;
         }
 
-        LinearLayout back = new LinearLayout(this);
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        TextView backButton = new TextView(this);
-        backButton.setText("‹   所有功能");
-        backButton.setTextSize(15);
-        backButton.setTypeface(null, Typeface.BOLD);
-        backButton.setTextColor(PRIMARY);
-        backButton.setPadding(dp(4), dp(8), dp(8), dp(14));
-        backButton.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
-        back.addView(backButton);
-        content.addView(back);
+        MaterialButton back = new MaterialButton(this);
+        back.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        back.setStrokeWidth(0);
+        back.setTextColor(C_PRIMARY);
+        back.setText("‹   所有功能");
+        back.setAllCaps(false);
+        back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        back.setInsetTop(0);
+        back.setInsetBottom(0);
+        back.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        backLp.bottomMargin = dp(4);
+        content.addView(back, backLp);
+
         switch (settingsSection) {
             case 0:
                 title("锁屏与指纹");
@@ -301,37 +620,39 @@ public class SettingsActivity extends Activity {
     }
 
     private void categoryCard(GridLayout grid, int tileSize, String name,
-                              String description, String symbol, int section) {
+                              String description, String symbol, final int section) {
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(C_SURFACE_CONTAINER);
+        card.setRadius(dp(24));
+        card.setCardElevation(0f);
+        card.setStrokeWidth(0);
+        card.setClickable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(10), dp(12), dp(10), dp(10));
-        box.setBackground(round(SURFACE_LOW, 24));
-        box.setElevation(dp(1));
+        card.addView(box, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        IconView icon = new IconView(this, symbol, PRIMARY);
-        icon.setBackground(round(PRIMARY_CONTAINER, 24));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(76), dp(76));
+        IconView icon = new IconView(this, symbol, C_ON_SECONDARY_CONTAINER);
+        icon.setBackground(round(C_SECONDARY_CONTAINER, 24));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(68), dp(68));
         iconLp.gravity = Gravity.CENTER_HORIZONTAL;
         iconLp.bottomMargin = dp(10);
         box.addView(icon, iconLp);
 
-        TextView heading = new TextView(this);
-        heading.setText(name);
-        heading.setTextSize(16);
-        heading.setTypeface(null, Typeface.BOLD);
-        heading.setTextColor(ON_SURFACE);
+        TextView heading = text(name, 14.5f, C_ON_SURFACE, true);
         heading.setGravity(Gravity.CENTER);
-        box.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        heading.setMaxLines(2);
+        box.addView(heading);
 
-        TextView summary = new TextView(this);
-        summary.setText(description);
-        summary.setTextSize(12);
-        summary.setTextColor(MUTED);
+        TextView summary = text(description, 11.5f, C_ON_SURFACE_VARIANT, false);
         summary.setGravity(Gravity.CENTER);
         summary.setMaxLines(2);
         summary.setPadding(0, dp(4), 0, 0);
-        box.addView(summary, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(summary);
 
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams(
                 GridLayout.spec(GridLayout.UNDEFINED, 1f),
@@ -339,8 +660,8 @@ public class SettingsActivity extends Activity {
         lp.width = 0;
         lp.height = tileSize;
         lp.setMargins(dp(5), dp(5), dp(5), dp(7));
-        grid.addView(box, lp);
-        box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
+        grid.addView(card, lp);
+        card.setOnClickListener(v -> { settingsSection = section; showPage(1); });
     }
 
     private void bottomFingerprintSettings() {
@@ -371,45 +692,38 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         toggle("不再显示安全警告", "勾选后，打开 Water 时不再弹出启动安全警告；仍可在本页面查看警告内容", "dismiss_startup_safety_warning", false);
         toggle("SystemUI 崩溃保护", "短时间内连续检测到 SystemUI 重启时，自动禁用特效 Hook", "auto_disable", false);
-        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> { prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0).putLong("last_systemui_start_elapsed", 0L).putLong("restart_boot_marker_ms", 0L).apply(); OxygenApplication.syncPreferences(this); Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show(); });
+        actionCard("解除自动禁用", "清除保护状态并允许重新加载特效", () -> {
+            prefs.edit().putBoolean("auto_disabled", false).putInt("rapid_restart_count", 0)
+                    .putLong("last_systemui_start_elapsed", 0L).putLong("restart_boot_marker_ms", 0L).apply();
+            OxygenApplication.syncPreferences(this);
+            Toast.makeText(this, "已解除自动禁用；请重启 SystemUI 后生效", Toast.LENGTH_LONG).show();
+        });
         card("保护说明", "保护功能默认关闭。开启后依据短时间内 SystemUI 重启次数判断异常循环，并非读取系统崩溃原因。");
         card("安全边界", "Water 只负责视觉反馈，不修改指纹认证结果、不绕过锁屏认证，也不读取或导出指纹数据。");
     }
 
     private void safetyWarningCard() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(18), dp(18), dp(18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.rgb(65, 12, 16));
-        bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), Color.rgb(220, 55, 65));
-        box.setBackground(bg);
-        box.setElevation(dp(2));
+        MaterialCardView card = new MaterialCardView(this);
+        card.setCardBackgroundColor(C_ERROR_CONTAINER);
+        card.setRadius(dp(20));
+        card.setCardElevation(0f);
+        card.setStrokeColor(C_ERROR);
+        card.setStrokeWidth(dp(1));
 
+        LinearLayout box = cardBody(card);
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mark = new TextView(this);
-        mark.setText("❗");
-        mark.setTextSize(22);
-        mark.setTextColor(Color.RED);
-        TextView title = new TextView(this);
-        title.setText("安全警告");
-        title.setTextColor(Color.rgb(255, 92, 100));
-        title.setTextSize(17);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setPadding(dp(8), 0, 0, 0);
+        TextView mark = text("❗", 18, C_ERROR, false);
+        TextView title = text("安全警告", 15.5f, C_ERROR, true);
+        title.setPadding(dp(6), 0, 0, 0);
         heading.addView(mark);
         heading.addView(title);
-        TextView body = new TextView(this);
-        body.setText("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块");
-        body.setTextColor(Color.rgb(255, 125, 130));
-        body.setTextSize(13);
-        body.setLineSpacing(dp(3), 1.0f);
+        TextView body = text("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块",
+                12.5f, C_ON_ERROR_CONTAINER, false);
         body.setPadding(0, dp(10), 0, 0);
         box.addView(heading);
         box.addView(body);
-        addBox(box);
+        addCard(card);
     }
 
     private void importClockFont(Uri uri) {
@@ -428,40 +742,37 @@ public class SettingsActivity extends Activity {
     }
 
     private void signatureSetting() {
-        LinearLayout box = settingBox();
-        TextView heading = new TextView(this);
-        heading.setText("杂志签名文字");
-        heading.setTextColor(ON_SURFACE);
-        heading.setTextSize(15);
-        TextView value = new TextView(this);
+        MaterialCardView card = settingCard();
+        LinearLayout box = cardBody(card);
+        box.addView(text("杂志签名文字", 14.5f, C_ON_SURFACE, false));
         String current = prefs.getString("hyper_clock_signature", "");
-        value.setText(current.isEmpty() ? "未设置 · 点击编辑" : current);
-        value.setTextColor(MUTED);
-        value.setTextSize(12);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(heading);
+        TextView value = text(current.isEmpty() ? "未设置 · 点击编辑" : current, 12, C_ON_SURFACE_VARIANT, false);
+        value.setPadding(0, dp(3), 0, 0);
         box.addView(value);
-        box.setOnClickListener(v -> {
-            EditText input = new EditText(this);
+        card.setClickable(true);
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.10f)));
+        card.setOnClickListener(v -> {
+            EditText input = dialogInput("输入短签名或一句话", prefs.getString("hyper_clock_signature", ""));
             input.setSingleLine(false);
             input.setMaxLines(2);
-            input.setHint("输入短签名或一句话");
-            input.setText(prefs.getString("hyper_clock_signature", ""));
-            new AlertDialog.Builder(this).setTitle("杂志签名")
-                    .setView(input).setNegativeButton("取消", null)
-                    .setNeutralButton("清除", (d, w) -> {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("杂志签名")
+                    .setView(padded(input))
+                    .setNegativeButton("取消", null)
+                    .setNeutralButton("清除", (dialog, which) -> {
                         prefs.edit().putString("hyper_clock_signature", "").apply();
                         OxygenApplication.syncPreferences(this);
                         showPage(1);
-                    }).setPositiveButton("保存", (d, w) -> {
-                        String text = input.getText().toString().trim();
-                        if (text.length() > 48) text = text.substring(0, 48);
-                        prefs.edit().putString("hyper_clock_signature", text).apply();
+                    })
+                    .setPositiveButton("保存", (dialog, which) -> {
+                        String value1 = input.getText().toString().trim();
+                        if (value1.length() > 48) value1 = value1.substring(0, 48);
+                        prefs.edit().putString("hyper_clock_signature", value1).apply();
                         OxygenApplication.syncPreferences(this);
                         showPage(1);
                     }).show();
         });
-        addBox(box);
+        addCard(card);
     }
 
     private void chooseClockFont() {
@@ -487,118 +798,274 @@ public class SettingsActivity extends Activity {
         toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
         toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
         card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只在锁屏界面显示；通知栏、控制中心和其他界面不会显示。");
-        JSONArray array=readWidgetLayout();
-        WidgetPreviewView preview=new WidgetPreviewView(this,array);
-        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,-2); previewLp.bottomMargin=dp(12);
-        content.addView(preview,previewLp);
+        JSONArray array = readWidgetLayout();
+        WidgetPreviewView preview = new WidgetPreviewView(this, array);
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        previewLp.bottomMargin = dp(12);
+        content.addView(preview, previewLp);
         actionCard("＋ 添加控件", "每种控件有独立外观：数字时钟、模拟表盘、日历、天气卡、电量条、胶囊、圆环等", () -> {
-            String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条","文字 / 签名","胶囊 / 标签","装饰圆环"};
-            new AlertDialog.Builder(this).setTitle("选择控件类别").setItems(names,(d,which)->{
-                String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring"}; JSONObject item=new JSONObject();
+            String[] names = {"数字时钟", "模拟时钟", "日期", "日历卡片", "天气卡片（手动文字）", "电量条", "文字 / 签名", "胶囊 / 标签", "装饰圆环"};
+            new MaterialAlertDialogBuilder(this).setTitle("选择控件类别").setItems(names, (d, which) -> {
+                String[] types = {"clock", "analog", "date", "calendar", "weather", "battery", "text", "pill", "ring"};
+                JSONObject item = new JSONObject();
                 try {
-                    item.put("type",types[which]); item.put("text",which==6?"Your signature":which==7?"快捷标签":which==4?"天气":"");
-                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*9); item.put("w",(which==1||which==8)?26:(which==3||which==4||which==5)?52:84); item.put("h",(which==1||which==8)?26:(which==3||which==4||which==5)?18:18);
-                    item.put("size",which==0?48:18); item.put("color","#FFFFFFFF"); item.put("background",(which==7||which==3||which==4||which==5)?"#66333333":"#00000000");
-                    item.put("alpha",100); item.put("radius",18); item.put("style",0);
-                    showWidgetPresets(item,()->{ JSONArray current=readWidgetLayout(); current.put(item); saveWidgetLayout(current); showPage(1); });
-                } catch(Throwable error){Toast.makeText(this,"创建控件失败",Toast.LENGTH_SHORT).show();}
+                    item.put("type", types[which]);
+                    item.put("text", which == 6 ? "Your signature" : which == 7 ? "快捷标签" : which == 4 ? "天气" : "");
+                    item.put("x", 8);
+                    item.put("y", 8 + readWidgetLayout().length() * 9);
+                    item.put("w", (which == 1 || which == 8) ? 26 : (which == 3 || which == 4 || which == 5) ? 52 : 84);
+                    item.put("h", (which == 1 || which == 8) ? 26 : 18);
+                    item.put("size", which == 0 ? 48 : 18);
+                    item.put("color", "#FFFFFFFF");
+                    item.put("background", (which == 7 || which == 3 || which == 4 || which == 5) ? "#66333333" : "#00000000");
+                    item.put("alpha", 100);
+                    item.put("radius", 18);
+                    item.put("style", 0);
+                    showWidgetPresets(item, () -> {
+                        JSONArray current = readWidgetLayout();
+                        current.put(item);
+                        saveWidgetLayout(current);
+                        showPage(1);
+                    });
+                } catch (Throwable error) {
+                    Toast.makeText(this, "创建控件失败", Toast.LENGTH_SHORT).show();
+                }
             }).show();
         });
-        for(int i=0;i<array.length();i++){
-            JSONObject item=array.optJSONObject(i); if(item==null)continue; final int index=i; final JSONObject selected=item;
-            String type=item.optString("type","text");
-            actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"% · 点击编辑",()->editWidget(index,selected));
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null) continue;
+            final int index = i;
+            final JSONObject selected = item;
+            String type = item.optString("type", "text");
+            actionCard(type + " · " + item.optString("text", ""),
+                    "预设 " + item.optInt("style", 0) + " · 位置 " + item.optInt("x", 0) + "% / "
+                            + item.optInt("y", 0) + "% · 点击编辑",
+                    () -> editWidget(index, selected));
         }
         card("控件说明", "预设优先使用 Android 系统自带字体族与字重组合，搭配不同排版；不直接搬运其他 ROM 的专有资源。胶囊是视觉控件，不会执行锁屏快捷操作。");
     }
 
-    private void showWidgetPresets(JSONObject item,Runnable done){
-        String type=item.optString("type","text"); String[] names;
-        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点"};
-        else if("analog".equals(type)) names=new String[]{"极简刻度","经典表盘","双圈表盘"};
-        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑日历","月份强调"};
-        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气"};
-        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比"};
-        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份"};
-        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技"};
-        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签"};
-        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环"};
-        new AlertDialog.Builder(this).setTitle("选择样式预设").setItems(names,(d,n)->{
-            try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
-                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
-                else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
-                else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
-                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",new String[]{"#55333333","#66333333","#55333333"}[n]);}
-                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",new String[]{"#55333333","#66333333","#44333333"}[n]);}
-                else if("battery".equals(type)){item.put("w",48);item.put("h",14);item.put("background","#55333333");}
-                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF6750A4","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
-                else {item.put("w",26);item.put("h",26);}
+    private void showWidgetPresets(final JSONObject item, final Runnable done) {
+        String type = item.optString("type", "text");
+        String[] names;
+        if ("clock".equals(type)) names = new String[]{"Hyper 大字", "留白细体", "纵向双行", "秒钟动态", "圆润 AM/PM", "宽距时尚", "复古衬线", "海报标题", "角落轻量", "粗体焦点"};
+        else if ("analog".equals(type)) names = new String[]{"极简刻度", "经典表盘", "双圈表盘"};
+        else if ("calendar".equals(type)) names = new String[]{"大日期卡", "紧凑日历", "月份强调"};
+        else if ("weather".equals(type)) names = new String[]{"天气标签", "天气信息卡", "极简天气"};
+        else if ("battery".equals(type)) names = new String[]{"横向电量条", "磨砂电量卡", "极简百分比"};
+        else if ("date".equals(type)) names = new String[]{"星期 · 月份", "短日期", "数字日期", "细字星期", "大写月份"};
+        else if ("text".equals(type)) names = new String[]{"极简签名", "轻盈细体", "粗体标题", "杂志衬线", "等宽科技"};
+        else if ("pill".equals(type) || "button".equals(type)) names = new String[]{"浮层玻璃胶囊", "实色圆角标签", "轻描边胶囊", "柔雾磨砂块", "紧凑微标签"};
+        else names = new String[]{"极细描边环", "粗线强调环", "双层光环", "柔和底盘环", "弧形强调环"};
+        new MaterialAlertDialogBuilder(this).setTitle("选择样式预设").setItems(names, (d, n) -> {
+            try {
+                item.put("style", n);
+                if ("clock".equals(type)) {
+                    int[] z = {52, 46, 48, 42, 40, 50, 48, 56, 30, 68};
+                    item.put("size", z[n]);
+                    item.put("w", n == 8 ? 48 : 88);
+                    item.put("h", n == 2 || n == 3 || n == 6 || n == 7 || n == 9 ? 30 : 20);
+                    String[] clockFormats = {"HH:mm", "HH:mm", "HH:mm", "HH:mm:ss", "h:mm a", "HH : mm", "HH.mm", "HH:mm", "h:mm", "HH:mm"};
+                    item.put("format", clockFormats[n]);
+                    item.put("weight", new int[]{600, 300, 500, 500, 500, 300, 400, 700, 300, 800}[n]);
+                    item.put("shadow", n == 0 || n == 9);
+                } else if ("date".equals(type)) {
+                    String[] f = {"EEEE, MMM d", "MMM d", "yyyy.MM.dd", "EEE · MMM d", "MMMM"};
+                    item.put("format", f[n]);
+                    item.put("size", new int[]{17, 15, 16, 18, 24}[n]);
+                    item.put("h", 14);
+                } else if ("text".equals(type)) {
+                    item.put("size", new int[]{18, 20, 24, 22, 18}[n]);
+                } else if ("analog".equals(type)) {
+                    item.put("w", 30);
+                    item.put("h", 30);
+                } else if ("calendar".equals(type)) {
+                    item.put("w", 52);
+                    item.put("h", 22);
+                    item.put("background", new String[]{"#55333333", "#66333333", "#55333333"}[n]);
+                } else if ("weather".equals(type)) {
+                    item.put("w", 58);
+                    item.put("h", 18);
+                    item.put("background", new String[]{"#55333333", "#66333333", "#44333333"}[n]);
+                } else if ("battery".equals(type)) {
+                    item.put("w", 48);
+                    item.put("h", 14);
+                    item.put("background", "#55333333");
+                } else if ("pill".equals(type) || "button".equals(type)) {
+                    String[] bg = {"#55333333", "#FF6750A4", "#00333333", "#443F4655", "#66333333"};
+                    item.put("background", bg[n]);
+                    item.put("radius", new int[]{28, 16, 28, 22, 12}[n]);
+                    item.put("stroke", n == 2);
+                    item.put("strokeColor", "#99FFFFFF");
+                    item.put("size", new int[]{15, 16, 15, 16, 13}[n]);
+                    item.put("h", 12);
+                } else {
+                    item.put("w", 26);
+                    item.put("h", 26);
+                }
                 done.run();
-            }catch(Throwable error){Toast.makeText(this,"应用预设失败",Toast.LENGTH_SHORT).show();}
+            } catch (Throwable error) {
+                Toast.makeText(this, "应用预设失败", Toast.LENGTH_SHORT).show();
+            }
         }).show();
     }
-    private void editWidget(int index, JSONObject original) {
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(18),dp(10),dp(18),dp(12));
-        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(panel);
-        TextView hint=new TextView(this);hint.setText("可直接在上方画布拖动位置。下面只调整外观，所有变化保存后生效。");hint.setTextColor(MUTED);hint.setTextSize(13);panel.addView(hint);
-        EditText textInput=new EditText(this);textInput.setSingleLine(true);textInput.setHint("控件文字 / 签名");textInput.setText(original.optString("text",""));textInput.setTextColor(ON_SURFACE);panel.addView(textInput,new LinearLayout.LayoutParams(-1,dp(52)));
-        TextView preset=new TextView(this);preset.setText("✦ 选择外观预设");preset.setTextColor(PRIMARY);preset.setTextSize(15);preset.setPadding(0,dp(14),0,dp(12));panel.addView(preset);
-        preset.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
-        final String[] colors={"#FFFFFFFF","#FFD0BCFF","#FF8BDCFF","#FFFFD180","#FF8CF0C2","#FFFF8A80"};
-        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF6750A4","#FF343B4B"};
-        final String[] chosenColor={original.optString("color","#FFFFFFFF")};
-        final String[] chosenBg={original.optString("background","#00000000")};
-        TextView colorTitle=new TextView(this);colorTitle.setText("文字颜色");colorTitle.setTextColor(ON_SURFACE);colorTitle.setTextSize(14);panel.addView(colorTitle);
-        LinearLayout colorRow=new LinearLayout(this);colorRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(colorRow);
-        for(String color:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(color));swatch.setGravity(Gravity.CENTER);swatch.setPadding(dp(5),dp(4),dp(5),dp(4));colorRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(48),1));swatch.setOnClickListener(v->{chosenColor[0]=color;});}
-        final boolean batteryWidget="battery".equals(original.optString("type",""));
-        final String[] chosenBatteryBarColor={original.optString("batteryBarColor",original.optString("color","#FFFFFFFF"))};
-        final String[] chosenBatteryBoltColor={original.optString("batteryBoltColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
-        if(batteryWidget){
-            TextView barTitle=new TextView(this);barTitle.setText("电量进度条颜色");barTitle.setTextColor(ON_SURFACE);barTitle.setTextSize(14);barTitle.setPadding(0,dp(10),0,0);panel.addView(barTitle);
-            LinearLayout barRow=new LinearLayout(this);barRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(barRow);
-            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);barRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBarColor[0]=c);}
-            TextView boltTitle=new TextView(this);boltTitle.setText("充电闪电图标颜色");boltTitle.setTextColor(ON_SURFACE);boltTitle.setTextSize(14);boltTitle.setPadding(0,dp(8),0,0);panel.addView(boltTitle);
-            LinearLayout boltRow=new LinearLayout(this);boltRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(boltRow);
-            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("ϟ");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);boltRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBoltColor[0]=c);}
+
+    private void editWidget(final int index, final JSONObject original) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(10), dp(24), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(panel);
+
+        TextView hint = text("可直接在上方画布拖动位置。下面只调整外观，所有变化保存后生效。", 12.5f, C_ON_SURFACE_VARIANT, false);
+        panel.addView(hint);
+
+        final EditText textInput = dialogInput("控件文字 / 签名", original.optString("text", ""));
+        panel.addView(textInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        MaterialButton preset = new MaterialButton(this);
+        preset.setBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
+        preset.setStrokeWidth(0);
+        preset.setTextColor(C_PRIMARY);
+        preset.setText("✦ 选择外观预设");
+        preset.setAllCaps(false);
+        preset.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        preset.setInsetTop(0);
+        preset.setInsetBottom(0);
+        panel.addView(preset);
+        preset.setOnClickListener(v -> showWidgetPresets(original, () -> editWidget(index, original)));
+
+        final String[] colors = {"#FFFFFFFF", "#FFD0BCFF", "#FF8BDCFF", "#FFFFD180", "#FF8CF0C2", "#FFFF8A80"};
+        final String[] backgrounds = {"#00000000", "#55333333", "#88333333", "#FF6750A4", "#FF343B4B"};
+        final String[] chosenColor = {original.optString("color", "#FFFFFFFF")};
+        final String[] chosenBg = {original.optString("background", "#00000000")};
+
+        panel.addView(text("文字颜色", 13, C_ON_SURFACE, false));
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(colorRow);
+        for (String color : colors) {
+            TextView swatch = text("●", 24, Color.parseColor(color), false);
+            swatch.setGravity(Gravity.CENTER);
+            swatch.setOnClickListener(v -> chosenColor[0] = color);
+            colorRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
-        TextView bgTitle=new TextView(this);bgTitle.setText("背景样式");bgTitle.setTextColor(ON_SURFACE);bgTitle.setTextSize(14);bgTitle.setPadding(0,dp(10),0,0);panel.addView(bgTitle);
-        LinearLayout bgRow=new LinearLayout(this);bgRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(bgRow);
-        for(String bg:backgrounds){TextView chip=new TextView(this);chip.setText("●");chip.setTextSize(24);chip.setGravity(Gravity.CENTER);chip.setTextColor(Color.parseColor(bg));GradientDrawable chipBg=new GradientDrawable();chipBg.setColor(SURFACE_HIGH);chipBg.setCornerRadius(dp(12));chip.setBackground(chipBg);chip.setPadding(dp(5),dp(2),dp(5),dp(2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(44),1);cp.setMargins(dp(2),dp(4),dp(2),dp(4));bgRow.addView(chip,cp);chip.setOnClickListener(v->{chosenBg[0]=bg;});}
-        java.util.LinkedHashMap<String,SeekBar> sliders=new java.util.LinkedHashMap<>();
-        java.util.LinkedHashMap<String,Integer> maxes=new java.util.LinkedHashMap<>();
-        String[][] defs={{"size","字号",8+"",120+""},{"w","控件宽度",4+"",100+""},{"h","控件高度",4+"",60+""},{"alpha","透明度",0+"",100+""}};
-        int[] initial={original.optInt("size",28),original.optInt("w",84),original.optInt("h",16),original.optInt("alpha",100)};
-        int[] limits={120,100,60,100};
-        for(int i=0;i<defs.length;i++){
-            final String key=defs[i][0];final int min=Integer.parseInt(defs[i][2]),max=limits[i];
-            TextView label=new TextView(this);label.setText(defs[i][1]+" · "+initial[i]);label.setTextColor(ON_SURFACE);label.setTextSize(14);label.setPadding(0,dp(12),0,dp(2));panel.addView(label);
-            SeekBar seek=new SeekBar(this);seek.setMax(max-min);seek.setProgress(Math.max(0,Math.min(max-min,initial[i]-min)));panel.addView(seek);
-            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){label.setText(defsLabel(key)+" · "+(progress+min));}
-                public void onStartTrackingTouch(SeekBar bar){}
-                public void onStopTrackingTouch(SeekBar bar){}
+
+        final boolean batteryWidget = "battery".equals(original.optString("type", ""));
+        final String[] chosenBatteryBarColor = {original.optString("batteryBarColor", original.optString("color", "#FFFFFFFF"))};
+        final String[] chosenBatteryBoltColor = {original.optString("batteryBoltColor", original.optString("batteryBarColor", original.optString("color", "#FFFFFFFF")))};
+        if (batteryWidget) {
+            TextView barTitle = text("电量进度条颜色", 13, C_ON_SURFACE, false);
+            barTitle.setPadding(0, dp(10), 0, 0);
+            panel.addView(barTitle);
+            LinearLayout barRow = new LinearLayout(this);
+            barRow.setGravity(Gravity.CENTER_VERTICAL);
+            panel.addView(barRow);
+            for (String c : colors) {
+                TextView swatch = text("●", 24, Color.parseColor(c), false);
+                swatch.setGravity(Gravity.CENTER);
+                swatch.setOnClickListener(v -> chosenBatteryBarColor[0] = c);
+                barRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(44), 1f));
+            }
+            TextView boltTitle = text("充电闪电图标颜色", 13, C_ON_SURFACE, false);
+            boltTitle.setPadding(0, dp(8), 0, 0);
+            panel.addView(boltTitle);
+            LinearLayout boltRow = new LinearLayout(this);
+            boltRow.setGravity(Gravity.CENTER_VERTICAL);
+            panel.addView(boltRow);
+            for (String c : colors) {
+                TextView swatch = text("ϟ", 24, Color.parseColor(c), false);
+                swatch.setGravity(Gravity.CENTER);
+                swatch.setOnClickListener(v -> chosenBatteryBoltColor[0] = c);
+                boltRow.addView(swatch, new LinearLayout.LayoutParams(0, dp(44), 1f));
+            }
+        }
+
+        TextView bgTitle = text("背景样式", 13, C_ON_SURFACE, false);
+        bgTitle.setPadding(0, dp(10), 0, 0);
+        panel.addView(bgTitle);
+        LinearLayout bgRow = new LinearLayout(this);
+        bgRow.setGravity(Gravity.CENTER_VERTICAL);
+        panel.addView(bgRow);
+        for (String bg : backgrounds) {
+            TextView chip = text("●", 22, Color.parseColor(bg), false);
+            chip.setGravity(Gravity.CENTER);
+            chip.setBackground(round(C_SURFACE_VARIANT, 12));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            cp.setMargins(dp(2), dp(4), dp(2), dp(4));
+            bgRow.addView(chip, cp);
+            chip.setOnClickListener(v -> chosenBg[0] = bg);
+        }
+
+        final java.util.LinkedHashMap<String, SeekBar> sliders = new java.util.LinkedHashMap<>();
+        final java.util.LinkedHashMap<String, Integer> offsets = new java.util.LinkedHashMap<>();
+        String[][] defs = {{"size", "字号", "8"}, {"w", "控件宽度", "4"}, {"h", "控件高度", "4"}, {"alpha", "透明度", "0"}};
+        int[] initial = {original.optInt("size", 28), original.optInt("w", 84), original.optInt("h", 16), original.optInt("alpha", 100)};
+        int[] limits = {120, 100, 60, 100};
+        for (int i = 0; i < defs.length; i++) {
+            final String key = defs[i][0];
+            final int min = Integer.parseInt(defs[i][2]);
+            final int max = limits[i];
+            final TextView label = text(defs[i][1] + " · " + initial[i], 13, C_ON_SURFACE, false);
+            label.setPadding(0, dp(12), 0, dp(2));
+            panel.addView(label);
+            SeekBar seek = new SeekBar(this);
+            seek.setMax(max - min);
+            seek.setProgress(Math.max(0, Math.min(max - min, initial[i] - min)));
+            panel.addView(seek);
+            seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                    label.setText(defsLabel(key) + " · " + (progress + min));
+                }
+                public void onStartTrackingTouch(SeekBar bar) { }
+                public void onStopTrackingTouch(SeekBar bar) { }
             });
-            sliders.put(key,seek);maxes.put(key,min);
+            sliders.put(key, seek);
+            offsets.put(key, min);
         }
-        new AlertDialog.Builder(this).setTitle("可视化编辑控件").setView(scroll)
-            .setNegativeButton("取消",null).setNeutralButton("删除",(d,w)->{
-                JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)if(n!=index)next.put(current.opt(n));
-                saveWidgetLayout(next);showPage(1);
-            }).setPositiveButton("保存",(d,w)->{
-                try{
-                    JSONObject updated=new JSONObject(original.toString());
-                    updated.put("text",textInput.getText().toString());
-                    for(String key:sliders.keySet())updated.put(key,sliders.get(key).getProgress()+maxes.get(key));
-                    updated.put("color",chosenColor[0]);updated.put("background",chosenBg[0]);
-                    if(batteryWidget){updated.put("batteryBarColor",chosenBatteryBarColor[0]);updated.put("batteryBoltColor",chosenBatteryBoltColor[0]);}
-                    JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
-                    saveWidgetLayout(next);showPage(1);
-                }catch(Throwable error){Toast.makeText(this,"保存失败，请重试",Toast.LENGTH_LONG).show();}
-            }).show();
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("可视化编辑控件")
+                .setView(scroll)
+                .setNegativeButton("取消", null)
+                .setNeutralButton("删除", (d, w) -> {
+                    JSONArray current = readWidgetLayout(), next = new JSONArray();
+                    for (int n = 0; n < current.length(); n++) if (n != index) next.put(current.opt(n));
+                    saveWidgetLayout(next);
+                    showPage(1);
+                })
+                .setPositiveButton("保存", (d, w) -> {
+                    try {
+                        JSONObject updated = new JSONObject(original.toString());
+                        updated.put("text", textInput.getText().toString());
+                        for (String key : sliders.keySet()) updated.put(key, sliders.get(key).getProgress() + offsets.get(key));
+                        updated.put("color", chosenColor[0]);
+                        updated.put("background", chosenBg[0]);
+                        if (batteryWidget) {
+                            updated.put("batteryBarColor", chosenBatteryBarColor[0]);
+                            updated.put("batteryBoltColor", chosenBatteryBoltColor[0]);
+                        }
+                        JSONArray current = readWidgetLayout(), next = new JSONArray();
+                        for (int n = 0; n < current.length(); n++) next.put(n == index ? updated : current.opt(n));
+                        saveWidgetLayout(next);
+                        showPage(1);
+                    } catch (Throwable error) {
+                        Toast.makeText(this, "保存失败，请重试", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
     }
-    private String defsLabel(String key){if("size".equals(key))return "字号";if("w".equals(key))return "控件宽度";if("h".equals(key))return "控件高度";return "透明度";}
+
+    private String defsLabel(String key) {
+        if ("size".equals(key)) return "字号";
+        if ("w".equals(key)) return "控件宽度";
+        if ("h".equals(key)) return "控件高度";
+        return "透明度";
+    }
+
     private void lockScreenSettings() {
         customWidgetSettings();
         title("原有锁屏界面设置");
@@ -686,30 +1153,6 @@ public class SettingsActivity extends Activity {
         card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
     }
 
-    private void colorSetting(String heading, String key, String fallback) {
-        LinearLayout box = settingBox();
-        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
-        TextView h = new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
-        TextView value = new TextView(this); value.setText(prefs.getString(key, fallback)); value.setTextColor(MUTED); value.setTextSize(12);
-        text.addView(h); text.addView(value); box.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        View swatch = new View(this);
-        try { swatch.setBackground(round(Color.parseColor(prefs.getString(key, fallback)), 12)); }
-        catch (Throwable ignored) { swatch.setBackground(round(Color.GRAY, 12)); }
-        box.addView(swatch, new LinearLayout.LayoutParams(dp(34), dp(34)));
-        box.setOnClickListener(v -> {
-            EditText input = new EditText(this); input.setSingleLine(true); input.setHint("#AARRGGBB");
-            input.setText(prefs.getString(key, fallback));
-            new AlertDialog.Builder(this).setTitle(heading).setView(input)
-                    .setNegativeButton("取消", null).setPositiveButton("保存", (d, w) -> {
-                        String color = input.getText().toString().trim();
-                        try { Color.parseColor(color); prefs.edit().putString(key, color).apply();
-                            OxygenApplication.syncPreferences(this); showPage(1);
-                        } catch (Throwable error) { Toast.makeText(this, "颜色格式无效", Toast.LENGTH_LONG).show(); }
-                    }).show();
-        });
-        addBox(box);
-    }
-
     private void systemUiCustomizationSettings() {
         title("快捷磁贴基础调整");
         toggle("启用快捷磁贴微调", "仅调整快捷磁贴大小与透明度；不修改控制中心面板主题、磁贴主题、颜色或形状", "qs_enabled", false);
@@ -759,13 +1202,15 @@ public class SettingsActivity extends Activity {
             PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
             long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
             card("当前版本", (info.versionName == null ? "未知" : info.versionName) + " · Build " + code);
-        } catch (Throwable ignored) { card("当前版本", "无法读取"); }
+        } catch (Throwable ignored) {
+            card("当前版本", "无法读取");
+        }
         card("运行环境", "Android 11+ · LSPosed Modern API 102 · SystemUI / Launcher3");
         card("开发者", "梦");
         safetyWarningCard();
-        actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
+        actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new MaterialAlertDialogBuilder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("2.0.2 · Build 45\n\n• 删除音量面板外层容器背景，只给实际音量滑条应用液态玻璃底色；附属按钮和整块面板不再套背景。\n• 普通通知胶囊显示 3 秒后自动收起，不删除或取消系统通知；媒体会话更新可正常接管胶囊。\n• 保留解锁后桌面图标飞入动画及其独立设置。\n\n注意：云端编译和 APK 结构检查不等于真实设备实测；仍需在目标 crDroid Android 11 上验证音量控件和通知显示。")
+                .setMessage("2.2.17 · Build 68\n\n• 修复锁屏时钟可能完全不显示的问题。\n• 设置界面重构为 Material 3，支持 Android 12+ 动态取色。\n\n注意：云端编译和 APK 结构检查不等于真实设备实测；仍需在目标设备上验证锁屏显示。")
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
@@ -807,8 +1252,10 @@ public class SettingsActivity extends Activity {
             JSONObject values = new JSONObject();
             for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
                 Object value = entry.getValue();
-                if (value instanceof Boolean || value instanceof Integer || value instanceof Long || value instanceof Float || value instanceof String)
+                if (value instanceof Boolean || value instanceof Integer || value instanceof Long
+                        || value instanceof Float || value instanceof String) {
                     values.put(entry.getKey(), value);
+                }
             }
             root.put("preferences", values);
             try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
@@ -827,7 +1274,8 @@ public class SettingsActivity extends Activity {
             StringBuilder json = new StringBuilder();
             try (InputStream in = getContentResolver().openInputStream(uri)) {
                 if (in == null) throw new IllegalStateException("无法读取文件");
-                byte[] buffer = new byte[4096]; int count;
+                byte[] buffer = new byte[4096];
+                int count;
                 while ((count = in.read(buffer)) != -1) json.append(new String(buffer, 0, count, StandardCharsets.UTF_8));
             }
             JSONObject root = new JSONObject(json.toString());
@@ -836,7 +1284,8 @@ public class SettingsActivity extends Activity {
             SharedPreferences.Editor editor = prefs.edit().clear();
             Iterator<String> keys = values.keys();
             while (keys.hasNext()) {
-                String key = keys.next(); Object value = values.get(key);
+                String key = keys.next();
+                Object value = values.get(key);
                 if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
                 else if (value instanceof Integer) editor.putInt(key, (Integer) value);
                 else if (value instanceof Long) editor.putLong(key, (Long) value);
@@ -853,214 +1302,362 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void title(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(24);
-        t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        t.setTextColor(ON_SURFACE);
-        t.setPadding(dp(8),dp(12),dp(8),dp(18));
-        content.addView(t);
+    // ------------------------------------------------------------------ startup dialogs
+
+    private void showStartupSafetyWarning() {
+        if (prefs.getBoolean("dismiss_startup_safety_warning", false)) {
+            showChangelogIfUpdated();
+            return;
+        }
+        TextView warning = text("该模块修改了SystemUI，launcher，若您使用了其他模块修改这些应用，可能会导致系统崩溃，甚至设备变砖，就算您单独使用这个模块，也有可能导致设备损坏的风险，使用即代表您愿意承担该模块带来的一切后果，若您不同意，请立即退出并卸载模块",
+                14, C_ON_ERROR_CONTAINER, false);
+        warning.setPadding(dp(20), dp(18), dp(20), dp(18));
+        warning.setBackground(round(C_ERROR_CONTAINER, 20));
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("❗ 安全警告")
+                .setView(padded(warning))
+                .setCancelable(false)
+                .setPositiveButton("我已了解", (dialog, which) -> showChangelogIfUpdated())
+                .show();
     }
 
-    private void card(String heading, String body) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20),dp(18),dp(20),dp(18));
-        box.setBackground(round(SURFACE,24));
-        box.setElevation(dp(1));
-        TextView h = new TextView(this);
-        h.setText(heading); h.setTextSize(15); h.setTypeface(null,Typeface.BOLD); h.setTextColor(ON_SURFACE);
-        TextView b = new TextView(this);
-        b.setText(body); b.setTextSize(14); b.setTextColor(MUTED); b.setPadding(0,dp(7),0,0);
-        box.addView(h); box.addView(b);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
-        lp.bottomMargin=dp(10);
-        content.addView(box,lp);
+    private void showChangelogIfUpdated() {
+        try {
+            PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            int versionCode = (int) (Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode);
+            if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("更新日志")
+                    .setMessage("Water 2.2.17 更新内容：\n\n• 修复锁屏时钟可能完全不显示的问题：原生时钟只在自定义时钟真正渲染后隐藏，解锁或渲染失败时自动恢复。\n• 修复入场动画被中断后时钟停留在透明状态的问题。\n• 设置界面全面重构为 Material 3，支持 Android 12+ 动态取色。\n\n注意：不同 ROM 的 SystemUI 视图结构可能不同，未识别到的视图会保持系统原样；实际锁屏显示仍需设备测试。")
+                    .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
+                    .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
+                    .show();
+        } catch (Throwable ignored) { }
     }
 
-    private void toggle(String heading, String summary, String key, boolean def) {
-        LinearLayout box = settingBox();
-        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
-        TextView h = new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
-        TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
-        text.addView(h); text.addView(s);
-        Switch sw = new Switch(this); sw.setButtonTintList(ColorStateList.valueOf(PRIMARY));
-        sw.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY,OUTLINE}));
-        sw.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY_CONTAINER,SURFACE_HIGH}));
-        sw.setChecked(prefs.getBoolean(key,def));
-        sw.setOnCheckedChangeListener((button, checked)->save(key,checked));
-        box.addView(text,new LinearLayout.LayoutParams(0,-2,1)); box.addView(sw);
-        addBox(box);
-    }
-
-    private void actionCard(String heading, String summary, Runnable action) {
-        LinearLayout box = settingBox();
-        LinearLayout text = new LinearLayout(this); text.setOrientation(LinearLayout.VERTICAL);
-        TextView h = new TextView(this); h.setText(heading); h.setTextColor(PRIMARY); h.setTextSize(15); h.setTypeface(null, Typeface.BOLD);
-        TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
-        text.addView(h); text.addView(s); box.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        box.setOnClickListener(v -> action.run()); addBox(box);
-    }
-
-    private void seek(String heading, String key, int min, int max, int def, String suffix) {
-        LinearLayout box=settingBox();
-        box.setOrientation(LinearLayout.VERTICAL);
-        TextView h=new TextView(this); h.setText(heading); h.setTextColor(ON_SURFACE); h.setTextSize(15);
-        TextView value=new TextView(this); value.setTextColor(PRIMARY); value.setTextSize(13);
-        int current=prefs.getInt(key,def);
-        current=Math.max(min,Math.min(max,current));
-        value.setText(current+suffix);
-        SeekBar bar=new SeekBar(this); bar.setMax(max-min); bar.setProgress(current-min);
-        bar.setProgressTintList(ColorStateList.valueOf(PRIMARY));
-        bar.setProgressBackgroundTintList(ColorStateList.valueOf(SURFACE_HIGH));
-        bar.setMinHeight(dp(64));
-        bar.setPadding(dp(2),dp(8),dp(2),dp(8));
-        bar.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(68)));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
-            public void onStartTrackingTouch(SeekBar b){}
-            public void onStopTrackingTouch(SeekBar b){}
-        });
-        box.addView(h); box.addView(value); box.addView(bar);
-        addBox(box);
-    }
-
-    private void choice(String heading,String key,String[] labels,int def) {
-        LinearLayout box=settingBox();
-        TextView h=new TextView(this);h.setText(heading);h.setTextColor(ON_SURFACE);h.setTextSize(15);box.addView(h);
-        RadioGroup group=new RadioGroup(this);group.setOrientation(RadioGroup.VERTICAL);
-        int checked=prefs.getInt(key,def);
-        for(int i=0;i<labels.length;i++){RadioButton r=new RadioButton(this);r.setText(labels[i]);r.setTextColor(ON_SURFACE);r.setButtonTintList(ColorStateList.valueOf(PRIMARY));r.setMinHeight(dp(48));r.setId(100+i);group.addView(r);if(i==checked)r.setChecked(true);}
-        group.setOnCheckedChangeListener((g,id)->save(key,id-100));
-        box.addView(group);addBox(box);
-    }
-
-    private LinearLayout settingBox(){
-        LinearLayout box=new LinearLayout(this);box.setGravity(Gravity.CENTER_VERTICAL);box.setPadding(dp(20),dp(18),dp(20),dp(18));box.setBackground(round(SURFACE,24));box.setElevation(dp(1));return box;
-    }
-    private void addBox(LinearLayout box){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);content.addView(box,lp);}
-    private GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
-    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-
-    private final class IconView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final String kind; private final int tint;
-        IconView(android.content.Context context,String kind,int tint){super(context);this.kind=kind;this.tint=tint;setContentDescription(kind.equals("shield")?"安全保护":kind);}
-        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())*0.84f;canvas.save();canvas.translate((getWidth()-s)/2f,(getHeight()-s)/2f);canvas.scale(s/48f,s/48f);
-            paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);Path p=new Path();
-            if(kind.equals("shield")){p.moveTo(24,3);p.lineTo(41,9);p.lineTo(39,27);p.cubicTo(38,36,31,42,24,45);p.cubicTo(17,42,10,36,9,27);p.lineTo(7,9);p.close();canvas.drawPath(p,paint);p.reset();p.moveTo(16,24);p.lineTo(22,30);p.lineTo(33,18);canvas.drawPath(p,paint);}
-            else if(kind.equals("fingerprint")){for(int i=0;i<4;i++){RectF r=new RectF(8+i*3,7+i*3,40-i*3,41-i*3);canvas.drawArc(r,205,130,false,paint);}p.moveTo(24,13);p.cubicTo(13,13,12,25,15,32);canvas.drawPath(p,paint);p.reset();p.moveTo(33,18);p.cubicTo(36,26,34,34,30,40);canvas.drawPath(p,paint);}
-            else if(kind.equals("spark")){p.moveTo(24,3);p.lineTo(28,19);p.lineTo(45,24);p.lineTo(28,29);p.lineTo(24,45);p.lineTo(20,29);p.lineTo(3,24);p.lineTo(20,19);p.close();canvas.drawPath(p,paint);}
-            else if(kind.equals("apps")){for(int y=0;y<2;y++)for(int x=0;x<2;x++)canvas.drawRoundRect(new RectF(7+x*18,7+y*18,21+x*18,21+y*18),4,4,paint);}
-            else if(kind.equals("palette")){canvas.drawCircle(24,24,19,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(17,17,3,paint);canvas.drawCircle(29,14,3,paint);canvas.drawCircle(34,25,3,paint);}
-            else if(kind.equals("status")){canvas.drawCircle(24,24,18,paint);p.moveTo(14,24);p.lineTo(21,31);p.lineTo(34,16);canvas.drawPath(p,paint);}
-            else if(kind.equals("tune")){p.moveTo(8,14);p.lineTo(40,14);p.moveTo(8,24);p.lineTo(40,24);p.moveTo(8,34);p.lineTo(40,34);canvas.drawPath(p,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(18,14,4,paint);canvas.drawCircle(31,24,4,paint);canvas.drawCircle(22,34,4,paint);}
-            else{canvas.drawCircle(24,24,18,paint);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(24,14,2,paint);paint.setStyle(Paint.Style.STROKE);canvas.drawArc(new RectF(13,20,35,38),200,140,false,paint);}canvas.restore();}
-    }
-    private void save(String key,Object value){
+    private void save(String key, Object value) {
         SharedPreferences.Editor editor = prefs.edit().putString("last_change", key);
-        if(value instanceof Boolean) editor.putBoolean(key, (Boolean)value);
-        else if(value instanceof Integer) editor.putInt(key, (Integer)value);
+        if (value instanceof Boolean) editor.putBoolean(key, (Boolean) value);
+        else if (value instanceof Integer) editor.putInt(key, (Integer) value);
         editor.commit();
         OxygenApplication.syncPreferences(this);
     }
+
+    // ------------------------------------------------------------------ custom views
+
+    private final class IconView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String kind;
+        private final int tint;
+        IconView(Context context, String kind, int tint) {
+            super(context);
+            this.kind = kind;
+            this.tint = tint;
+            setContentDescription(kind.equals("shield") ? "安全保护" : kind);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float s = Math.min(getWidth(), getHeight()) * 0.84f;
+            canvas.save();
+            canvas.translate((getWidth() - s) / 2f, (getHeight() - s) / 2f);
+            canvas.scale(s / 48f, s / 48f);
+            paint.setColor(tint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2.8f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            Path p = new Path();
+            if (kind.equals("shield")) {
+                p.moveTo(24, 3); p.lineTo(41, 9); p.lineTo(39, 27);
+                p.cubicTo(38, 36, 31, 42, 24, 45);
+                p.cubicTo(17, 42, 10, 36, 9, 27);
+                p.lineTo(7, 9); p.close();
+                canvas.drawPath(p, paint);
+                p.reset();
+                p.moveTo(16, 24); p.lineTo(22, 30); p.lineTo(33, 18);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("fingerprint")) {
+                for (int i = 0; i < 4; i++) {
+                    RectF r = new RectF(8 + i * 3, 7 + i * 3, 40 - i * 3, 41 - i * 3);
+                    canvas.drawArc(r, 205, 130, false, paint);
+                }
+                p.moveTo(24, 13);
+                p.cubicTo(13, 13, 12, 25, 15, 32);
+                canvas.drawPath(p, paint);
+                p.reset();
+                p.moveTo(33, 18);
+                p.cubicTo(36, 26, 34, 34, 30, 40);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("spark")) {
+                p.moveTo(24, 3); p.lineTo(28, 19); p.lineTo(45, 24); p.lineTo(28, 29);
+                p.lineTo(24, 45); p.lineTo(20, 29); p.lineTo(3, 24); p.lineTo(20, 19);
+                p.close();
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("apps")) {
+                for (int y = 0; y < 2; y++) {
+                    for (int x = 0; x < 2; x++) {
+                        canvas.drawRoundRect(new RectF(7 + x * 18, 7 + y * 18,
+                                21 + x * 18, 21 + y * 18), 4, 4, paint);
+                    }
+                }
+            } else if (kind.equals("palette")) {
+                canvas.drawCircle(24, 24, 19, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(17, 17, 3, paint);
+                canvas.drawCircle(29, 14, 3, paint);
+                canvas.drawCircle(34, 25, 3, paint);
+            } else if (kind.equals("status")) {
+                canvas.drawCircle(24, 24, 18, paint);
+                p.moveTo(14, 24); p.lineTo(21, 31); p.lineTo(34, 16);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("music")) {
+                canvas.drawCircle(17, 32, 6, paint);
+                canvas.drawCircle(33, 28, 6, paint);
+                p.moveTo(23, 32); p.lineTo(23, 14); p.lineTo(39, 10); p.lineTo(39, 28);
+                canvas.drawPath(p, paint);
+            } else if (kind.equals("tune")) {
+                p.moveTo(8, 14); p.lineTo(40, 14);
+                p.moveTo(8, 24); p.lineTo(40, 24);
+                p.moveTo(8, 34); p.lineTo(40, 34);
+                canvas.drawPath(p, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(18, 14, 4, paint);
+                canvas.drawCircle(31, 24, 4, paint);
+                canvas.drawCircle(22, 34, 4, paint);
+            } else {
+                canvas.drawCircle(24, 24, 18, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(24, 14, 2, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawArc(new RectF(13, 20, 35, 38), 200, 140, false, paint);
+            }
+            canvas.restore();
+        }
+    }
+
     private final class WidgetPreviewView extends View {
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final JSONArray items;
-        private int selected=-1;
-        private float lastX,lastY;
-        private boolean dragged=false;
-        WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setClickable(true);}
-        @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
-            int width=MeasureSpec.getSize(widthMeasureSpec);
-            if(MeasureSpec.getMode(widthMeasureSpec)!=MeasureSpec.EXACTLY)width=dp(408);
-            int height=Math.round(width*502f/408f);
-            if(MeasureSpec.getMode(heightMeasureSpec)==MeasureSpec.AT_MOST)height=Math.min(height,MeasureSpec.getSize(heightMeasureSpec));
-            setMeasuredDimension(width,height);
+        private int selected = -1;
+        private float lastX, lastY;
+        private boolean dragged = false;
+        WidgetPreviewView(Context c, JSONArray data) {
+            super(c);
+            items = data;
+            setClickable(true);
         }
-        private boolean hit(float x,float y,int i){
-            JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))return false;
-            float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f;
-            float ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;
-            return x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh;
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) width = dp(408);
+            int height = Math.round(width * 502f / 408f);
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.AT_MOST) {
+                height = Math.min(height, MeasureSpec.getSize(heightMeasureSpec));
+            }
+            setMeasuredDimension(width, height);
         }
-        private void text(Canvas c,String value,float x,float y,float size,int color,boolean bold){
-            paint.setStyle(Paint.Style.FILL);paint.setColor(color);paint.setTextSize(size);paint.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));paint.setTextAlign(Paint.Align.CENTER);c.drawText(value,x,y,paint);
+        private boolean hit(float x, float y, int i) {
+            JSONObject o = items.optJSONObject(i);
+            if (o == null || !o.optBoolean("enabled", true)) return false;
+            float ox = getWidth() * o.optInt("x", 8) / 100f, oy = getHeight() * o.optInt("y", 8) / 100f;
+            float ow = getWidth() * o.optInt("w", 84) / 100f, oh = getHeight() * o.optInt("h", 18) / 100f;
+            return x >= ox && x <= ox + ow && y >= oy && y <= oy + oh;
         }
-        @Override protected void onDraw(Canvas canvas){
-            super.onDraw(canvas);float w=getWidth(),h=getHeight();
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xff171b27);canvas.drawRoundRect(0,0,w,h,dp(22),dp(22),paint);
-            paint.setColor(0xff343b4b);canvas.drawCircle(w*.82f,h*.12f,dp(23),paint);
-            text(canvas,"408 × 502  ·  LOCKSCREEN",w/2,h*.045f,dp(9),0xffaeb6c8,true);
-            text(canvas,"星期五 · 11月27日",w/2,h*.11f,dp(13),0xffe8eaf2,false);
-            text(canvas,"点控件选择 · 拖动调整位置",w/2,h*.18f,dp(11),0xffbfc5d4,false);
-            for(int i=0;i<items.length();i++){
-                JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))continue;
-                float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
-                String type=o.optString("type","text");int color;try{color=Color.parseColor(o.optString("color","#FFFFFFFF"));}catch(Throwable e){color=Color.WHITE;}
-                int bg;try{bg=Color.parseColor(o.optString("background","#00000000"));}catch(Throwable e){bg=Color.TRANSPARENT;}
-                if(bg!=Color.TRANSPARENT){paint.setStyle(Paint.Style.FILL);paint.setColor(bg);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);}
-                paint.setColor(color);paint.setStyle(Paint.Style.FILL);
-                if("ring".equals(type)||"analog".equals(type)){
-                    float cx=x+ww/2,cy=y+hh/2,r=Math.min(ww,hh)*.42f;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,r,paint);
-                    if("analog".equals(type)){for(int k=0;k<12;k++){double q=Math.PI*k/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*r*.78f,cy+(float)Math.sin(q)*r*.78f,cx+(float)Math.cos(q)*r*.94f,cy+(float)Math.sin(q)*r*.94f,paint);}paint.setStrokeWidth(dp(2));canvas.drawLine(cx,cy,cx,cy-r*.48f,paint);canvas.drawLine(cx,cy,cx+r*.35f,cy,paint);}
-                    else{canvas.drawArc(x,y,x+ww,y+hh,210,250,false,paint);}
+        private void text(Canvas c, String value, float x, float y, float size, int color, boolean bold) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            paint.setTextSize(size);
+            paint.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+            paint.setTextAlign(Paint.Align.CENTER);
+            c.drawText(value, x, y, paint);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xff171b27);
+            canvas.drawRoundRect(0, 0, w, h, dp(22), dp(22), paint);
+            paint.setColor(0xff343b4b);
+            canvas.drawCircle(w * .82f, h * .12f, dp(23), paint);
+            text(canvas, "408 × 502  ·  LOCKSCREEN", w / 2, h * .045f, dp(9), 0xffaeb6c8, true);
+            text(canvas, "星期五 · 11月27日", w / 2, h * .11f, dp(13), 0xffe8eaf2, false);
+            text(canvas, "点控件选择 · 拖动调整位置", w / 2, h * .18f, dp(11), 0xffbfc5d4, false);
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject o = items.optJSONObject(i);
+                if (o == null || !o.optBoolean("enabled", true)) continue;
+                float x = w * o.optInt("x", 8) / 100f, y = h * o.optInt("y", 8) / 100f;
+                float ww = w * o.optInt("w", 84) / 100f, hh = h * o.optInt("h", 18) / 100f;
+                String type = o.optString("type", "text");
+                int color;
+                try { color = Color.parseColor(o.optString("color", "#FFFFFFFF")); }
+                catch (Throwable e) { color = Color.WHITE; }
+                int bg;
+                try { bg = Color.parseColor(o.optString("background", "#00000000")); }
+                catch (Throwable e) { bg = Color.TRANSPARENT; }
+                if (bg != Color.TRANSPARENT) {
                     paint.setStyle(Paint.Style.FILL);
-                }else if("battery".equals(type)){
+                    paint.setColor(bg);
+                    canvas.drawRoundRect(x, y, x + ww, y + hh, dp(9), dp(9), paint);
+                }
+                paint.setColor(color);
+                paint.setStyle(Paint.Style.FILL);
+                if ("ring".equals(type) || "analog".equals(type)) {
+                    float cx = x + ww / 2, cy = y + hh / 2, r = Math.min(ww, hh) * .42f;
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(1.5f));
+                    canvas.drawCircle(cx, cy, r, paint);
+                    if ("analog".equals(type)) {
+                        for (int k = 0; k < 12; k++) {
+                            double q = Math.PI * k / 6 - Math.PI / 2;
+                            canvas.drawLine(cx + (float) Math.cos(q) * r * .78f, cy + (float) Math.sin(q) * r * .78f,
+                                    cx + (float) Math.cos(q) * r * .94f, cy + (float) Math.sin(q) * r * .94f, paint);
+                        }
+                        paint.setStrokeWidth(dp(2));
+                        canvas.drawLine(cx, cy, cx, cy - r * .48f, paint);
+                        canvas.drawLine(cx, cy, cx + r * .35f, cy, paint);
+                    } else {
+                        canvas.drawArc(x, y, x + ww, y + hh, 210, 250, false, paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                } else if ("battery".equals(type)) {
                     int barColor;
-                    try{barColor=Color.parseColor(o.optString("batteryBarColor",o.optString("color","#FFFFFFFF")));}catch(Throwable ignored){barColor=color;}
+                    try { barColor = Color.parseColor(o.optString("batteryBarColor", o.optString("color", "#FFFFFFFF"))); }
+                    catch (Throwable ignored) { barColor = color; }
                     int boltColor;
-                    try{boltColor=Color.parseColor(o.optString("batteryBoltColor",o.optString("batteryBarColor",o.optString("color","#FFFFFFFF"))));}catch(Throwable ignored){boltColor=barColor;}
-                    text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
-                    paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
-                    paint.setColor(boltColor);paint.setStyle(Paint.Style.FILL);
-                    android.graphics.Path bolt=new android.graphics.Path();
-                    float bx=x+ww*.80f,by=y+hh*.08f,bw=ww*.12f,bh=hh*.42f;
-                    bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
-                    bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
-                    bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
-                    canvas.drawPath(bolt,paint);
-                }else if("calendar".equals(type)){
-                    text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);
-                }else if("weather".equals(type)){
-                    text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
-                }else if("clock".equals(type)){
-                    int st=Math.max(0,Math.min(9,o.optInt("style",0)));
-                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68};
-                    float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[st])/(float)defaultSizes[st]));
+                    try { boltColor = Color.parseColor(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color", "#FFFFFFFF")))); }
+                    catch (Throwable ignored) { boltColor = barColor; }
+                    text(canvas, "82%", x + ww / 2, y + hh * .42f, Math.max(dp(10), hh * .35f), color, true);
+                    paint.setColor(barColor & 0x55ffffff);
+                    canvas.drawRoundRect(x + ww * .12f, y + hh * .65f, x + ww * .88f, y + hh * .82f, dp(4), dp(4), paint);
+                    paint.setColor(barColor);
+                    canvas.drawRoundRect(x + ww * .12f, y + hh * .65f, x + ww * .12f + ww * .76f * .82f, y + hh * .82f, dp(4), dp(4), paint);
+                    paint.setColor(boltColor);
+                    paint.setStyle(Paint.Style.FILL);
+                    Path bolt = new Path();
+                    float bx = x + ww * .80f, by = y + hh * .08f, bw = ww * .12f, bh = hh * .42f;
+                    bolt.moveTo(bx + bw * .58f, by); bolt.lineTo(bx + bw * .08f, by + bh * .55f);
+                    bolt.lineTo(bx + bw * .43f, by + bh * .55f); bolt.lineTo(bx + bw * .25f, by + bh);
+                    bolt.lineTo(bx + bw * .92f, by + bh * .38f); bolt.lineTo(bx + bw * .56f, by + bh * .38f);
+                    bolt.close();
+                    canvas.drawPath(bolt, paint);
+                } else if ("calendar".equals(type)) {
+                    text(canvas, "27", x + ww / 2, y + hh * .60f, hh * .48f, color, true);
+                    text(canvas, "NOV · FRI", x + ww / 2, y + hh * .84f, hh * .16f, color, false);
+                } else if ("weather".equals(type)) {
+                    text(canvas, "☼", x + ww * .22f, y + hh * .58f, hh * .55f, color, true);
+                    text(canvas, o.optString("text", "天气"), x + ww * .63f, y + hh * .60f, hh * .24f, color, true);
+                } else if ("clock".equals(type)) {
+                    int st = Math.max(0, Math.min(9, o.optInt("style", 0)));
+                    int[] defaultSizes = {52, 46, 48, 42, 40, 50, 48, 56, 30, 68};
+                    float previewScale = Math.max(.5f, Math.min(2.5f, o.optInt("size", defaultSizes[st]) / (float) defaultSizes[st]));
                     canvas.save();
-                    canvas.scale(previewScale,previewScale,x+ww/2f,y+hh/2f);
-                    if(st==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
-                    else if(st==2||st==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,st==7);}
-                    else if(st==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
-                    else if(st==5){text(canvas,"10 : 08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.32f),color,false);text(canvas,"LOCAL TIME",x+ww/2,y+hh*.84f,dp(7),color,false);}
-                    else if(st==6){text(canvas,"10.08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.42f),color,false);text(canvas,"FRIDAY",x+ww/2,y+hh*.84f,dp(7),color,true);}
-                    else if(st==8){text(canvas,"10:08 AM",x+ww/2,y+hh*.62f,Math.max(dp(8),hh*.24f),color,false);}
-                    else if(st==4){text(canvas,"10:08",x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"AM",x+ww/2,y+hh*.84f,dp(8),color,true);}
-                    else if(st==1){text(canvas,"10 08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.44f),color,false);}
-                    else{text(canvas,"10:08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.52f),color,true);text(canvas,"TIME",x+ww/2,y+hh*.86f,dp(7),color,true);}
+                    canvas.scale(previewScale, previewScale, x + ww / 2f, y + hh / 2f);
+                    if (st == 0) {
+                        text(canvas, "10", x + ww * .34f, y + hh * .72f, hh * .72f, color, true);
+                        text(canvas, "08", x + ww * .78f, y + hh * .67f, hh * .38f, color, true);
+                    } else if (st == 2 || st == 7) {
+                        text(canvas, "10", x + ww / 2, y + hh * .40f, hh * .38f, color, true);
+                        text(canvas, "08", x + ww / 2, y + hh * .82f, hh * .38f, color, st == 7);
+                    } else if (st == 3) {
+                        text(canvas, "10:08", x + ww / 2, y + hh * .55f, Math.max(dp(9), hh * .34f), color, true);
+                        text(canvas, "32", x + ww / 2, y + hh * .86f, Math.max(dp(8), hh * .16f), color, false);
+                    } else if (st == 5) {
+                        text(canvas, "10 : 08", x + ww / 2, y + hh * .55f, Math.max(dp(9), hh * .32f), color, false);
+                        text(canvas, "LOCAL TIME", x + ww / 2, y + hh * .84f, dp(7), color, false);
+                    } else if (st == 6) {
+                        text(canvas, "10.08", x + ww / 2, y + hh * .55f, Math.max(dp(9), hh * .42f), color, false);
+                        text(canvas, "FRIDAY", x + ww / 2, y + hh * .84f, dp(7), color, true);
+                    } else if (st == 8) {
+                        text(canvas, "10:08 AM", x + ww / 2, y + hh * .62f, Math.max(dp(8), hh * .24f), color, false);
+                    } else if (st == 4) {
+                        text(canvas, "10:08", x + ww / 2, y + hh * .54f, Math.max(dp(9), hh * .42f), color, true);
+                        text(canvas, "AM", x + ww / 2, y + hh * .84f, dp(8), color, true);
+                    } else if (st == 1) {
+                        text(canvas, "10 08", x + ww / 2, y + hh * .64f, Math.max(dp(9), hh * .44f), color, false);
+                    } else {
+                        text(canvas, "10:08", x + ww / 2, y + hh * .64f, Math.max(dp(9), hh * .52f), color, true);
+                        text(canvas, "TIME", x + ww / 2, y + hh * .86f, dp(7), color, true);
+                    }
                     canvas.restore();
-                }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
-                else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
-                else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
-                if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xffb69cff);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
+                } else if ("date".equals(type)) {
+                    text(canvas, "FRI, NOV 27", x + ww / 2, y + hh * .68f, Math.max(dp(9), hh * .32f), color, false);
+                } else if ("pill".equals(type)) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(1));
+                    canvas.drawRoundRect(x + dp(2), y + dp(2), x + ww - dp(2), y + hh - dp(2), hh / 2, hh / 2, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    text(canvas, o.optString("text", "快捷标签"), x + ww / 2, y + hh * .65f, Math.max(dp(9), hh * .36f), color, true);
+                } else {
+                    text(canvas, o.optString("text", "Your signature"), x + ww / 2, y + hh * .68f, Math.max(dp(9), hh * .45f), color, false);
+                }
+                if (i == selected) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(dp(2));
+                    paint.setColor(0xffb69cff);
+                    canvas.drawRoundRect(x, y, x + ww, y + hh, dp(7), dp(7), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
             }
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent event){
-            float x=event.getX(),y=event.getY();
-            switch(event.getActionMasked()){
+        @Override public boolean onTouchEvent(android.view.MotionEvent event) {
+            float x = event.getX(), y = event.getY();
+            switch (event.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
-                    selected=-1;for(int i=items.length()-1;i>=0;i--)if(hit(x,y,i)){selected=i;break;}
-                    if(selected<0){invalidate();return false;}lastX=x;lastY=y;dragged=false;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+                    selected = -1;
+                    for (int i = items.length() - 1; i >= 0; i--) {
+                        if (hit(x, y, i)) { selected = i; break; }
+                    }
+                    if (selected < 0) { invalidate(); return false; }
+                    lastX = x;
+                    lastY = y;
+                    dragged = false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    invalidate();
+                    return true;
                 case android.view.MotionEvent.ACTION_MOVE:
-                    if(selected<0)return false;getParent().requestDisallowInterceptTouchEvent(true);
-                    if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(2))dragged=true;
-                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
+                    if (selected < 0) return false;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    if (Math.abs(x - lastX) + Math.abs(y - lastY) > dp(2)) dragged = true;
+                    if (dragged) {
+                        JSONObject o = items.optJSONObject(selected);
+                        if (o != null) {
+                            try {
+                                int dx = Math.round((x - lastX) * 100f / Math.max(1, getWidth()));
+                                int dy = Math.round((y - lastY) * 100f / Math.max(1, getHeight()));
+                                o.put("x", Math.max(0, Math.min(100 - o.optInt("w", 84), o.optInt("x", 8) + dx)));
+                                o.put("y", Math.max(0, Math.min(100 - o.optInt("h", 18), o.optInt("y", 8) + dy)));
+                            } catch (Throwable ignored) { }
+                        }
+                        lastX = x;
+                        lastY = y;
+                        invalidate();
+                    }
+                    return true;
                 case android.view.MotionEvent.ACTION_UP:
-                    if(selected>=0){getParent().requestDisallowInterceptTouchEvent(false);saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();performClick();return true;}return false;
-                case android.view.MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;
-            }return true;
+                    if (selected >= 0) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                        saveWidgetLayout(items);
+                        if (!dragged) {
+                            JSONObject o = items.optJSONObject(selected);
+                            if (o != null) editWidget(selected, o);
+                        } else {
+                            Toast.makeText(SettingsActivity.this, "位置已保存", Toast.LENGTH_SHORT).show();
+                        }
+                        performClick();
+                        return true;
+                    }
+                    return false;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    selected = -1;
+                    invalidate();
+                    return true;
+                default:
+                    return true;
+            }
         }
-        @Override public boolean performClick(){super.performClick();return true;}
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
     }
 }

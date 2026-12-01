@@ -17,6 +17,8 @@ public class OxygenApplication extends Application implements XposedServiceHelpe
 
     @Override public void onCreate() {
         super.onCreate();
+        // Material 3 dynamic colour: wallpaper palette on Android 12+, M3 baseline below.
+        com.google.android.material.color.DynamicColors.applyToActivitiesIfAvailable(this);
         XposedServiceHelper.registerListener(this);
     }
 
