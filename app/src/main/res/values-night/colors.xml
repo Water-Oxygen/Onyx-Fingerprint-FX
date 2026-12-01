@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night variant of the blue brand palette. Surfaces stay blue-tinted rather
+     than neutral grey so the accent keeps reading as the same product. -->
+<resources>
+    <color name="water_primary">#FFAAC7FF</color>
+    <color name="water_on_primary">#FF002F66</color>
+    <color name="water_primary_container">#FF00458F</color>
+    <color name="water_on_primary_container">#FFD8E6FF</color>
+    <color name="water_inverse_primary">#FF1565D8</color>
+
+    <color name="water_secondary">#FFAFC6FF</color>
+    <color name="water_on_secondary">#FF1B2F5A</color>
+    <color name="water_secondary_container">#FF33477A</color>
+    <color name="water_on_secondary_container">#FFDBE5FF</color>
+
+    <color name="water_tertiary">#FF93CBFF</color>
+    <color name="water_on_tertiary">#FF003353</color>
+    <color name="water_tertiary_container">#FF004A76</color>
+    <color name="water_on_tertiary_container">#FFCEE5FF</color>
+
+    <color name="water_surface">#FF0F141C</color>
+    <color name="water_on_surface">#FFE3E8F2</color>
+    <color name="water_surface_variant">#FF414759</color>
+    <color name="water_on_surface_variant">#FFC2C8D8</color>
+
+    <color name="water_surface_container_lowest">#FF0A0F16</color>
+    <color name="water_surface_container_low">#FF161C25</color>
+    <color name="water_surface_container">#FF1A212C</color>
+    <color name="water_surface_container_high">#FF242B37</color>
+    <color name="water_surface_container_highest">#FF2F3643</color>
+
+    <color name="water_outline">#FF8C92A4</color>
+    <color name="water_outline_variant">#FF414759</color>
+
+    <color name="water_error">#FFFFB4AB</color>
+    <color name="water_on_error">#FF690005</color>
+    <color name="water_error_container">#FF93000A</color>
+    <color name="water_on_error_container">#FFFFDAD6</color>
+
+    <color name="water_inverse_surface">#FFE3E8F2</color>
+    <color name="water_inverse_on_surface">#FF2E323B</color>
+</resources>

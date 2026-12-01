@@ -261,10 +261,10 @@ public class SettingsActivity extends AppCompatActivity {
 
     // ------------------------------------------------------------------ shared components
 
-    /** M3 filled card: surface container, 16dp corner, no stroke and no elevation. */
+    /** M3 filled card: light blue container on white, 16dp corner, no elevation. */
     private MaterialCardView settingCard() {
         MaterialCardView card = new MaterialCardView(this);
-        card.setCardBackgroundColor(C_SURFACE_CONTAINER_LOW);
+        card.setCardBackgroundColor(C_SURFACE_CONTAINER);
         card.setRadius(dp(16));
         card.setCardElevation(0f);
         card.setStrokeWidth(0);
@@ -488,8 +488,8 @@ public class SettingsActivity extends AppCompatActivity {
             MaterialButton button = (MaterialButton) child;
             boolean selected = button.getId() == checkedId;
             button.setBackgroundTintList(ColorStateList.valueOf(
-                    selected ? C_SECONDARY_CONTAINER : Color.TRANSPARENT));
-            button.setTextColor(selected ? C_ON_SECONDARY_CONTAINER : C_ON_SURFACE);
+                    selected ? C_PRIMARY_CONTAINER : Color.TRANSPARENT));
+            button.setTextColor(selected ? C_PRIMARY : C_ON_SURFACE);
             button.setStrokeColor(ColorStateList.valueOf(
                     selected ? Color.TRANSPARENT : C_OUTLINE_VARIANT));
             button.setStrokeWidth(selected ? 0 : Math.max(1, dp(1)));
@@ -642,7 +642,8 @@ public class SettingsActivity extends AppCompatActivity {
         heroBox.setPadding(dp(20), dp(28), dp(20), dp(28));
 
         int heroContent = systemUi ? C_ON_PRIMARY_CONTAINER : C_ON_ERROR_CONTAINER;
-        TextView state = text(systemUi ? "已激活" : "未激活", 28, heroContent, true);
+        int heroAccent = systemUi ? C_PRIMARY : C_ERROR;
+        TextView state = text(systemUi ? "已激活" : "未激活", 28, heroAccent, true);
         state.setGravity(Gravity.CENTER);
         heroBox.addView(state);
 
@@ -683,7 +684,7 @@ public class SettingsActivity extends AppCompatActivity {
         row.addView(text(name, 16, C_ON_SURFACE, true),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView status = text(active ? "已激活" : "未激活", 12,
-                active ? C_ON_SECONDARY_CONTAINER : C_ON_ERROR_CONTAINER, false);
+                active ? C_PRIMARY : C_ON_ERROR_CONTAINER, false);
         status.setPadding(dp(12), dp(6), dp(12), dp(6));
         status.setBackground(round(active ? C_SECONDARY_CONTAINER : C_ERROR_CONTAINER, 999));
         row.addView(status);
@@ -806,13 +807,13 @@ public class SettingsActivity extends AppCompatActivity {
     private void categoryCard(GridLayout grid, String name,
                               String description, String symbol, final int section) {
         MaterialCardView card = new MaterialCardView(this);
-        card.setCardBackgroundColor(C_SURFACE_CONTAINER_LOW);
+        card.setCardBackgroundColor(C_SURFACE_CONTAINER);
         card.setRadius(dp(16));
         card.setCardElevation(0f);
         card.setStrokeWidth(0);
         card.setClickable(true);
         card.setFocusable(true);
-        card.setRippleColor(ColorStateList.valueOf(alpha(C_ON_SURFACE, 0.10f)));
+        card.setRippleColor(ColorStateList.valueOf(alpha(C_PRIMARY, 0.12f)));
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -823,8 +824,8 @@ public class SettingsActivity extends AppCompatActivity {
 
         int iconSize = getResources().getDimensionPixelSize(R.dimen.water_tile_icon);
         FrameLayout iconBox = new FrameLayout(this);
-        iconBox.setBackground(round(C_SECONDARY_CONTAINER, 16));
-        IconView icon = new IconView(this, symbol, C_ON_SECONDARY_CONTAINER);
+        iconBox.setBackground(round(C_PRIMARY_CONTAINER, 16));
+        IconView icon = new IconView(this, symbol, C_PRIMARY);
         iconBox.addView(icon, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);

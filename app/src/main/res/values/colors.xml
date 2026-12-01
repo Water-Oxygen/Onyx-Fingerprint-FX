@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Water brand palette: pure white surfaces with a saturated blue accent.
+     Every role is a tone from the same blue seed, so the panel stays vivid
+     instead of falling back to the muted grey of a wallpaper-derived scheme. -->
+<resources>
+    <color name="water_primary">#FF1565D8</color>
+    <color name="water_on_primary">#FFFFFFFF</color>
+    <color name="water_primary_container">#FFD8E6FF</color>
+    <color name="water_on_primary_container">#FF001B3D</color>
+    <color name="water_inverse_primary">#FFAFC7FF</color>
+
+    <color name="water_secondary">#FF3F5F9E</color>
+    <color name="water_on_secondary">#FFFFFFFF</color>
+    <color name="water_secondary_container">#FFDBE5FF</color>
+    <color name="water_on_secondary_container">#FF001B3D</color>
+
+    <color name="water_tertiary">#FF00639B</color>
+    <color name="water_on_tertiary">#FFFFFFFF</color>
+    <color name="water_tertiary_container">#FFCEE5FF</color>
+    <color name="water_on_tertiary_container">#FF001D34</color>
+
+    <color name="water_surface">#FFFFFFFF</color>
+    <color name="water_on_surface">#FF11151B</color>
+    <color name="water_surface_variant">#FFE3E9F4</color>
+    <color name="water_on_surface_variant">#FF42485A</color>
+
+    <color name="water_surface_container_lowest">#FFFFFFFF</color>
+    <color name="water_surface_container_low">#FFF7FAFF</color>
+    <color name="water_surface_container">#FFEDF3FE</color>
+    <color name="water_surface_container_high">#FFE5ECFA</color>
+    <color name="water_surface_container_highest">#FFDDE5F4</color>
+
+    <color name="water_outline">#FF737A8C</color>
+    <color name="water_outline_variant">#FFC5CBD9</color>
+
+    <color name="water_error">#FFB3261E</color>
+    <color name="water_on_error">#FFFFFFFF</color>
+    <color name="water_error_container">#FFFADAD6</color>
+    <color name="water_on_error_container">#FF410E0B</color>
+
+    <color name="water_inverse_surface">#FF2E323B</color>
+    <color name="water_inverse_on_surface">#FFF0F2F9</color>
+</resources>
