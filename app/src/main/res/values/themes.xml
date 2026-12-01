@@ -10,7 +10,7 @@
         <item name="colorOnPrimary">@color/water_on_primary</item>
         <item name="colorPrimaryContainer">@color/water_primary_container</item>
         <item name="colorOnPrimaryContainer">@color/water_on_primary_container</item>
-        <item name="colorInversePrimary">@color/water_inverse_primary</item>
+        <item name="colorPrimaryInverse">@color/water_inverse_primary</item>
 
         <item name="colorSecondary">@color/water_secondary</item>
         <item name="colorOnSecondary">@color/water_on_secondary</item>
@@ -43,8 +43,8 @@
         <item name="colorErrorContainer">@color/water_error_container</item>
         <item name="colorOnErrorContainer">@color/water_on_error_container</item>
 
-        <item name="colorInverseSurface">@color/water_inverse_surface</item>
-        <item name="colorInverseOnSurface">@color/water_inverse_on_surface</item>
+        <item name="colorSurfaceInverse">@color/water_inverse_surface</item>
+        <item name="colorOnSurfaceInverse">@color/water_inverse_on_surface</item>
 
         <item name="android:windowBackground">@color/water_surface</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
