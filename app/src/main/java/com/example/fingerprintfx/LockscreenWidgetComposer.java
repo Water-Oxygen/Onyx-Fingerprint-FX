@@ -27,6 +27,10 @@ final class LockscreenWidgetComposer {
     private static final Map<ViewGroup, Runnable> KEYGUARD_RETRIES =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile long unlockGeneration;
+    /** Standalone overlay used only while force-draw is on. */
+    private static volatile FrameLayout diagWindow;
+    private static volatile android.view.WindowManager diagWindowManager;
+    private static volatile String diagWindowRaw;
     /**
      * Sticky unlock latch. A completed unlock sets it, and every later attach,
      * retry, shade expansion or QS pull-down is refused while it is set. This is
@@ -177,6 +181,10 @@ final class LockscreenWidgetComposer {
      * missed registration), which looked exactly like "the clock never shows".
      */
     private static boolean isUnlockBlocking(View anchor, SharedPreferences prefs) {
+        // Diagnostic mode means "draw regardless of every gate", latch included.
+        // Without this, turning force-draw on after an unlock still refused every
+        // attach, which made the switch look completely broken.
+        if (prefs != null && prefs.getBoolean("lockscreen_force_draw", false)) return false;
         if (!unlockLatched) return false;
         long sinceUnlock = android.os.SystemClock.uptimeMillis() - lastUnlockUptime;
         // Either truth is enough to call this a new lockscreen session: the monitor's
@@ -211,7 +219,13 @@ final class LockscreenWidgetComposer {
      * screen-off must still be allowed to probe once: that probe is what clears
      * the latch on ROMs that never send another keyguard-visible callback.
      */
-    static boolean allowsRecoveryScan() {
+    /**
+     * Recovery scans are the only way apply() gets called on some ROMs. When the
+     * latch is held they were skipped entirely, so force-draw never even reached
+     * the renderer. Force mode has to open this gate too.
+     */
+    static boolean allowsRecoveryScan(SharedPreferences prefs) {
+        if (prefs != null && prefs.getBoolean("lockscreen_force_draw", false)) return true;
         return !unlockLatched || relockArmed;
     }
 
@@ -375,6 +389,75 @@ final class LockscreenWidgetComposer {
     }
 
     /**
+     * Some ROMs draw the keyguard in a window stacked above the shade window, so a
+     * view inside NotificationShadeWindowView is simply covered. Force-draw therefore
+     * also renders the same widgets into a standalone overlay window; if that shows
+     * up, the shade host was the problem, not the widget views.
+     */
+    private static void ensureDiagnosticWindow(android.content.Context context,
+                                               String raw, SharedPreferences prefs) {
+        if (diagWindow != null && raw.equals(diagWindowRaw)) return;
+        if (diagWindow != null) removeDiagnosticWindow(prefs);
+        try {
+            android.view.WindowManager manager = (android.view.WindowManager)
+                    context.getSystemService(android.content.Context.WINDOW_SERVICE);
+            if (manager == null) {
+                LockscreenDiag.record(prefs, "diagnostic window: no WindowManager");
+                return;
+            }
+            FrameLayout windowLayer = new FrameLayout(context);
+            windowLayer.setClipChildren(false);
+            windowLayer.setClipToPadding(false);
+            windowLayer.setClickable(false);
+            windowLayer.setFocusable(false);
+            windowLayer.setTag("water_lockscreen_widget_layer|window");
+            android.view.WindowManager.LayoutParams params =
+                    new android.view.WindowManager.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                    | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            android.graphics.PixelFormat.TRANSLUCENT);
+            manager.addView(windowLayer, params);
+            diagWindowManager = manager;
+            diagWindow = windowLayer;
+            diagWindowRaw = raw;
+            LockscreenDiag.record(prefs, "diagnostic window mounted");
+            windowLayer.post(() -> {
+                try {
+                    rebuild(windowLayer, windowLayer, raw, prefs);
+                    LockscreenDiag.record(prefs, "diagnostic window rendered: "
+                            + windowLayer.getWidth() + "x" + windowLayer.getHeight()
+                            + ", children=" + windowLayer.getChildCount());
+                    LockscreenDiag.flush(prefs);
+                } catch (Throwable error) {
+                    LockscreenDiag.record(prefs, "diagnostic window render failed: " + error);
+                }
+            });
+        } catch (Throwable error) {
+            LockscreenDiag.record(prefs, "diagnostic window failed: " + error);
+        }
+    }
+
+    private static void removeDiagnosticWindow(SharedPreferences prefs) {
+        FrameLayout windowLayer = diagWindow;
+        android.view.WindowManager manager = diagWindowManager;
+        diagWindow = null;
+        diagWindowManager = null;
+        diagWindowRaw = null;
+        if (windowLayer == null || manager == null) return;
+        try {
+            manager.removeViewImmediate(windowLayer);
+            LockscreenDiag.record(prefs, "diagnostic window removed");
+        } catch (Throwable error) {
+            LockscreenDiag.record(prefs, "diagnostic window removal failed: " + error);
+        }
+    }
+
+    /**
      * The shade window is the ideal host because it is full screen and outside the
      * keyguard's vertical layout. Some ROMs rename it or nest it differently, and
      * refusing to draw in that case made the feature look completely broken; fall
@@ -406,6 +489,9 @@ final class LockscreenWidgetComposer {
             }
             removeLayersExcept(host);
             final android.content.Context context = view.getContext();
+            if (!prefs.getBoolean("lockscreen_force_draw", false)) {
+                removeDiagnosticWindow(prefs);
+            }
             if (!prefs.getBoolean("lockscreen_widgets_enabled", false)) {
                 removeLayer(host);
                 LockscreenDiag.record(prefs, "apply skipped: lockscreen_widgets_enabled=false");
@@ -477,21 +563,28 @@ final class LockscreenWidgetComposer {
                     }
                 });
                 synchronized (LAYERS) { LAYERS.put(host, new WeakReference<>(layer)); }
+                LockscreenDiag.record(prefs, "layer attached: parent="
+                        + host.getClass().getSimpleName() + ", host=" + describe(host));
             }
 
             final FrameLayout target = layer;
             final long renderGeneration = unlockGeneration;
             host.post(() -> {
                 try {
-                    if (renderGeneration != unlockGeneration || getLayer(host) != target) return;
+                    if (renderGeneration != unlockGeneration || getLayer(host) != target) {
+                        LockscreenDiag.record(prefs, "render aborted: generation/layer mismatch");
+                        return;
+                    }
                     if (!host.isAttachedToWindow()) {
                         target.setVisibility(View.INVISIBLE);
                         retryWhenAttached(host, view, prefs);
+                        LockscreenDiag.record(prefs, "render aborted: host not attached");
                         return;
                     }
                     if (!prefs.getBoolean("lockscreen_widgets_enabled", false)
                             || !raw.equals(prefs.getString("lockscreen_widget_layout", "[]"))) {
                         removeLayer(host);
+                        LockscreenDiag.record(prefs, "render aborted: preference changed mid-render");
                         return;
                     }
                     if (isUnlockBlocking(view, prefs)) {
@@ -510,12 +603,17 @@ final class LockscreenWidgetComposer {
                     // SystemUI can add clock/bouncer/notification children after our
                     // overlay. A matching render signature must not skip z-order repair.
                     target.bringToFront();
+                    LockscreenDiag.record(prefs, "render pass: " + describe(host)
+                            + ", force=" + prefs.getBoolean("lockscreen_force_draw", false));
                     rebuild(host, target, raw, prefs);
                     host.invalidate();
-                    android.util.Log.i(TAG, "Lockscreen layer rendered: children="
-                            + target.getChildCount() + ", root=" + host.getWidth()
-                            + "x" + host.getHeight());
+                    if (prefs.getBoolean("lockscreen_force_draw", false)) {
+                        ensureDiagnosticWindow(context, raw, prefs);
+                    } else {
+                        removeDiagnosticWindow(prefs);
+                    }
                 } catch (Throwable error) {
+                    LockscreenDiag.record(prefs, "render threw: " + error);
                     removeLayer(host);
                     android.util.Log.e(TAG, "Lockscreen widget render failed", error);
                 }
@@ -535,6 +633,7 @@ final class LockscreenWidgetComposer {
         keyguardVisibleSignal = false;
         lastUnlockUptime = android.os.SystemClock.uptimeMillis();
         LockscreenDiag.record(null, "unlock: latch set, widgets removed for this session");
+        removeDiagnosticWindow(null);
         final java.util.ArrayList<ViewGroup> roots = new java.util.ArrayList<>();
         synchronized (LAYERS) { roots.addAll(LAYERS.keySet()); }
         synchronized (KEYGUARD_RETRIES) {
@@ -593,7 +692,8 @@ final class LockscreenWidgetComposer {
 
     private static void rebuild(ViewGroup host, FrameLayout layer, String raw,
                                 SharedPreferences prefs) {
-        if (layer.getParent() != host || host.getWidth() <= 0 || host.getHeight() <= 0) return;
+        if ((layer != host && layer.getParent() != host)
+                || host.getWidth() <= 0 || host.getHeight() <= 0) return;
         // A deferred layout pass or a late preference refresh must not recreate the
         // widgets after the unlock latch was set. Hide instead of detaching here:
         // removing a child from inside its own layout pass is not safe.
@@ -603,10 +703,15 @@ final class LockscreenWidgetComposer {
             return;
         }
         int rootW = host.getWidth(), rootH = host.getHeight();
-        String renderSignature = "water_lockscreen_widget_layer|" + raw + "|" + rootW + "x" + rootH;
+        String renderSignature = "water_lockscreen_widget_layer|v3|" + raw + "|"
+                + rootW + "x" + rootH + "|force="
+                + prefs.getBoolean("lockscreen_force_draw", false);
         // Keep the existing widget views when the data and host geometry are unchanged.
         // Clearing before this check made every subsequent apply() erase the whole layer.
         if (renderSignature.equals(layer.getTag())) return;
+        LockscreenDiag.record(prefs, "rebuild start: layer=" + layer.getWidth() + "x"
+                + layer.getHeight() + ", oldChildren=" + layer.getChildCount()
+                + ", visibility=" + layer.getVisibility());
         layer.removeAllViews();
         layer.setClipChildren(false);
         layer.setClipToPadding(false);
@@ -659,7 +764,20 @@ final class LockscreenWidgetComposer {
             lp.topMargin = Math.round(canvasTop + canvasH * y / 100f - (actualH-baseH)/2f);
             widget.setTag("water_widget:" + type + ":" + i);
             layer.addView(widget, lp);
+            LockscreenDiag.record(prefs, "widget[" + i + "] " + type + " lp="
+                    + actualW + "x" + actualH + " @" + lp.leftMargin + "," + lp.topMargin);
             rendered++;
+        }
+        // In diagnostic mode, draw an unmistakable marker on top of everything.
+        // If this frame is visible but the widgets are not, the layer mounted fine
+        // and the problem is in the widget views; if even the frame is invisible,
+        // the layer is being covered or never laid out.
+        if (prefs.getBoolean("lockscreen_force_draw", false)) {
+            View marker = new DebugFrameView(host.getContext());
+            marker.setTag("water_debug_frame");
+            layer.addView(marker, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
         }
         layer.bringToFront();
         // Do not cache an empty render: transient SystemUI state must be retried.
@@ -667,6 +785,52 @@ final class LockscreenWidgetComposer {
         LockscreenDiag.record(prefs, "rebuild: rendered=" + rendered + ", canvas="
                 + Math.round(canvasW) + "x" + Math.round(canvasH)
                 + ", host=" + rootW + "x" + rootH);
+        // One frame later: report what the layout system actually did to the views.
+        // A child that collapses to 0x0 here means the parent re-laid it out.
+        layer.post(() -> {
+            StringBuilder sizes = new StringBuilder();
+            for (int i = 0; i < layer.getChildCount(); i++) {
+                View child = layer.getChildAt(i);
+                if (i > 0) sizes.append(',');
+                sizes.append(child.getWidth()).append('x').append(child.getHeight())
+                        .append('/').append(child.getVisibility());
+            }
+            LockscreenDiag.record(prefs, "post-layout: layer=" + layer.getWidth() + "x"
+                    + layer.getHeight() + " vis=" + layer.getVisibility()
+                    + " shown=" + layer.isShown() + " alpha=" + layer.getAlpha()
+                    + " children=[" + sizes + "]");
+            LockscreenDiag.flush(prefs);
+        });
+    }
+
+    /** A bright frame that proves whether the overlay is on screen at all. */
+    private static final class DebugFrameView extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        DebugFrameView(android.content.Context context) {
+            super(context);
+            setClickable(false);
+            setFocusable(false);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float inset = dp(this, 4);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(this, 4));
+            paint.setColor(0xFFFF1744);
+            canvas.drawRect(inset, inset, w - inset, h - inset, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x33FF1744);
+            canvas.drawRect(inset, inset, w - inset, dp(this, 54), paint);
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(dp(this, 17));
+            canvas.drawText("WATER · 强制绘制已生效", w / 2f, dp(this, 36), paint);
+            paint.setTextSize(dp(this, 12));
+            canvas.drawText("看到这个框 = 图层挂载成功；看不到 = 被遮挡或未挂载",
+                    w / 2f, dp(this, 84), paint);
+        }
     }
 
     private static boolean isSupportedType(String type) {

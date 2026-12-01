@@ -74,15 +74,15 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.6 更新内容：\n\n"
-            + "• 新增「锁屏自检」：设置在锁屏编辑器底部，直接显示模块在 SystemUI 里每一步的判定结果，不用连电脑抓日志。\n"
-            + "• 修复解锁闩锁可能永久锁死的问题：此前必须收到息屏广播才允许重新绘制，收不到就一直不显示；现在「可见回调」或「息屏」任一出现即可恢复。\n"
-            + "• 新增诊断模式开关：忽略锁屏判定强行绘制，用来区分「判定挡住了」和「绘制失败」。\n"
-            + "• 找不到 NotificationShadeWindowView 时不再直接放弃，改为挂到窗口根节点，兼容改名或改结构的 ROM。\n"
-            + "• 锁屏锚点类名放宽：除 KeyguardStatusView 外，也识别 KeyguardRootView、KeyguardClockSwitch 等改写版本。\n"
-            + "• 首次扫描会记录 ROM 里所有 Keyguard / Shade / Bouncer 类名，方便定位命名差异。\n"
-            + "• 版本号 2.4.6-Release（Build 77）。\n\n"
-            + "如果锁屏仍然没有显示：打开「锁屏自检」，把「最近判定记录」截图发出来，那几行会直接指出卡在哪一步。";
+            "Water 2.4.7 更新内容：\n\n"
+            + "• 修复「诊断模式」形同虚设：强制绘制此前仍被解锁闩锁和恢复扫描两道门挡住，开了也不会画。现在从扫描、挂载到渲染全程放行。\n"
+            + "• 强制绘制开启后，锁屏会出现醒目的红色边框与「强制绘制已生效」提示：看到框 = 图层挂载成功，看不到 = 被遮挡或未挂载。\n"
+            + "• 新增独立悬浮窗渲染：若 ROM 把锁屏画在更高层窗口里盖住了小部件，强制绘制会额外在系统窗口层画一份。\n"
+            + "• 修复复制诊断日志无效：改用标准剪贴板服务，任何失败都会给出提示，记录文本也支持长按直接选择。\n"
+            + "• 判定记录细化到每个环节：图层挂载、渲染前的每一次提前退出、每个控件的实际尺寸与坐标、布局完成后的真实测量结果。\n"
+            + "• 渲染签名加入引擎版本，升级后不会再复用旧图层。\n"
+            + "• 版本号 2.4.7-Release（Build 78）。\n\n"
+            + "排查建议：开启「诊断模式」后锁屏，如果能看到红框但仍看不到控件，把诊断记录复制发出来；如果连红框都没有，说明是窗口层级问题。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -860,6 +860,9 @@ public class SettingsActivity extends Activity {
         log.setPadding(0, dp(8), 0, 0);
         // Long catppuccin-style dumps scroll horizontally instead of wrapping.
         log.setHorizontallyScrolling(true);
+        // Fallback when the clipboard service is unavailable: long-press to select
+        // the text directly instead of relying on the copy button alone.
+        log.setTextIsSelectable(true);
         box.addView(log, new LinearLayout.LayoutParams(-1, -2));
         addBox(box);
         Runnable refresh = () -> {
@@ -899,11 +902,25 @@ public class SettingsActivity extends Activity {
         actionCard("刷新自检", "重新读取模块在 SystemUI 里写下的判定记录", refresh);
         actionCard("复制诊断日志", "把整段记录放进剪贴板，方便贴出来", () -> {
             String text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
-            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
-                    getSystemService(android.content.ClipboardManager.class);
-            if (clipboard != null) {
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("水 锁屏诊断", text));
-                Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show();
+            if (text == null || text.trim().isEmpty()) {
+                Toast.makeText(this, "暂无记录：先锁屏一次，再回来复制", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String full = "Water 锁屏诊断\n功能开关="
+                    + prefs.getBoolean("lockscreen_widgets_enabled", false)
+                    + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
+                    + " · 控件数=" + readWidgetLayout().length() + "\n\n" + text;
+            try {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                        getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (clipboard == null) throw new IllegalStateException("no clipboard service");
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                        "Water 锁屏诊断", full));
+                Toast.makeText(this, "已复制 " + full.length() + " 字", Toast.LENGTH_SHORT).show();
+            } catch (Throwable error) {
+                // Never fail silently: the old button did exactly that when the
+                // clipboard service returned null on some ROMs.
+                Toast.makeText(this, "复制失败，请长按上方记录手动选择", Toast.LENGTH_LONG).show();
             }
         });
         actionCard("清空记录", "下次锁屏会重新开始记录", () -> {

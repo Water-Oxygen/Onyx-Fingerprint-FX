@@ -178,7 +178,7 @@ public class FingerprintFxEntry extends XposedModule {
                 if (generation != widgetRecoveryGeneration) return;
                 android.content.SharedPreferences prefs = remotePrefs;
                 if (prefs == null || !prefs.getBoolean("lockscreen_widgets_enabled", false)
-                        || !LockscreenWidgetComposer.allowsRecoveryScan()) return;
+                        || !LockscreenWidgetComposer.allowsRecoveryScan(prefs)) return;
                 LockscreenDiag.record(prefs, "recovery scan: reason=" + reason
                         + " delay=" + delay + "ms");
                 refreshObservedLockscreenWidgetRoots();
@@ -203,7 +203,7 @@ public class FingerprintFxEntry extends XposedModule {
                                 showBottomIndicator(null, true);
                             }
                             if (LockscreenWidgetComposer.isUnlockLatched()
-                                    && !LockscreenWidgetComposer.allowsRecoveryScan()) {
+                                    && !LockscreenWidgetComposer.allowsRecoveryScan(remotePrefs)) {
                                 // Screen-on while the session is still latched as unlocked:
                                 // do not rescan, the next real lockscreen clears the latch.
                                 Log.d(TAG, "Screen on ignored; unlock latch still held");
@@ -1638,7 +1638,7 @@ public class FingerprintFxEntry extends XposedModule {
             }
             return;
         }
-        if (!LockscreenWidgetComposer.allowsRecoveryScan()) return;
+        if (!LockscreenWidgetComposer.allowsRecoveryScan(prefs)) return;
         ArrayList<View> pending = new ArrayList<>();
         pending.add(root);
         int visited = 0, found = 0;
