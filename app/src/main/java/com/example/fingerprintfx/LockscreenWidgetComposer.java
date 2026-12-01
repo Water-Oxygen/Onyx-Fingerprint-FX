@@ -1132,7 +1132,9 @@ final class LockscreenWidgetComposer {
         return "clock".equals(type) || "analog".equals(type) || "date".equals(type)
                 || "calendar".equals(type) || "weather".equals(type) || "battery".equals(type)
                 || "text".equals(type) || "pill".equals(type) || "button".equals(type)
-                || "ring".equals(type);
+                || "ring".equals(type) || "week".equals(type) || "greeting".equals(type)
+                || "dayprogress".equals(type) || "quote".equals(type) || "music".equals(type)
+                || "divider".equals(type);
     }
 
     /**
@@ -1167,20 +1169,30 @@ final class LockscreenWidgetComposer {
         TextView t;
         if("date".equals(type)) {
             TextClock c=new TextClock(host.getContext());
-            String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM"};
+            String[] dateFormats={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE  ·  MMM d","MMMM",
+                    "MM.dd","dd / MM","EEE","MMM d, yyyy","EEEE"};
             String f=o.optString("format",dateFormats[Math.min(style,dateFormats.length-1)]);
             c.setFormat12Hour(f); c.setFormat24Hour(f);
             Typeface[] dateFaces={Typeface.create("sans-serif",0),Typeface.create("sans-serif-light",0),
                     Typeface.create("monospace",0),Typeface.create("sans-serif-medium",0),
-                    Typeface.create("serif",Typeface.BOLD)};
-            c.setTypeface(dateFaces[Math.min(style,dateFaces.length-1)]); if(style==4)c.setLetterSpacing(.04f);
+                    Typeface.create("serif",Typeface.BOLD),Typeface.create("sans-serif-thin",0),
+                    Typeface.create("serif",Typeface.ITALIC),Typeface.create("sans-serif-black",0),
+                    Typeface.create("sans-serif-condensed",0),Typeface.create("sans-serif-medium",Typeface.ITALIC)};
+            c.setTypeface(dateFaces[Math.min(style,dateFaces.length-1)]);
+            if(style==4||style==8)c.setLetterSpacing(.05f);
+            if(style==6)c.setTextScaleX(1.12f);
             t=c;
         } else {
             t=new TextView(host.getContext()); t.setText(value);
-            if(style==1)t.setTypeface(Typeface.create("sans-serif-light",0));
-            if(style==2)t.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-            if(style==3)t.setTypeface(Typeface.create("serif",0));
-            if(style==4)t.setTypeface(Typeface.create("monospace",0));
+            Typeface[] faces={Typeface.create("sans-serif",0),Typeface.create("sans-serif-light",0),
+                    Typeface.create("sans-serif-condensed",Typeface.BOLD),Typeface.create("serif",0),
+                    Typeface.create("monospace",0),Typeface.create("sans-serif-thin",0),
+                    Typeface.create("serif",Typeface.BOLD_ITALIC),Typeface.create("sans-serif-black",Typeface.ITALIC),
+                    Typeface.create("sans-serif-medium",0),Typeface.create("sans-serif-light",Typeface.ITALIC)};
+            t.setTypeface(faces[Math.min(style,faces.length-1)]);
+            if(style==6||style==7)t.setLetterSpacing(.10f);
+            if(style==5)t.setTextScaleX(1.18f);
+            if(style==9)t.setShadowLayer(dp(host,2),0,dp(host,1),0x66000000);
         }
         t.setTextColor(color); t.setTextSize(size); t.setAlpha(alpha/100f);
         t.setIncludeFontPadding(false); t.setGravity(o.optInt("gravity",Gravity.CENTER));
@@ -1261,6 +1273,7 @@ final class LockscreenWidgetComposer {
             }
         }
     }
+    /** Eight genuinely different analog dial compositions, selected by style. */
     private static final class AnalogClock extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG); final int color,bg,alpha,style;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1270,14 +1283,52 @@ final class LockscreenWidgetComposer {
         @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
         @Override protected void onDraw(Canvas canvas){
             float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.43f;
-            p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.FILL);
-            if(bg!=Color.TRANSPARENT){p.setColor(bg);canvas.drawCircle(cx,cy,r,p);}
-            p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*.045f));canvas.drawCircle(cx,cy,r,p);
-            for(int i=0;i<12;i++){double a=Math.PI*i/6-Math.PI/2;float inner=r*(i%3==0?.78f:.88f);p.setStrokeWidth(i%3==0?dp(this,2):dp(this,1));canvas.drawLine(cx+(float)Math.cos(a)*inner,cy+(float)Math.sin(a)*inner,cx+(float)Math.cos(a)*r*.94f,cy+(float)Math.sin(a)*r*.94f,p);}
-            java.util.Calendar now=java.util.Calendar.getInstance();double hour=(now.get(java.util.Calendar.HOUR)%12+now.get(java.util.Calendar.MINUTE)/60.0)*Math.PI/6-Math.PI/2;double minute=(now.get(java.util.Calendar.MINUTE)+now.get(java.util.Calendar.SECOND)/60.0)*Math.PI/30-Math.PI/2;
-            p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(Math.max(2,r*.07f));canvas.drawLine(cx,cy,cx+(float)Math.cos(hour)*r*.48f,cy+(float)Math.sin(hour)*r*.48f,p);
-            p.setStrokeWidth(Math.max(1, r*.035f));canvas.drawLine(cx,cy,cx+(float)Math.cos(minute)*r*.72f,cy+(float)Math.sin(minute)*r*.72f,p);
-            p.setStyle(Paint.Style.FILL);canvas.drawCircle(cx,cy,dp(this,3),p);
+            int st=Math.max(0,Math.min(7,style));
+            int a=Math.round(alpha*2.55f);
+            java.util.Calendar now=java.util.Calendar.getInstance();
+            double hour=(now.get(java.util.Calendar.HOUR)%12+now.get(java.util.Calendar.MINUTE)/60.0)*Math.PI/6-Math.PI/2;
+            double minute=(now.get(java.util.Calendar.MINUTE)+now.get(java.util.Calendar.SECOND)/60.0)*Math.PI/30-Math.PI/2;
+            double second=now.get(java.util.Calendar.SECOND)*Math.PI/30-Math.PI/2;
+            p.setAlpha(a);p.setStyle(Paint.Style.FILL);
+            if(st==6){
+                p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+                canvas.drawRoundRect(cx-r*1.12f,cy-r*1.12f,cx+r*1.12f,cy+r*1.12f,dp(this,14),dp(this,14),p);
+            }else if(st==7){
+                p.setColor(bg==Color.TRANSPARENT?0x44222222:bg);
+                canvas.drawCircle(cx,cy,r*1.14f,p);
+            }else if(bg!=Color.TRANSPARENT&&st!=3&&st!=4){
+                p.setColor(bg);canvas.drawCircle(cx,cy,r*1.05f,p);
+            }
+            p.setColor(color);p.setAlpha(a);p.setStyle(Paint.Style.STROKE);
+            if(st!=4){
+                p.setStrokeWidth(st==1||st==6?Math.max(2,r*.07f):Math.max(1,r*.035f));
+                canvas.drawCircle(cx,cy,r,p);
+                if(st==1||st==2||st==7){p.setStrokeWidth(Math.max(1,r*.02f));canvas.drawCircle(cx,cy,r*.86f,p);}
+            }
+            if(st==0||st==6){
+                for(int i=0;i<12;i++){double q=Math.PI*i/6-Math.PI/2;float inner=r*(i%3==0?.78f:.88f);p.setStrokeWidth(i%3==0?dp(this,2):dp(this,1));canvas.drawLine(cx+(float)Math.cos(q)*inner,cy+(float)Math.sin(q)*inner,cx+(float)Math.cos(q)*r*.94f,cy+(float)Math.sin(q)*r*.94f,p);}
+            }else if(st==1||st==7){
+                String[] roman={"XII","I","II","III","IV","V","VI","VII","VIII","IX","X","XI"};
+                p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(r*.20f);p.setTypeface(Typeface.create("serif",Typeface.BOLD));
+                for(int i=0;i<12;i++){double q=Math.PI*i/6-Math.PI/2;canvas.drawText(roman[i],cx+(float)Math.cos(q)*r*.74f,cy+(float)Math.sin(q)*r*.74f+r*.07f,p);}
+            }else if(st==2){
+                String[] nums={"12","1","2","3","4","5","6","7","8","9","10","11"};
+                p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(r*.19f);p.setTypeface(Typeface.create("sans-serif-medium",0));
+                for(int i=0;i<12;i++){double q=Math.PI*i/6-Math.PI/2;canvas.drawText(nums[i],cx+(float)Math.cos(q)*r*.70f,cy+(float)Math.sin(q)*r*.70f+r*.065f,p);}
+            }else if(st==3){
+                p.setStrokeWidth(Math.max(2,r*.10f));p.setStrokeCap(Paint.Cap.BUTT);
+                for(int i=0;i<12;i++){double q=Math.PI*i/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*r*.80f,cy+(float)Math.sin(q)*r*.80f,cx+(float)Math.cos(q)*r*.95f,cy+(float)Math.sin(q)*r*.95f,p);}
+            }else if(st==5){
+                p.setStyle(Paint.Style.FILL);
+                for(int i=0;i<60;i++){double q=Math.PI*i/30-Math.PI/2;canvas.drawCircle(cx+(float)Math.cos(q)*r*.90f,cy+(float)Math.sin(q)*r*.90f,i%5==0?dp(this,1.8f):dp(this,1f),p);}
+            }
+            p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setColor(color);p.setAlpha(a);
+            p.setStrokeWidth(Math.max(2,r*(st==3?.12f:.07f)));
+            canvas.drawLine(cx,cy,cx+(float)Math.cos(hour)*r*.48f,cy+(float)Math.sin(hour)*r*.48f,p);
+            p.setStrokeWidth(Math.max(1,r*(st==3?.08f:.035f)));
+            canvas.drawLine(cx,cy,cx+(float)Math.cos(minute)*r*.72f,cy+(float)Math.sin(minute)*r*.72f,p);
+            if(st==1||st==2||st==7){p.setStrokeWidth(Math.max(1,r*.018f));canvas.drawLine(cx,cy,cx+(float)Math.cos(second)*r*.78f,cy+(float)Math.sin(second)*r*.78f,p);}
+            p.setStyle(Paint.Style.FILL);canvas.drawCircle(cx,cy,dp(this,st==4?4f:3f),p);
         }
     }
     private static final class BatteryTile extends View {
@@ -1463,87 +1514,135 @@ final class LockscreenWidgetComposer {
         }
         @Override protected void onDraw(Canvas canvas){
             float w=getWidth(),h=getHeight();float pad=dp(this,10);
+            int st=Math.max(0,Math.min(5,style%6));
             java.util.Calendar n=java.util.Calendar.getInstance();
             if("divider".equals(type)){
-                float y=h/2f;p.setStyle(Paint.Style.FILL);
-                switch(style%4){
-                    case 1: p.setColor(color);p.setAlpha(a(.5f));
-                        for(float x=pad;x<w-pad;x+=dp(this,10))canvas.drawCircle(x,y,dp(this,1.2f),p);break;
-                    case 2: p.setColor(color);p.setAlpha(a(.7f));
-                        canvas.drawRoundRect(pad,y-dp(this,1),w-pad,y,dp(this,1),dp(this,1),p);
-                        canvas.drawRoundRect(pad,y+dp(this,3),w-pad,y+dp(this,4),dp(this,1),dp(this,1),p);break;
-                    case 3: p.setColor(color);p.setAlpha(a());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(this,2));
-                        canvas.drawLine(pad,y,w-pad,y,p);break;
-                    default: p.setColor(color);p.setAlpha(a(.4f));
-                        canvas.drawRoundRect(pad,y-dp(this,.5f),w-pad,y+dp(this,.5f),dp(this,1),dp(this,1),p);break;
-                }
+                float y=h/2f;p.setStyle(Paint.Style.FILL);p.setColor(color);
+                if(st==0){p.setAlpha(a(.4f));canvas.drawRoundRect(pad,y-dp(this,.5f),w-pad,y+dp(this,.5f),dp(this,1),dp(this,1),p);}
+                else if(st==1){p.setAlpha(a(.6f));for(float x=pad;x<w-pad;x+=dp(this,10))canvas.drawCircle(x,y,dp(this,1.2f),p);}
+                else if(st==2){p.setAlpha(a(.7f));canvas.drawRoundRect(pad,y-dp(this,1),w-pad,y,dp(this,1),dp(this,1),p);canvas.drawRoundRect(pad,y+dp(this,3),w-pad,y+dp(this,4),dp(this,1),dp(this,1),p);}
+                else if(st==3){p.setAlpha(a());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(this,3));canvas.drawLine(pad,y,w-pad,y,p);}
+                else if(st==4){p.setAlpha(a());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1.5f)));canvas.drawLine(pad,y,w*.42f,y,p);canvas.drawLine(w*.58f,y,w-pad,y,p);p.setStyle(Paint.Style.FILL);canvas.drawCircle(w/2f,y,dp(this,2.5f),p);}
+                else{p.setAlpha(a(.55f));for(float x=pad;x<w-pad;x+=dp(this,18))canvas.drawRoundRect(x,y-dp(this,1f),Math.min(x+dp(this,9),w-pad),y+dp(this,1f),dp(this,1),dp(this,1),p);}
+                p.setStyle(Paint.Style.FILL);
                 return;
             }
-            panel(canvas,w,h,style==1?18:14);
+            boolean outline="quote".equals(type)&&st==5;
+            if(outline){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1.2f)));p.setColor(color);p.setAlpha(a());canvas.drawRoundRect(dp(this,2),dp(this,2),w-dp(this,2),h-dp(this,2),dp(this,14),dp(this,14),p);}
+            else panel(canvas,w,h,st==1?22:(st==4?8:14));
             p.setStyle(Paint.Style.FILL);
             if("week".equals(type)){
-                String[] days={"日","一","二","三","四","五","六"};
+                String[] zh={"日","一","二","三","四","五","六"};
+                String[] en={"S","M","T","W","T","F","S"};
+                String[] days=st==3?en:zh;
                 int today=n.get(java.util.Calendar.DAY_OF_WEEK)-1;
                 float cell=(w-pad*2)/7f;
                 for(int i=0;i<7;i++){
                     float cx=pad+cell*(i+.5f);
-                    if(i==today){p.setColor(color);p.setAlpha(a());canvas.drawCircle(cx,h*.36f,Math.min(cell*.42f,h*.18f),p);}
+                    if(i==today){
+                        p.setColor(color);p.setAlpha(a());
+                        if(st==1)canvas.drawRoundRect(cx-cell*.42f,h*.20f,cx+cell*.42f,h*.62f,dp(this,8),dp(this,8),p);
+                        else if(st==4)canvas.drawRoundRect(cx-cell*.40f,h*.14f,cx+cell*.40f,h*.88f,dp(this,5),dp(this,5),p);
+                        else if(st==0)canvas.drawCircle(cx,h*.36f,Math.min(cell*.42f,h*.18f),p);
+                        else if(st==2)canvas.drawCircle(cx,h*.34f,Math.min(cell*.30f,h*.14f),p);
+                        else if(st==3)canvas.drawCircle(cx,h*.30f,Math.min(cell*.40f,h*.17f),p);
+                        else canvas.drawRoundRect(cx-cell*.44f,h*.24f,cx+cell*.44f,h*.56f,dp(this,4),dp(this,4),p);
+                    }
                     p.setAlpha(i==today?a():a(.6f));p.setColor(i==today?bg:color);
-                    p.setTextSize(Math.min(cell*.5f,h*.30f));p.setTextAlign(Paint.Align.CENTER);
+                    p.setTextSize(Math.min(cell*.5f,h*.28f));p.setTextAlign(Paint.Align.CENTER);
                     p.setTypeface(Typeface.create("sans-serif-medium",i==today?Typeface.BOLD:0));
                     canvas.drawText(days[i],cx,h*.44f,p);
-                    if(style>=2){p.setColor(color);p.setAlpha(a(.35f));canvas.drawCircle(cx,h*.70f,dp(this,2),p);}
+                    if(st==2){p.setColor(color);p.setAlpha(a(.4f));canvas.drawCircle(cx,h*.70f,dp(this,2),p);}
+                    else if(st==5){p.setColor(color);p.setAlpha(i==today?a():a(.5f));p.setTextSize(Math.max(dp(this,7),h*.16f));
+                        canvas.drawText(String.valueOf(i+1),cx,h*.82f,p);}
                 }
             }else if("greeting".equals(type)){
                 int hour=n.get(java.util.Calendar.HOUR_OF_DAY);
                 String greet=hour<6?"夜深了":hour<11?"早上好":hour<14?"中午好":hour<18?"下午好":"晚上好";
-                if(style==1)greet=greet+" ✦";
-                else if(style==2)greet="✦ "+greet;
-                else if(style==3)greet=greet.toUpperCase(java.util.Locale.getDefault());
-                p.setColor(color);p.setAlpha(a());p.setTextAlign(style==2?Paint.Align.LEFT:Paint.Align.CENTER);
-                p.setTextSize(Math.max(dp(this,12),h*.44f));
-                p.setTypeface(Typeface.create(style==3?"serif":"sans-serif-medium",style==3?0:Typeface.BOLD));
-                canvas.drawText(greet,style==2?pad:w/2f,h*.58f,p);
-                p.setAlpha(a(.6f));p.setTextSize(Math.max(dp(this,8),h*.16f));
-                canvas.drawText(new java.text.SimpleDateFormat("MM月dd日 EEEE",java.util.Locale.CHINA).format(n.getTime()),
-                        style==2?pad:w/2f,h*.82f,p);
+                if(st==1)greet=greet+" ✦";
+                else if(st==2)greet="✦ "+greet;
+                else if(st==3)greet=greet.toUpperCase(java.util.Locale.getDefault());
+                boolean left=st==2||st==4;
+                p.setColor(color);p.setAlpha(a());p.setTextAlign(left?Paint.Align.LEFT:Paint.Align.CENTER);
+                if(st==5){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1f)));}
+                p.setTextSize(Math.max(dp(this,12),h*(st==4?.40f:.44f)));
+                p.setTypeface(Typeface.create(st==3?"serif":"sans-serif-medium",st==3?0:Typeface.BOLD));
+                canvas.drawText(greet,left?pad:w/2f,h*.58f,p);
+                p.setStyle(Paint.Style.FILL);p.setAlpha(a(.6f));p.setTextSize(Math.max(dp(this,8),h*.16f));
+                String sub=st==4?new java.text.SimpleDateFormat("HH:mm  ·  EEEE",java.util.Locale.CHINA).format(n.getTime())
+                        :new java.text.SimpleDateFormat("MM月dd日 EEEE",java.util.Locale.CHINA).format(n.getTime());
+                canvas.drawText(sub,left?pad:w/2f,h*.82f,p);
             }else if("dayprogress".equals(type)){
                 int min=n.get(java.util.Calendar.HOUR_OF_DAY)*60+n.get(java.util.Calendar.MINUTE);
                 float ratio=min/1440f;
                 p.setColor(color);p.setAlpha(a());p.setTextAlign(Paint.Align.LEFT);
-                p.setTextSize(Math.max(dp(this,10),h*.30f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
-                canvas.drawText(Math.round(ratio*100)+"% 今日",pad,h*.40f,p);
-                float t=h*.62f,b=h*.78f,l=pad,r=w-pad;
-                p.setColor(color);p.setAlpha(a(.25f));canvas.drawRoundRect(l,t,r,b,dp(this,5),dp(this,5),p);
-                p.setColor(color);p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*ratio,b,dp(this,5),dp(this,5),p);
-                if(style>=1){p.setColor(bg==Color.TRANSPARENT?Color.WHITE:bg);canvas.drawCircle(l+(r-l)*ratio,(t+b)/2,dp(this,3),p);}
+                if(st==3){
+                    p.setTextSize(Math.max(dp(this,20),h*.62f));p.setTypeface(Typeface.create("sans-serif-light",0));
+                    p.setTextAlign(Paint.Align.CENTER);canvas.drawText(Math.round(ratio*100)+"%",w/2f,h*.60f,p);
+                    p.setAlpha(a(.55f));p.setTextSize(Math.max(dp(this,8),h*.14f));
+                    canvas.drawText("今日已过",w/2f,h*.84f,p);
+                }else if(st==5){
+                    float cx=w/2f,cy=h*.52f,rr=Math.min(w,h)*.30f;
+                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(2,rr*.16f));p.setAlpha(a(.25f));
+                    canvas.drawCircle(cx,cy,rr,p);
+                    p.setAlpha(a());canvas.drawArc(cx-rr,cy-rr,cx+rr,cy+rr,-90,360*ratio,false,p);
+                    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(Math.max(dp(this,9),h*.22f));
+                    canvas.drawText(Math.round(ratio*100)+"%",cx,cy+h*.07f,p);
+                }else{
+                    p.setTextSize(Math.max(dp(this,10),h*(st==2?.22f:.30f)));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                    canvas.drawText(Math.round(ratio*100)+"% 今日",pad,h*.40f,p);
+                    float t=st==2?h*.70f:h*.62f,bb=st==2?h*.73f:h*.78f,l=pad,r=w-pad;
+                    if(st==4){
+                        float seg=(r-l)/10f;
+                        for(int k=0;k<10;k++){p.setAlpha(k<ratio*10?a():a(.2f));canvas.drawRoundRect(l+seg*k+dp(this,1),t,l+seg*(k+1)-dp(this,1),bb,dp(this,2),dp(this,2),p);}
+                    }else{
+                        p.setAlpha(a(.25f));canvas.drawRoundRect(l,t,r,bb,dp(this,5),dp(this,5),p);
+                        p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*ratio,bb,dp(this,5),dp(this,5),p);
+                        if(st==1){p.setColor(bg==Color.TRANSPARENT?Color.WHITE:bg);canvas.drawCircle(l+(r-l)*ratio,(t+bb)/2,dp(this,3),p);}
+                    }
+                }
             }else if("quote".equals(type)){
                 String text=label.isEmpty()?"Stay hungry, stay foolish.":label;
-                p.setColor(color);p.setAlpha(a(.55f));p.setTextAlign(Paint.Align.LEFT);
-                p.setTextSize(h*.52f);p.setTypeface(Typeface.create("serif",Typeface.BOLD));
-                canvas.drawText("“",pad,h*.42f,p);
-                p.setAlpha(a());p.setTextSize(Math.max(dp(this,10),h*(style==1?.30f:.24f)));
-                p.setTypeface(Typeface.create(style==2?"monospace":"serif",style==3?Typeface.ITALIC:0));
-                int max=18;if(text.length()>max)text=text.substring(0,max-1)+"…";
-                canvas.drawText(text,pad+h*.18f,h*.60f,p);
-                if(style>=2){p.setAlpha(a(.5f));p.setTextSize(Math.max(dp(this,8),h*.14f));
-                    canvas.drawText("— WATER",pad+h*.18f,h*.84f,p);}
+                int max=st==1?12:18;if(text.length()>max)text=text.substring(0,max-1)+"…";
+                boolean center=st==4;
+                p.setColor(color);p.setAlpha(center?a():a(.55f));p.setTextAlign(Paint.Align.LEFT);
+                if(!center){p.setTextSize(h*.52f);p.setTypeface(Typeface.create("serif",Typeface.BOLD));canvas.drawText("“",pad,h*.42f,p);}
+                p.setAlpha(a());p.setTextAlign(center?Paint.Align.CENTER:Paint.Align.LEFT);
+                p.setTextSize(Math.max(dp(this,10),h*(st==1?.34f:st==4?.26f:.24f)));
+                p.setTypeface(Typeface.create(st==2?"monospace":"serif",st==3?Typeface.ITALIC:0));
+                canvas.drawText(text,center?w/2f:pad+h*.18f,center?h*.52f:h*.60f,p);
+                if(st==2||st==3||st==5){p.setAlpha(a(.5f));p.setTextSize(Math.max(dp(this,8),h*.14f));
+                    p.setTextAlign(Paint.Align.RIGHT);canvas.drawText("— WATER",w-pad,h*.86f,p);}
             }else if("music".equals(type)){
                 String title=label.isEmpty()?"Not Playing":label;
+                int max=14;if(title.length()>max)title=title.substring(0,max-1)+"…";
                 p.setColor(color);p.setAlpha(a());p.setTextAlign(Paint.Align.LEFT);
-                p.setTextSize(h*.40f);p.setTypeface(Typeface.create("sans-serif",0));
-                canvas.drawText(style==1?"♫":"▶",pad,h*.52f,p);
-                p.setTextSize(Math.max(dp(this,10),h*.26f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
-                int max=16;if(title.length()>max)title=title.substring(0,max-1)+"…";
-                canvas.drawText(title,pad+h*.34f,h*.50f,p);
-                float t=h*.70f,b=h*.76f,l=pad+h*.34f,r=w-pad;
-                p.setAlpha(a(.3f));canvas.drawRoundRect(l,t,r,b,dp(this,3),dp(this,3),p);
-                p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*.35f,b,dp(this,3),dp(this,3),p);
-                if(style>=2){p.setAlpha(a(.7f));p.setTextSize(Math.max(dp(this,8),h*.14f));p.setTextAlign(Paint.Align.RIGHT);
-                    canvas.drawText("1:23 / 3:45",r,h*.92f,p);}
+                if(st==4){
+                    float side=Math.min(w*.34f,h*.76f);
+                    p.setAlpha(Math.round(a(.35f)));canvas.drawRoundRect(pad,h*.14f,pad+side,h*.14f+side,dp(this,10),dp(this,10),p);
+                    p.setAlpha(a());p.setTextSize(side*.46f);p.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText("♫",pad+side/2f,h*.14f+side*.68f,p);
+                    p.setTextAlign(Paint.Align.LEFT);p.setTextSize(Math.max(dp(this,9),h*.20f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                    canvas.drawText(title,pad+side+dp(this,10),h*.50f,p);
+                    p.setAlpha(a(.55f));p.setTextSize(Math.max(dp(this,8),h*.13f));p.setTypeface(Typeface.create("sans-serif",0));
+                    canvas.drawText("WATER MUSIC",pad+side+dp(this,10),h*.72f,p);
+                }else{
+                    p.setTextSize(h*(st==3?.44f:.40f));p.setTypeface(Typeface.create("sans-serif",0));
+                    canvas.drawText(st==1?"♫":"▶",pad,h*.52f,p);
+                    if(st!=3){
+                        p.setTextSize(Math.max(dp(this,10),h*(st==5?.30f:.26f)));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                        canvas.drawText(title,pad+h*.34f,h*(st==5?.46f:.50f),p);
+                        float t=h*.70f,bb=h*.76f,l=pad+h*.34f,r=w-pad;
+                        p.setAlpha(a(.3f));canvas.drawRoundRect(l,t,r,bb,dp(this,3),dp(this,3),p);
+                        p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*.35f,bb,dp(this,3),dp(this,3),p);
+                        if(st==2||st==5){p.setAlpha(a(.7f));p.setTextSize(Math.max(dp(this,8),h*.14f));p.setTextAlign(Paint.Align.RIGHT);
+                            canvas.drawText("1:23 / 3:45",r,h*.92f,p);}
+                    }
+                }
             }
         }
     }
+    /** Eight distinct calendar compositions, not just eight font sizes. */
     private static final class CalendarTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1551,13 +1650,146 @@ final class LockscreenWidgetComposer {
         CalendarTile(android.content.Context c,int color,int bg,int alpha,int style){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;}
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
         @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
-        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(this,14),dp(this,14),p);java.util.Calendar n=java.util.Calendar.getInstance();p.setColor(color);p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.48f);canvas.drawText(String.valueOf(n.get(java.util.Calendar.DAY_OF_MONTH)),w*.5f,h*.58f,p);p.setTextSize(h*.17f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(new java.text.SimpleDateFormat("EEE · MMM",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),w*.5f,h*.82f,p);}
+        @Override protected void onDraw(Canvas canvas){
+            float w=getWidth(),h=getHeight();
+            int st=Math.max(0,Math.min(7,style));
+            int a=Math.round(alpha*2.55f);
+            java.util.Calendar n=java.util.Calendar.getInstance();
+            int day=n.get(java.util.Calendar.DAY_OF_MONTH);
+            String month=new java.text.SimpleDateFormat("MMM",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault());
+            String week=new java.text.SimpleDateFormat("EEE",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault());
+            String fullMonth=new java.text.SimpleDateFormat("MMMM",java.util.Locale.getDefault()).format(n.getTime());
+            int weekNo=n.get(java.util.Calendar.WEEK_OF_YEAR);
+            p.setAlpha(a);p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);
+            if(st==0||st==1||st==2||st==4||st==5||st==6){
+                p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+                canvas.drawRoundRect(0,0,w,h,dp(this,st==4?24f:14f),dp(this,st==4?24f:14f),p);
+            }
+            if(st==3){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1.5f)));p.setColor(color);
+                canvas.drawRoundRect(dp(this,2),dp(this,2),w-dp(this,2),h-dp(this,2),dp(this,14),dp(this,14),p);
+            }
+            p.setStyle(Paint.Style.FILL);p.setAlpha(a);p.setColor(color);
+            if(st==0){
+                p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.48f);
+                canvas.drawText(String.valueOf(day),w*.5f,h*.58f,p);
+                p.setTextSize(h*.17f);p.setTypeface(Typeface.create("sans-serif-medium",0));
+                canvas.drawText(week+" · "+month,w*.5f,h*.82f,p);
+            }else if(st==1){
+                p.setTextSize(Math.max(dp(this,7),h*.12f));p.setTypeface(Typeface.create("sans-serif-medium",0));
+                String[] heads={"S","M","T","W","T","F","S"};
+                float cell=w/7f;
+                for(int k=0;k<7;k++)canvas.drawText(heads[k],cell*(k+.5f),h*.22f,p);
+                int first=n.get(java.util.Calendar.DAY_OF_WEEK)-1;
+                int days=n.getActualMaximum(java.util.Calendar.DAY_OF_MONTH);
+                for(int d=1;d<=days;d++){
+                    int col=(first+d-1)%7,row=(first+d-1)/7;
+                    float dx=cell*(col+.5f),dy=h*.38f+row*h*.11f;
+                    if(d==day){p.setAlpha(a);canvas.drawCircle(dx,dy-h*.03f,Math.min(cell*.36f,h*.055f),p);p.setColor(bg==Color.TRANSPARENT?Color.BLACK:bg);}
+                    else p.setAlpha(Math.round(a*.75f));
+                    canvas.drawText(String.valueOf(d),dx,dy,p);
+                    if(d==day)p.setColor(color);
+                }
+            }else if(st==2){
+                p.setTypeface(Typeface.create("sans-serif-light",0));p.setTextSize(h*.34f);
+                canvas.drawText(fullMonth,w*.5f,h*.44f,p);
+                p.setTextSize(h*.28f);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                canvas.drawText(String.valueOf(day),w*.5f,h*.80f,p);
+            }else if(st==3){
+                p.setTypeface(Typeface.create("sans-serif",0));p.setTextSize(h*.52f);
+                canvas.drawText(String.valueOf(day),w*.5f,h*.62f,p);
+                p.setTextSize(h*.14f);p.setTypeface(Typeface.create("sans-serif-medium",0));
+                canvas.drawText(month,w*.5f,h*.84f,p);
+            }else if(st==4){
+                float badge=Math.min(w,h)*.38f;float bx=w*.26f,by=h*.50f;
+                p.setAlpha(Math.round(a*.85f));canvas.drawCircle(bx,by,badge,p);
+                p.setColor(bg==Color.TRANSPARENT?Color.BLACK:bg);p.setAlpha(a);
+                p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(badge*.85f);
+                canvas.drawText(String.valueOf(day),bx,by+badge*.30f,p);
+                p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(Math.max(dp(this,9),h*.20f));
+                p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                canvas.drawText(week,w*.52f,h*.46f,p);
+                p.setAlpha(Math.round(a*.7f));p.setTextSize(Math.max(dp(this,8),h*.14f));
+                canvas.drawText(fullMonth,w*.52f,h*.68f,p);
+            }else if(st==5){
+                p.setAlpha(Math.round(a*.8f));canvas.drawRoundRect(dp(this,4),h*.12f,dp(this,9),h*.88f,dp(this,3),dp(this,3),p);
+                p.setAlpha(a);p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
+                p.setTextSize(h*.50f);canvas.drawText(String.valueOf(day),w*.20f,h*.58f,p);
+                p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextSize(h*.17f);
+                canvas.drawText(week+"  "+month,w*.20f,h*.82f,p);
+            }else if(st==6){
+                p.setTextAlign(Paint.Align.LEFT);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                p.setTextSize(h*.30f);canvas.drawText(String.valueOf(day)+"  "+month,w*.10f,h*.44f,p);
+                p.setAlpha(Math.round(a*.65f));p.setTextSize(h*.16f);p.setTypeface(Typeface.create("sans-serif",0));
+                canvas.drawText(week+"   ·   第 "+weekNo+" 周",w*.10f,h*.74f,p);
+            }else{
+                p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(h*.84f);
+                canvas.drawText(String.valueOf(day),w*.5f,h*.80f,p);
+            }
+        }
     }
+    /** Eight distinct weather compositions. */
     private static final class WeatherTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);final int color,bg,alpha,style;final String label;
         WeatherTile(android.content.Context c,int color,int bg,int alpha,int style,String label){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.label=label==null?"天气":label;}
-        @Override protected void onDraw(Canvas canvas){float w=getWidth(),h=getHeight();p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.FILL);p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);canvas.drawRoundRect(0,0,w,h,dp(this,14),dp(this,14),p);p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(h*.48f);canvas.drawText("☼",dp(this,10),h*.58f,p);p.setTextSize(h*.2f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(label,dp(this,10),h*.83f,p);}
+        @Override protected void onDraw(Canvas canvas){
+            float w=getWidth(),h=getHeight();
+            int st=Math.max(0,Math.min(7,style));
+            int a=Math.round(alpha*2.55f);
+            String icon="☼";
+            String temp=label.isEmpty()?"26°":label;
+            p.setAlpha(a);p.setStyle(Paint.Style.FILL);
+            if(st!=2&&st!=7&&st!=3){
+                p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+                canvas.drawRoundRect(0,0,w,h,dp(this,14),dp(this,14),p);
+            }
+            if(st==6){
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1.2f)));p.setColor(color);
+                canvas.drawRoundRect(dp(this,2),dp(this,2),w-dp(this,2),h-dp(this,2),dp(this,14),dp(this,14),p);
+            }
+            p.setStyle(Paint.Style.FILL);p.setAlpha(a);p.setColor(color);p.setTextAlign(Paint.Align.LEFT);
+            if(st==0){
+                p.setTextSize(h*.48f);canvas.drawText(icon,dp(this,10),h*.58f,p);
+                p.setTextSize(h*.20f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(label,dp(this,10),h*.83f,p);
+            }else if(st==1){
+                p.setTextSize(h*.46f);canvas.drawText(icon,dp(this,12),h*.52f,p);
+                p.setTextAlign(Paint.Align.RIGHT);p.setTextSize(h*.40f);p.setTypeface(Typeface.create("sans-serif-light",0));
+                canvas.drawText(temp,w-dp(this,12),h*.52f,p);
+                p.setTextAlign(Paint.Align.LEFT);p.setAlpha(Math.round(a*.7f));p.setTextSize(h*.14f);
+                p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText("晴 ·  H:29°  L:18°",dp(this,12),h*.82f,p);
+            }else if(st==2){
+                p.setTextSize(h*.26f);p.setTypeface(Typeface.create("sans-serif-light",0));
+                canvas.drawText(label,dp(this,6),h*.56f,p);
+                p.setAlpha(Math.round(a*.45f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1f)));
+                canvas.drawLine(dp(this,6),h*.70f,w-dp(this,6),h*.70f,p);
+            }else if(st==3){
+                p.setTextAlign(Paint.Align.CENTER);p.setTextSize(h*.86f);canvas.drawText(icon,w*.5f,h*.76f,p);
+            }else if(st==4){
+                p.setTextSize(h*.52f);canvas.drawText(icon,dp(this,12),h*.62f,p);
+                p.setTextSize(h*.22f);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                canvas.drawText(temp,w*.36f,h*.46f,p);
+                p.setAlpha(Math.round(a*.7f));p.setTextSize(h*.15f);p.setTypeface(Typeface.create("sans-serif",0));
+                canvas.drawText("晴转多云",w*.36f,h*.72f,p);
+            }else if(st==5){
+                p.setTextAlign(Paint.Align.CENTER);p.setTypeface(Typeface.create("sans-serif-light",0));p.setTextSize(h*.62f);
+                canvas.drawText(temp,w*.5f,h*.64f,p);
+                p.setAlpha(Math.round(a*.65f));p.setTextSize(h*.14f);p.setTypeface(Typeface.create("sans-serif-medium",0));
+                canvas.drawText(label,w*.5f,h*.86f,p);
+            }else if(st==6){
+                p.setTextSize(h*.42f);canvas.drawText(icon,dp(this,12),h*.56f,p);
+                p.setTextSize(h*.20f);p.setTypeface(Typeface.create("sans-serif-medium",0));canvas.drawText(label,dp(this,10)+h*.45f,h*.83f,p);
+            }else{
+                p.setTextSize(h*.40f);canvas.drawText(icon,dp(this,10),h*.58f,p);
+                p.setAlpha(Math.round(a*.5f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1f)));
+                canvas.drawLine(w*.38f,h*.28f,w*.38f,h*.74f,p);
+                p.setStyle(Paint.Style.FILL);p.setAlpha(a);p.setTextSize(h*.24f);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                canvas.drawText(temp,w*.44f,h*.52f,p);
+                p.setAlpha(Math.round(a*.7f));p.setTextSize(h*.14f);p.setTypeface(Typeface.create("sans-serif",0));
+                canvas.drawText(label,w*.44f,h*.76f,p);
+            }
+        }
     }
+    /** Ten distinct decorative ring compositions. */
     private static final class Ring extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int c,b,a,s;
@@ -1566,12 +1798,26 @@ final class LockscreenWidgetComposer {
         }
         @Override protected void onDraw(Canvas canvas){
             float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(getWidth(),getHeight())*.42f;
-            p.setAlpha(Math.round(a*2.55f));
-            if(b!=Color.TRANSPARENT){p.setColor(b);p.setStyle(Paint.Style.FILL);canvas.drawCircle(x,y,r,p);}
-            p.setColor(c);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,r*(s==1?.1f:.045f)));
-            canvas.drawCircle(x,y,r,p);
-            if(s==2||s==3)canvas.drawCircle(x,y,r*.72f,p);
-            if(s==4){p.setStrokeWidth(Math.max(1,r*.08f));canvas.drawArc(x-r,y-r,x+r,y+r,205,110,false,p);}
+            int st=Math.max(0,Math.min(9,s));
+            int al=Math.round(a*2.55f);
+            p.setAlpha(al);
+            if((st==3||st==8)&&b!=Color.TRANSPARENT){p.setColor(b);p.setStyle(Paint.Style.FILL);canvas.drawCircle(x,y,r*1.06f,p);}
+            p.setColor(c);p.setStyle(Paint.Style.STROKE);
+            if(st==0){p.setStrokeWidth(Math.max(1,r*.045f));canvas.drawCircle(x,y,r,p);}
+            else if(st==1){p.setStrokeWidth(Math.max(2,r*.14f));canvas.drawCircle(x,y,r,p);}
+            else if(st==2){p.setStrokeWidth(Math.max(1,r*.04f));canvas.drawCircle(x,y,r,p);p.setAlpha(Math.round(al*.5f));canvas.drawCircle(x,y,r*.68f,p);}
+            else if(st==3){p.setStrokeWidth(Math.max(1,r*.035f));canvas.drawCircle(x,y,r,p);p.setAlpha(Math.round(al*.55f));canvas.drawCircle(x,y,r*.72f,p);}
+            else if(st==4){p.setStrokeWidth(Math.max(1,r*.035f));canvas.drawCircle(x,y,r,p);p.setStrokeWidth(Math.max(2,r*.10f));canvas.drawArc(x-r,y-r,x+r,y+r,205,110,false,p);}
+            else if(st==5){p.setStrokeWidth(Math.max(2,r*.09f));canvas.drawArc(x-r,y-r,x+r,y+r,-90,290,false,p);}
+            else if(st==6){p.setStrokeWidth(Math.max(2,r*.11f));canvas.drawCircle(x,y,r,p);p.setAlpha(Math.round(al*.55f));p.setStrokeWidth(Math.max(1,r*.05f));canvas.drawCircle(x,y,r*.70f,p);}
+            else if(st==7){
+                p.setStyle(Paint.Style.FILL);
+                for(int i=0;i<36;i++){double q=Math.PI*2*i/36-Math.PI/2;canvas.drawCircle(x+(float)Math.cos(q)*r,y+(float)Math.sin(q)*r,Math.max(1,r*.045f),p);}
+            }
+            else if(st==8){p.setStrokeWidth(Math.max(1,r*.035f));canvas.drawCircle(x,y,r,p);p.setAlpha(Math.round(al*.7f));canvas.drawCircle(x,y,r*.76f,p);p.setAlpha(Math.round(al*.4f));canvas.drawCircle(x,y,r*.52f,p);}
+            else {p.setStrokeWidth(Math.max(2,r*.10f));canvas.drawArc(x-r,y-r,x+r,y+r,180,180,false,p);p.setAlpha(Math.round(al*.35f));canvas.drawArc(x-r,y-r,x+r,y+r,0,180,false,p);}
+            p.setStyle(Paint.Style.FILL);p.setAlpha(al);
+            if(st==1||st==6)canvas.drawCircle(x,y,Math.max(1,r*.06f),p);
         }
     }
     private static int color(String s,int fallback){try{return Color.parseColor(s);}catch(Throwable e){return fallback;}}

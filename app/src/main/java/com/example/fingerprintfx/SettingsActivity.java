@@ -74,16 +74,17 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.11 更新内容：\n\n"
-            + "• 图案解锁页隐藏改成开关：「锁屏编辑器 → 图案 / PIN 解锁页隐藏小部件」，默认开启。关掉后小部件在图案、PIN、密码解锁页也照常显示，返回锁屏时钟页恢复如常，照顾想在解锁页也看到小部件的用户。\n"
-            + "• 一次性新增 6 类锁屏小部件：一周日历、时段问候语、今日进度条、引言卡片、音乐卡片、装饰分隔线，每类都有多套独立样式。\n"
-            + "• 样式大幅扩充：数字时钟 10 → 16 套（新增描边海报、双色分块、环形刻度等），电量条 3 → 8 套（横向 / 磨砂 / 极简百分比 / 竖向 / 环形 / 分段刻度 / 胶囊 / 双线仪表），日期、文字、胶囊、圆环也都加了新样式。\n"
-            + "• 充电条小部件现在支持逐项调色：进度条颜色、充电时进度条颜色、闪电图标颜色、轨道底色、百分比文字颜色、背景色，共 6 项，每项都有 16 色色板 + 自定义 #AARRGGBB 输入。\n"
-            + "• 新增「充电时进度条颜色」：充电状态下进度条会单独换成你选的颜色，未充电时仍用普通进度条颜色，一眼分辨是否在充电。\n"
-            + "• 通用颜色选择器：所有控件（不只电量条）的文字与背景色都能用色板或自定义 HEX 精确调节。\n"
-            + "• 预览画布同步支持全部新控件与新样式，编辑前就能看到大致效果。\n"
-            + "• 版本号 2.4.11-Release（Build 82）。\n\n"
-            + "说明：图案页隐藏开关在「锁屏编辑器」里；充电条颜色在「可视化预览 → 点选电量条 → 编辑」里。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            "Water 2.4.12 更新内容：\n\n"
+            + "• 修好「切换样式预设根本没变化」：模拟时钟、日历卡片、天气卡片之前完全没读取样式值，圆环只认前 5 套，所以怎么切都还是老样子。现在这些控件都按样式真正画出不同布局。\n"
+            + "• 修好「新加的小部件根本不显示」：类型白名单漏了周历、问候语、今日进度、引言卡、音乐卡、分隔线 6 类，会被直接跳过；现已补上，添加后正常渲染。\n"
+            + "• 预览画布也按样式实时区分：以前预览里所有控件都画成同一个样子，切样式看不出区别；现在每种样式在预览里都有明显不同的示意。\n"
+            + "• 样式数量大幅增加，尽量做到高度自定义：模拟时钟 5 → 8 套（罗马数字 / 双圈数字 / 粗刻度 / 无刻度 / 点阵 / 方盘 / 夜光），日历 5 → 8 套（紧凑月历 / 圆形徽章 / 竖条 / 双行 / 极简大字等），天气 5 → 8 套（信息卡 / 大图标 / 温度大字 / 描边 / 横向分栏等），圆环 8 → 10 套，日期与文字 7 → 10 套，胶囊 7 → 10 套，周历 / 问候 / 进度 / 引言 / 音乐 / 分隔线各 4 → 6 套。\n"
+            + "• 图标吸附间距下限从 -40 放宽到 -300 dp，左右 / 上下内边距到 -300 dp，图标上下偏移到 -400 dp，设置页与渲染层两端同步，不再出现「调了等于没调」。\n"
+            + "• 修好「数值调到太低整个 Dock 失效」：极端负间距会让图标组宽度变成负数、图标倒序乱飞，现在保底正向步进，怎么调都稳。\n"
+            + "• 修好 Dock 位置莫名偏移：图标基准位置原来是从当前屏幕坐标反推的，桌面动画一改位移就逐次累积漂移；现在改用不受动画影响的布局坐标，位置稳定。\n"
+            + "• 修好「手势回桌面图标飞回旧位置」：回到桌面时桌面的过渡动画会把图标临时放回开启 Dock 前的散开位置，再被拉回，看着割裂。现在逐帧把 Dock 图标固定在排好后的位置，动画不再把它们拽回去。\n"
+            + "• 版本号 2.4.12-Release（Build 83）。\n\n"
+            + "说明：图标间距与偏移在「Dock 底座」设置里；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -930,7 +931,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.11 锁屏诊断\n功能开关="
+            String full = "Water 2.4.12 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1034,7 +1035,7 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.11-Release (Build 82) 运行日志\n"
+        return "Water 2.4.12-Release (Build 83) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
@@ -1065,7 +1066,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.11 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.12 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1078,32 +1079,32 @@ public class SettingsActivity extends Activity {
     private void showWidgetPresets(JSONObject item,Runnable done){
         String type=item.optString("type","text"); String[] names;
         if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点","描边海报","双色分块","纵向叠字","霓虹空心","环形刻度","极简日期"};
-        else if("analog".equals(type)) names=new String[]{"极简刻度","经典表盘","双圈表盘","粗刻度","无刻度极简"};
-        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑日历","月份强调","描边卡","圆角强调"};
-        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气","大图标","双行信息"};
+        else if("analog".equals(type)) names=new String[]{"极简刻度","经典罗马","双圈数字","粗刻度","无刻度极简","点阵表盘","方形表盘","夜光罗马"};
+        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑月历","月份强调","描边卡","圆形徽章","竖条日历","双行信息","极简数字"};
+        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气","大图标","双行信息","温度大字","描边无底","横向分栏"};
         else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比","竖向电量条","环形电量","分段刻度","胶囊电量","双线仪表"};
-        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份","带点日期","等宽数字"};
-        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技","超细描边","宽字距"};
-        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签","大圆胶囊","细描边"};
-        else if("week".equals(type)) names=new String[]{"中文周历","圆角周历","带圆点周历","英文周历"};
-        else if("greeting".equals(type)) names=new String[]{"标准问候","加星标","左对齐","衬线大写"};
-        else if("dayprogress".equals(type)) names=new String[]{"纯进度条","带游标","细线版","大字版"};
-        else if("quote".equals(type)) names=new String[]{"经典引言","大字引言","等宽引言","斜体引言"};
-        else if("music".equals(type)) names=new String[]{"播放卡片","音符卡片","带时长","极简播放"};
-        else if("divider".equals(type)) names=new String[]{"细线","圆点虚线","双线","粗线"};
-        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环","缺口环","双环加粗","点线环"};
+        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份","带点日期","等宽数字","星期缩写","完整日期","斜体星期"};
+        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技","超细描边","宽字距","衬线斜体","黑体斜体","细斜体"};
+        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签","大圆胶囊","细描边","衬线标签","等宽标签","宽字距胶囊"};
+        else if("week".equals(type)) names=new String[]{"中文周历","圆角周历","带圆点周历","英文周历","竖条高亮","上下双行"};
+        else if("greeting".equals(type)) names=new String[]{"标准问候","加星标","左对齐","衬线大写","双行带时间","描边空心字"};
+        else if("dayprogress".equals(type)) names=new String[]{"纯进度条","带游标","细线版","大字版","分段刻度","环形进度"};
+        else if("quote".equals(type)) names=new String[]{"经典引言","大字引言","等宽引言","斜体引言","居中引言","描边引言"};
+        else if("music".equals(type)) names=new String[]{"播放卡片","音符卡片","带时长","极简播放","大封面","进度大字"};
+        else if("divider".equals(type)) names=new String[]{"细线","圆点虚线","双线","粗线","中点菱形","分段短线"};
+        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环","缺口环","双环加粗","点线环","三环同心","上下半环"};
         new M3DialogBuilder().setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
                 if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58}; item.put("size",at(z,n)); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9||n==11||n==12||n==15?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm"}; item.put("format",at(clockFormats,n)); item.put("weight",at(new int[]{600,300,500,500,500,300,400,700,300,800,700,600,500,700,400,300},n)); item.put("shadow",n==0||n==9||n==10||n==13);}
-                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM","MM.dd","dd / MM"}; item.put("format",at(f,n)); item.put("size",at(new int[]{17,15,16,18,24,18,17},n)); item.put("h",14);}
-                else if("text".equals(type)){item.put("size",at(new int[]{18,20,24,22,18,17,19},n));}
+                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM","MM.dd","dd / MM","EEE","MMM d, yyyy","EEEE"}; item.put("format",at(f,n)); item.put("size",at(new int[]{17,15,16,18,24,18,17,20,17,19},n)); item.put("h",14);}
+                else if("text".equals(type)){item.put("size",at(new int[]{18,20,24,22,18,17,19,22,21,18},n));}
                 else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
-                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",at(new String[]{"#55333333","#66333333","#55333333","#44333333","#55444444"},n));}
-                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",at(new String[]{"#55333333","#66333333","#44333333","#55444444","#66333333"},n));}
+                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",at(new String[]{"#55333333","#66333333","#55333333","#00333333","#55444444","#55333333","#44333333","#00000000"},n));}
+                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",at(new String[]{"#55333333","#66333333","#44333333","#55444444","#66333333","#55333333","#00333333","#44333333"},n));}
                 else if("battery".equals(type)){item.put("w",n==4?26:(n==3?36:48));item.put("h",n==4?26:(n==3?24:14));item.put("background","#55333333");}
-                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333","#FF2196F3","#00333333"}; item.put("background",at(bg,n)); item.put("radius",at(new int[]{28,16,28,22,12,30,20},n)); item.put("stroke",n==2||n==6); item.put("strokeColor","#99FFFFFF"); item.put("size",at(new int[]{15,16,15,16,13,17,14},n)); item.put("h",12);}
+                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333","#FF2196F3","#00333333","#55444444","#FF3F51B5","#66333333"}; item.put("background",at(bg,n)); item.put("radius",at(new int[]{28,16,28,22,12,30,20,18,14,26},n)); item.put("stroke",n==2||n==6); item.put("strokeColor","#99FFFFFF"); item.put("size",at(new int[]{15,16,15,16,13,17,14,15,14,16},n)); item.put("h",12);}
                 else if("week".equals(type)||"greeting".equals(type)||"dayprogress".equals(type)
-                        ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h","divider".equals(type)?6:18);}
+                        ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h",18);}
                 else if("divider".equals(type)){item.put("w",60);item.put("h",6);item.put("background","#00000000");}
                 else {item.put("w",26);item.put("h",26);}
                 done.run();
@@ -1286,10 +1287,10 @@ public class SettingsActivity extends Activity {
         seek("底座透明度", "dock_glass_alpha", 0, 100, 68, "%");
         seek("左右位置", "dock_glass_offset_x", -600, 600, 0, " dp");
         seek("上下位置", "dock_glass_offset_y", -800, 800, -10, " dp");
-        seek("图标吸附间距", "dock_glass_icon_gap", -40, 120, 8, " dp");
-        seek("图标上下偏移", "dock_glass_icon_offset_y", -200, 200, 0, " dp");
-        seek("左右内边距", "dock_glass_padding_h", -80, 200, 8, " dp");
-        seek("上下内边距", "dock_glass_padding_v", -80, 160, 8, " dp");
+        seek("图标吸附间距", "dock_glass_icon_gap", -300, 120, 8, " dp");
+        seek("图标上下偏移", "dock_glass_icon_offset_y", -400, 400, 0, " dp");
+        seek("左右内边距", "dock_glass_padding_h", -300, 200, 8, " dp");
+        seek("上下内边距", "dock_glass_padding_v", -300, 160, 8, " dp");
         seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
         seek("描边粗细", "dock_glass_stroke_width", 0, 8, 1, " dp");
         seek("顶部渐变量", "dock_glass_shade", 0, 60, 8, "%");
@@ -1635,54 +1636,138 @@ public class SettingsActivity extends Activity {
                 int bg;try{bg=Color.parseColor(o.optString("background","#00000000"));}catch(Throwable e){bg=Color.TRANSPARENT;}
                 if(bg!=Color.TRANSPARENT){paint.setStyle(Paint.Style.FILL);paint.setColor(bg);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);}
                 paint.setColor(color);paint.setStyle(Paint.Style.FILL);
-                if("ring".equals(type)||"analog".equals(type)){
-                    float cx=x+ww/2,cy=y+hh/2,r=Math.min(ww,hh)*.42f;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,r,paint);
-                    if("analog".equals(type)){for(int k=0;k<12;k++){double q=Math.PI*k/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*r*.78f,cy+(float)Math.sin(q)*r*.78f,cx+(float)Math.cos(q)*r*.94f,cy+(float)Math.sin(q)*r*.94f,paint);}paint.setStrokeWidth(dp(2));canvas.drawLine(cx,cy,cx,cy-r*.48f,paint);canvas.drawLine(cx,cy,cx+r*.35f,cy,paint);}
-                    else{canvas.drawArc(x,y,x+ww,y+hh,210,250,false,paint);}
+                int st=o.optInt("style",0);
+                if("ring".equals(type)){
+                    float cx=x+ww/2,cy=y+hh/2,rr=Math.min(ww,hh)*.42f;
+                    paint.setStyle(Paint.Style.STROKE);
+                    if(st==1){paint.setStrokeWidth(dp(4));canvas.drawCircle(cx,cy,rr,paint);}
+                    else if(st==2){paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,rr,paint);canvas.drawCircle(cx,cy,rr*.68f,paint);}
+                    else if(st==4||st==5||st==9){paint.setStrokeWidth(dp(2));canvas.drawArc(x,y,x+ww,y+hh,210,250,false,paint);}
+                    else if(st==7){paint.setStyle(Paint.Style.FILL);for(int k=0;k<24;k++){double q=Math.PI*2*k/24;canvas.drawCircle(cx+(float)Math.cos(q)*rr,cy+(float)Math.sin(q)*rr,dp(1.5f),paint);}}
+                    else if(st==8){paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,rr,paint);canvas.drawCircle(cx,cy,rr*.76f,paint);canvas.drawCircle(cx,cy,rr*.52f,paint);}
+                    else if(st==6){paint.setStrokeWidth(dp(3));canvas.drawCircle(cx,cy,rr,paint);paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,rr*.70f,paint);}
+                    else {paint.setStrokeWidth(dp(1.5f));canvas.drawCircle(cx,cy,rr,paint);}
+                    paint.setStyle(Paint.Style.FILL);
+                }else if("analog".equals(type)){
+                    float cx=x+ww/2,cy=y+hh/2,rr=Math.min(ww,hh)*.42f;
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(color);
+                    if(st!=4)canvas.drawCircle(cx,cy,rr,paint);
+                    if(st==0||st==6){for(int k=0;k<12;k++){double q=Math.PI*k/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*rr*.8f,cy+(float)Math.sin(q)*rr*.8f,cx+(float)Math.cos(q)*rr*.94f,cy+(float)Math.sin(q)*rr*.94f,paint);}}
+                    else if(st==1||st==7){text(canvas,"XII",cx,cy-rr*.66f,hh*.14f,color,true);text(canvas,"VI",cx,cy+rr*.80f,hh*.14f,color,true);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(color);}
+                    else if(st==2){text(canvas,"12",cx,cy-rr*.64f,hh*.14f,color,true);text(canvas,"6",cx,cy+rr*.80f,hh*.14f,color,true);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(color);}
+                    else if(st==3){paint.setStrokeWidth(dp(3));for(int k=0;k<12;k++){double q=Math.PI*k/6-Math.PI/2;canvas.drawLine(cx+(float)Math.cos(q)*rr*.82f,cy+(float)Math.sin(q)*rr*.82f,cx+(float)Math.cos(q)*rr*.94f,cy+(float)Math.sin(q)*rr*.94f,paint);}}
+                    else if(st==5){paint.setStyle(Paint.Style.FILL);for(int k=0;k<24;k++){double q=Math.PI*2*k/24;canvas.drawCircle(cx+(float)Math.cos(q)*rr*.9f,cy+(float)Math.sin(q)*rr*.9f,dp(1f),paint);}paint.setStyle(Paint.Style.STROKE);}
+                    paint.setStrokeWidth(dp(2));canvas.drawLine(cx,cy,cx,cy-rr*.48f,paint);canvas.drawLine(cx,cy,cx+rr*.35f,cy,paint);
                     paint.setStyle(Paint.Style.FILL);
                 }else if("battery".equals(type)){
-                    int barColor;
-                    try{barColor=Color.parseColor(o.optString("batteryBarColor",o.optString("color","#FFFFFFFF")));}catch(Throwable ignored){barColor=color;}
-                    int boltColor;
-                    try{boltColor=Color.parseColor(o.optString("batteryBoltColor",o.optString("batteryBarColor",o.optString("color","#FFFFFFFF"))));}catch(Throwable ignored){boltColor=barColor;}
-                    text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
-                    paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
-                    paint.setColor(boltColor);paint.setStyle(Paint.Style.FILL);
-                    android.graphics.Path bolt=new android.graphics.Path();
-                    float bx=x+ww*.80f,by=y+hh*.08f,bw=ww*.12f,bh=hh*.42f;
-                    bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
-                    bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
-                    bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
-                    canvas.drawPath(bolt,paint);
+                    int barColor;try{barColor=Color.parseColor(o.optString("batteryBarColor",o.optString("color","#FFFFFFFF")));}catch(Throwable ignored){barColor=color;}
+                    if(st==4){
+                        float cx=x+ww/2,cy=y+hh/2,rr=Math.min(ww,hh)*.36f;
+                        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(3));paint.setColor(barColor);canvas.drawArc(cx-rr,cy-rr,cx+rr,cy+rr,-90,295,false,paint);paint.setStyle(Paint.Style.FILL);
+                        text(canvas,"82%",cx,cy+hh*.07f,Math.max(dp(9),hh*.26f),color,true);
+                    }else if(st==3){
+                        text(canvas,"82%",x+ww*.40f,y+hh*.62f,Math.max(dp(10),hh*.30f),color,true);
+                        paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.82f,y+hh*.15f,x+ww*.94f,y+hh*.85f,dp(3),dp(3),paint);
+                        paint.setColor(barColor);canvas.drawRoundRect(x+ww*.82f,y+hh*.45f,x+ww*.94f,y+hh*.85f,dp(3),dp(3),paint);
+                    }else if(st==2||st==7){
+                        text(canvas,"82%",x+ww/2,y+hh*.66f,Math.max(dp(11),hh*.42f),color,true);
+                    }else if(st==5){
+                        float seg=ww/10f;for(int k=0;k<10;k++){paint.setColor(k<8?barColor:(barColor&0x33ffffff));canvas.drawRoundRect(x+seg*k+dp(1),y+hh*.38f,x+seg*(k+1)-dp(1),y+hh*.66f,dp(2),dp(2),paint);}
+                        text(canvas,"82%",x+ww/2,y+hh*.88f,Math.max(dp(8),hh*.18f),color,true);
+                    }else{
+                        text(canvas,"82%",x+ww/2,y+hh*.42f,Math.max(dp(10),hh*.35f),color,true);
+                        paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.88f,y+hh*.82f,dp(4),dp(4),paint);paint.setColor(barColor);canvas.drawRoundRect(x+ww*.12f,y+hh*.65f,x+ww*.12f+ww*.76f*.82f,y+hh*.82f,dp(4),dp(4),paint);
+                    }
                 }else if("calendar".equals(type)){
-                    text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);
+                    if(st==1){String[] dd={"S","M","T","W","T","F","S"};float cell=ww/7f;for(int k=0;k<7;k++)text(canvas,dd[k],x+cell*(k+.5f),y+hh*.34f,Math.max(dp(6),hh*.14f),color,false);text(canvas,"27",x+ww/2,y+hh*.74f,hh*.32f,color,true);}
+                    else if(st==2){text(canvas,"NOV",x+ww/2,y+hh*.44f,hh*.32f,color,false);text(canvas,"27",x+ww/2,y+hh*.82f,hh*.26f,color,true);}
+                    else if(st==3){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.5f));paint.setColor(color);canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),dp(9),dp(9),paint);paint.setStyle(Paint.Style.FILL);text(canvas,"27",x+ww/2,y+hh*.64f,hh*.46f,color,true);}
+                    else if(st==4){text(canvas,"27",x+ww*.28f,y+hh*.64f,hh*.44f,color,true);text(canvas,"FRI",x+ww*.72f,y+hh*.58f,hh*.20f,color,true);}
+                    else if(st==5){paint.setColor(color);canvas.drawRoundRect(x+dp(3),y+hh*.16f,x+dp(7),y+hh*.84f,dp(2),dp(2),paint);text(canvas,"27",x+ww*.55f,y+hh*.66f,hh*.48f,color,true);}
+                    else if(st==6){text(canvas,"27  NOV",x+ww/2,y+hh*.48f,hh*.28f,color,true);text(canvas,"W48 · FRI",x+ww/2,y+hh*.76f,hh*.15f,color,false);}
+                    else if(st==7){text(canvas,"27",x+ww/2,y+hh*.78f,hh*.76f,color,true);}
+                    else{text(canvas,"27",x+ww/2,y+hh*.60f,hh*.48f,color,true);text(canvas,"NOV · FRI",x+ww/2,y+hh*.84f,hh*.16f,color,false);}
                 }else if("weather".equals(type)){
-                    text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
+                    if(st==3){text(canvas,"☼",x+ww/2,y+hh*.72f,hh*.80f,color,true);}
+                    else if(st==2){text(canvas,o.optString("text","天气"),x+ww/2,y+hh*.56f,hh*.26f,color,false);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(color);canvas.drawLine(x+ww*.12f,y+hh*.70f,x+ww*.88f,y+hh*.70f,paint);paint.setStyle(Paint.Style.FILL);}
+                    else if(st==5){text(canvas,"26°",x+ww/2,y+hh*.66f,hh*.58f,color,false);}
+                    else if(st==6){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));paint.setColor(color);canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),dp(9),dp(9),paint);paint.setStyle(Paint.Style.FILL);text(canvas,"☼ 26°",x+ww/2,y+hh*.62f,hh*.28f,color,true);}
+                    else if(st==7){text(canvas,"☼",x+ww*.20f,y+hh*.60f,hh*.44f,color,true);text(canvas,"26°",x+ww*.62f,y+hh*.58f,hh*.28f,color,true);}
+                    else if(st==1){text(canvas,"☼",x+ww*.20f,y+hh*.56f,hh*.44f,color,true);text(canvas,"26°",x+ww*.64f,y+hh*.52f,hh*.34f,color,true);text(canvas,"晴 · H:29 L:18",x+ww/2,y+hh*.84f,hh*.14f,color,false);}
+                    else if(st==4){text(canvas,"☼",x+ww*.20f,y+hh*.60f,hh*.48f,color,true);text(canvas,"26°",x+ww*.62f,y+hh*.46f,hh*.22f,color,true);text(canvas,"晴转多云",x+ww*.62f,y+hh*.72f,hh*.14f,color,false);}
+                    else{text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);}
                 }else if("clock".equals(type)){
                     int[] defaultSizes={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58};
-                    int st=Math.max(0,Math.min(defaultSizes.length-1,o.optInt("style",0)));
-                    float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[st])/(float)defaultSizes[st]));
+                    int cs=Math.max(0,Math.min(defaultSizes.length-1,o.optInt("style",0)));
+                    float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[cs])/(float)defaultSizes[cs]));
                     canvas.save();
                     canvas.scale(previewScale,previewScale,x+ww/2f,y+hh/2f);
-                    if(st==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
-                    else if(st==2||st==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,st==7);}
-                    else if(st==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
-                    else if(st==5){text(canvas,"10 : 08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.32f),color,false);text(canvas,"LOCAL TIME",x+ww/2,y+hh*.84f,dp(7),color,false);}
-                    else if(st==6){text(canvas,"10.08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.42f),color,false);text(canvas,"FRIDAY",x+ww/2,y+hh*.84f,dp(7),color,true);}
-                    else if(st==8){text(canvas,"10:08 AM",x+ww/2,y+hh*.62f,Math.max(dp(8),hh*.24f),color,false);}
-                    else if(st==4){text(canvas,"10:08",x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"AM",x+ww/2,y+hh*.84f,dp(8),color,true);}
-                    else if(st==1){text(canvas,"10 08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.44f),color,false);}
+                    if(cs==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
+                    else if(cs==2||cs==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,cs==7);}
+                    else if(cs==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
+                    else if(cs==5){text(canvas,"10 : 08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.32f),color,false);text(canvas,"LOCAL TIME",x+ww/2,y+hh*.84f,dp(7),color,false);}
+                    else if(cs==6){text(canvas,"10.08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.42f),color,false);text(canvas,"FRIDAY",x+ww/2,y+hh*.84f,dp(7),color,true);}
+                    else if(cs==8){text(canvas,"10:08 AM",x+ww/2,y+hh*.62f,Math.max(dp(8),hh*.24f),color,false);}
+                    else if(cs==4){text(canvas,"10:08",x+ww/2,y+hh*.54f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"AM",x+ww/2,y+hh*.84f,dp(8),color,true);}
+                    else if(cs==1){text(canvas,"10 08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.44f),color,false);}
                     else{text(canvas,"10:08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.52f),color,true);text(canvas,"TIME",x+ww/2,y+hh*.86f,dp(7),color,true);}
                     canvas.restore();
-                }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
-                else if("week".equals(type)){String[] dd={"S","M","T","W","T","F","S"};float cell=ww/7f;for(int k=0;k<7;k++){if(k==3){paint.setColor(color);paint.setAlpha(90);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x+cell*(k+.5f),y+hh*.44f,Math.min(cell*.44f,hh*.20f),paint);paint.setAlpha(255);}text(canvas,dd[k],x+cell*(k+.5f),y+hh*.52f,Math.max(dp(7),hh*.24f),k==3?0xff1a73e8:color,true);}}
-                else if("greeting".equals(type)){text(canvas,"晚上好 ✦",x+ww/2,y+hh*.58f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"12月01日 星期二",x+ww/2,y+hh*.84f,Math.max(dp(7),hh*.15f),color,false);}
-                else if("dayprogress".equals(type)){text(canvas,"62% 今日",x+ww*.12f,y+hh*.42f,Math.max(dp(8),hh*.30f),color,true);paint.setColor(color);paint.setAlpha(70);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.12f,y+hh*.62f,x+ww*.88f,y+hh*.76f,dp(4),dp(4),paint);paint.setAlpha(255);canvas.drawRoundRect(x+ww*.12f,y+hh*.62f,x+ww*.12f+ww*.76f*.62f,y+hh*.76f,dp(4),dp(4),paint);}
-                else if("quote".equals(type)){text(canvas,"“",x+ww*.10f,y+hh*.44f,hh*.50f,color,true);text(canvas,"Stay hungry",x+ww*.24f,y+hh*.62f,Math.max(dp(8),hh*.26f),color,false);}
-                else if("music".equals(type)){text(canvas,"▶",x+ww*.12f,y+hh*.56f,hh*.42f,color,true);text(canvas,"Not Playing",x+ww*.34f,y+hh*.54f,Math.max(dp(8),hh*.26f),color,true);paint.setColor(color);paint.setAlpha(120);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.34f,y+hh*.70f,x+ww*.88f,y+hh*.76f,dp(3),dp(3),paint);paint.setAlpha(255);}
-                else if("divider".equals(type)){paint.setColor(color);paint.setAlpha(140);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.06f,y+hh*.46f,x+ww*.94f,y+hh*.54f,dp(2),dp(2),paint);paint.setAlpha(255);}
-                else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
-                else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
+                }else if("date".equals(type)){
+                    String[] dateLabels={"FRI, NOV 27","NOV 27","2026.11.27","FRI · NOV 27","NOVEMBER","11.27","27 / 11","FRI","NOV 27, 2026","FRIDAY"};
+                    int di=Math.max(0,Math.min(dateLabels.length-1,st));
+                    text(canvas,dateLabels[di],x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,st==2||st==4||st==8);
+                }else if("week".equals(type)){
+                    String[] dd=st==3?new String[]{"S","M","T","W","T","F","S"}:new String[]{"日","一","二","三","四","五","六"};
+                    float cell=ww/7f;
+                    for(int k=0;k<7;k++){
+                        if(k==3){paint.setColor(color);paint.setAlpha(90);paint.setStyle(Paint.Style.FILL);
+                            if(st==1||st==4)canvas.drawRoundRect(x+cell*3+dp(1),y+hh*.18f,x+cell*4-dp(1),y+hh*.82f,dp(6),dp(6),paint);
+                            else canvas.drawCircle(x+cell*(k+.5f),y+hh*.44f,Math.min(cell*.44f,hh*.20f),paint);
+                            paint.setAlpha(255);}
+                        text(canvas,dd[k],x+cell*(k+.5f),y+hh*.52f,Math.max(dp(7),hh*.24f),k==3?0xff1a73e8:color,true);
+                        if(st==2){paint.setColor(color);paint.setAlpha(90);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x+cell*(k+.5f),y+hh*.72f,dp(2),paint);paint.setAlpha(255);}
+                    }
+                    if(st==5)text(canvas,"1  2  3  4  5  6  7",x+ww/2,y+hh*.82f,Math.max(dp(6),hh*.14f),color,false);
+                    paint.setStyle(Paint.Style.FILL);
+                }else if("greeting".equals(type)){
+                    if(st==3)text(canvas,"GOOD EVENING",x+ww/2,y+hh*.58f,Math.max(dp(9),hh*.36f),color,true);
+                    else if(st==5){text(canvas,"晚上好",x+ww/2,y+hh*.58f,Math.max(dp(9),hh*.42f),color,true);}
+                    else text(canvas,st==1?"晚上好 ✦":st==2?"✦ 晚上好":"晚上好",st==2||st==4?x+ww*.08f:x+ww/2,y+hh*.58f,Math.max(dp(9),hh*.42f),color,true);
+                    text(canvas,st==4?"19:16 · 星期二":"12月01日 星期二",x+ww/2,y+hh*.84f,Math.max(dp(7),hh*.15f),color,false);
+                }else if("dayprogress".equals(type)){
+                    if(st==3){text(canvas,"62%",x+ww/2,y+hh*.64f,hh*.56f,color,false);text(canvas,"今日已过",x+ww/2,y+hh*.86f,Math.max(dp(7),hh*.12f),color,false);}
+                    else if(st==5){float cx=x+ww/2,cy=y+hh*.50f,rr=Math.min(ww,hh)*.30f;paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(3));paint.setColor(color);paint.setAlpha(70);canvas.drawCircle(cx,cy,rr,paint);paint.setAlpha(255);canvas.drawArc(cx-rr,cy-rr,cx+rr,cy+rr,-90,223,false,paint);paint.setStyle(Paint.Style.FILL);text(canvas,"62%",cx,cy+hh*.07f,Math.max(dp(8),hh*.20f),color,true);}
+                    else{
+                        text(canvas,"62% 今日",x+ww*.12f,y+hh*.42f,Math.max(dp(8),hh*.30f),color,true);
+                        float t=st==2?y+hh*.70f:y+hh*.62f,bb=st==2?y+hh*.73f:y+hh*.76f;
+                        if(st==4){float seg=(ww*.76f)/10f;for(int k=0;k<10;k++){paint.setColor(color);paint.setAlpha(k<6?255:60);canvas.drawRoundRect(x+ww*.12f+seg*k+dp(1),t,x+ww*.12f+seg*(k+1)-dp(1),bb,dp(2),dp(2),paint);}paint.setAlpha(255);}
+                        else{paint.setColor(color);paint.setAlpha(70);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.12f,t,x+ww*.88f,bb,dp(4),dp(4),paint);paint.setAlpha(255);canvas.drawRoundRect(x+ww*.12f,t,x+ww*.12f+ww*.76f*.62f,bb,dp(4),dp(4),paint);
+                            if(st==1){paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x+ww*.12f+ww*.76f*.62f,(t+bb)/2,dp(3),paint);}}
+                    }
+                }else if("quote".equals(type)){
+                    String q=o.optString("text","Stay hungry");if(q.length()>16)q=q.substring(0,15)+"…";
+                    if(st==4){text(canvas,q,x+ww/2,y+hh*.54f,Math.max(dp(8),hh*.26f),color,false);}
+                    else{text(canvas,"“",x+ww*.10f,y+hh*.44f,hh*.50f,color,true);text(canvas,q,x+ww/2,y+hh*.62f,Math.max(dp(8),hh*(st==1?.30f:.24f)),color,st==1);}
+                    if(st==2||st==3||st==5)text(canvas,"— WATER",x+ww*.78f,y+hh*.86f,Math.max(dp(7),hh*.13f),color,false);
+                }else if("music".equals(type)){
+                    if(st==4){paint.setColor(color);paint.setAlpha(70);paint.setStyle(Paint.Style.FILL);float side=Math.min(ww*.34f,hh*.76f);canvas.drawRoundRect(x+ww*.08f,y+hh*.14f,x+ww*.08f+side,y+hh*.14f+side,dp(8),dp(8),paint);paint.setAlpha(255);text(canvas,"♫",x+ww*.08f+side/2f,y+hh*.14f+side*.66f,side*.46f,color,true);text(canvas,"Not Playing",x+ww*.52f,y+hh*.54f,Math.max(dp(8),hh*.20f),color,true);}
+                    else if(st==3){text(canvas,"▶",x+ww*.24f,y+hh*.64f,hh*.44f,color,true);text(canvas,"Not Playing",x+ww*.62f,y+hh*.60f,Math.max(dp(8),hh*.24f),color,true);}
+                    else{text(canvas,st==1?"♫":"▶",x+ww*.12f,y+hh*.56f,hh*.42f,color,true);text(canvas,"Not Playing",x+ww*.55f,y+hh*.54f,Math.max(dp(8),hh*.26f),color,true);
+                        paint.setColor(color);paint.setAlpha(120);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.34f,y+hh*.70f,x+ww*.88f,y+hh*.76f,dp(3),dp(3),paint);paint.setAlpha(255);canvas.drawRoundRect(x+ww*.34f,y+hh*.70f,x+ww*.55f,y+hh*.76f,dp(3),dp(3),paint);
+                        if(st==2||st==5)text(canvas,"1:23 / 3:45",x+ww*.80f,y+hh*.90f,Math.max(dp(7),hh*.13f),color,false);}
+                }else if("divider".equals(type)){
+                    paint.setColor(color);paint.setAlpha(160);paint.setStyle(Paint.Style.FILL);
+                    if(st==1){for(float xx=x+ww*.06f;xx<x+ww*.94f;xx+=dp(8))canvas.drawCircle(xx,y+hh*.50f,dp(1.2f),paint);}
+                    else if(st==2){canvas.drawRoundRect(x+ww*.06f,y+hh*.44f,x+ww*.94f,y+hh*.47f,dp(1),dp(1),paint);canvas.drawRoundRect(x+ww*.06f,y+hh*.54f,x+ww*.94f,y+hh*.57f,dp(1),dp(1),paint);}
+                    else if(st==3){canvas.drawRoundRect(x+ww*.06f,y+hh*.42f,x+ww*.94f,y+hh*.58f,dp(2),dp(2),paint);}
+                    else if(st==4){canvas.drawRoundRect(x+ww*.06f,y+hh*.48f,x+ww*.42f,y+hh*.52f,dp(1),dp(1),paint);canvas.drawRoundRect(x+ww*.58f,y+hh*.48f,x+ww*.94f,y+hh*.52f,dp(1),dp(1),paint);canvas.drawCircle(x+ww/2,y+hh*.50f,dp(2.5f),paint);}
+                    else if(st==5){for(float xx=x+ww*.06f;xx<x+ww*.94f;xx+=dp(16))canvas.drawRoundRect(xx,y+hh*.47f,Math.min(xx+dp(9),x+ww*.94f),y+hh*.53f,dp(1),dp(1),paint);}
+                    else{canvas.drawRoundRect(x+ww*.06f,y+hh*.46f,x+ww*.94f,y+hh*.54f,dp(2),dp(2),paint);}
+                    paint.setAlpha(255);
+                }else if("pill".equals(type)){
+                    if(st==1||st==7){paint.setColor(color);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),0xffffffff,true);}
+                    else{paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
+                }else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
                 if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff1a73e8);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}
             }
         }

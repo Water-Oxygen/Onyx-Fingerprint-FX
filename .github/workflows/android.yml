@@ -1,4 +1,4 @@
-name: Build Water 2.4.11-Release APK
+name: Build Water 2.4.12-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.11-Release.' app/build.gradle
-          grep -q 'versionCode 82' app/build.gradle
+          grep -q 'versionName .2.4.12-Release.' app/build.gradle
+          grep -q 'versionCode 83' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -255,8 +255,28 @@ jobs:
           grep -q '充电时进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'addColorPicker' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '#AARRGGBB' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.12: every widget family actually honours its style preset.
+          grep -q '"week".equals(type) || "greeting".equals(type)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'int st=Math.max(0,Math.min(7,style))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'int st=Math.max(0,Math.min(9,s))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'int st=Math.max(0,Math.min(5,style%6))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '点阵表盘' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '紧凑月历' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '横向分栏' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '三环同心' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'int st=o.optInt("style",0)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.12: lower limits widened, extreme negative gaps stay stable.
+          grep -q 'dock_glass_icon_gap", -300, 120' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Math.max(-300, Math.min(120,' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'Math.max(minStep - widestIcon, gapPx)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dock_glass_icon_offset_y", -400, 400' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.12: stable dock geometry + per-frame position guard.
+          grep -q 'offsetToAncestor' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'installDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'clearDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dockIconTargets' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
 
-      - name: Build Water 2.4.11-Release APK
+      - name: Build Water 2.4.12-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -275,8 +295,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.11-Release'"
-          echo "Water 2.4.11-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.12-Release'"
+          echo "Water 2.4.12-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -289,7 +309,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.11-Release-API102
+          name: Water-2.4.12-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -297,35 +317,40 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.11
-          name: Water 2.4.11-Release
+          tag_name: v2.4.12
+          name: Water 2.4.12-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.11-Release · Build 82
+            ## Water 2.4.12-Release · Build 83
 
             ### 更新日志
-            - **图案解锁页隐藏改成开关**：新增「锁屏编辑器 → 图案 / PIN 解锁页隐藏小部件」，
-              默认开启。关闭后小部件在图案、PIN、密码解锁页也照常显示，照顾想在解锁页也看到
-              小部件的用户；返回锁屏时钟页的行为不受影响。默认由 `safe_defaults_v31` 只补缺失键
-              写入，不会覆盖老用户已有配置。心跳日志新增 `hideOnBouncer=` 字段便于核对。
-            - **新增 6 类锁屏小部件**：一周日历、时段问候语、今日进度条、引言卡片、音乐卡片、
-              装饰分隔线，全部为纯本地绘制，各自带多套独立样式，预览画布同步支持。
-            - **样式大幅扩充**：数字时钟 10 → 16 套（描边海报、双色分块、纵向叠字、霓虹空心、
-              环形刻度、极简日期）；电量条 3 → 8 套（横向、磨砂卡、极简百分比、竖向、环形、
-              分段刻度、胶囊、双线仪表）；日期、文字、胶囊、圆环也各加新样式，样式上限放宽到 16，
-              所有按样式取值的数组都做了安全索引。
-            - **充电条小部件逐项调色**：进度条颜色、充电时进度条颜色、闪电图标颜色、轨道底色、
-              百分比文字颜色、背景色共 6 项，每项提供 16 色色板 + 自定义 `#AARRGGBB` 输入。
-            - **新增「充电时进度条颜色」**：充电状态下进度条单独换成指定颜色（`chargingBarColor`），
-              未充电时仍用普通进度条颜色，一眼分辨是否在充电；8 种电量样式都统一走这条规则。
-            - 通用颜色选择器：所有控件的文字色与背景色都能用色板或自定义 HEX 精确调节。
-            - 日志导出新增「图案页隐藏」开关状态。
-            - 包名、版本名、tag 统一为 2.4.11-Release / Build 82。
+            - **修好「切换样式预设没反应」**：模拟时钟、日历卡片、天气卡片的 `onDraw()` 之前
+              完全没有读取样式值，装饰圆环只认前 5 套，所以怎么切换都还是老样子。
+              现在这些控件都按样式真正画出不同布局（刻度、罗马数字、月历网格、圆形徽章、
+              温度大字、双圈、点阵环等）。
+            - **修好「新加的小部件不显示」**：可渲染类型白名单漏掉了周历、问候语、今日进度、
+              引言卡、音乐卡、分隔线 6 类，会被渲染循环直接跳过。现已补齐，添加后正常绘制。
+            - **预览画布按样式实时区分**：以前预览里各控件都画成同一示意，切样式看不出差别；
+              现在每种样式都有明显不同的预览形态，编辑时一眼可见。
+            - **样式数量大幅扩充，尽量高度自定义**：模拟时钟 5 → 8 套、日历 5 → 8 套、
+              天气 5 → 8 套、圆环 8 → 10 套、日期与文字 7 → 10 套、胶囊 7 → 10 套、
+              周历 / 问候 / 进度 / 引言 / 音乐 / 分隔线各 4 → 6 套；文字与日期的字体、
+              字距、缩放也随样式变化。
+            - **数值下限放宽**：图标吸附间距 -40 → **-300 dp**，左右 / 上下内边距 → -300 dp，
+              图标上下偏移 → ±400 dp；设置页与渲染层两端同步，不再「调了等于没调」。
+            - **修好「数值调太低整个 Dock 失效」**：极端负间距会让图标组宽度变成负数、
+              图标倒序乱飞；现在保底正向步进，任意负值都保持布局稳定。
+            - **修好 Dock 位置莫名偏移**：图标基准原来从当前屏幕坐标反推，桌面过渡动画一改
+              位移就逐次累积漂移。改用不受 translation 影响的布局坐标（`offsetToAncestor`）。
+            - **修好「手势回桌面图标飞回旧位置」**：返回桌面时桌面动画会把图标临时放回
+              开启 Dock 前的散开位置再拉回，观感割裂。新增逐帧位置守护（`installDockGuard` +
+              `dockIconTargets`），在每帧绘制前取消该动画并固定到排好后的位置。
+            - 包名、版本名、tag 统一为 2.4.12-Release / Build 83。
 
             ### 说明
-            图案页隐藏开关在「锁屏编辑器」；充电条颜色在「可视化预览 → 点选电量条 → 编辑」。
-            若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
+            间距与偏移在「Dock 底座」设置；样式在「可视化预览 → 点选控件 → 编辑 →
+            ✦ 选择外观预设」。若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
 
           files: app/build/outputs/apk/debug/*.apk

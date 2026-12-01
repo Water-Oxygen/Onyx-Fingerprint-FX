@@ -80,6 +80,13 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, float[]> originalDockIconTransforms =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    /** Final translation of each dock icon, re-asserted every frame so a launcher
+     *  "return to home" animation cannot snap icons back to their pre-dock cells. */
+    private static final java.util.Map<View, float[]> dockIconTargets =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile android.view.ViewTreeObserver dockGuardObserver;
+    private static volatile android.view.ViewTreeObserver.OnPreDrawListener dockGuardListener;
+    private static volatile boolean dockGuardEnabled;
     private static volatile SidebarOverlay sidebarOverlay;
     private static volatile boolean sidebarTracking;
     private static volatile boolean sidebarActivated;
@@ -2237,6 +2244,80 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static void clearDockGuard() {
+        dockGuardEnabled = false;
+        synchronized (dockIconTargets) { dockIconTargets.clear(); }
+        try {
+            android.view.ViewTreeObserver observer = dockGuardObserver;
+            android.view.ViewTreeObserver.OnPreDrawListener listener = dockGuardListener;
+            if (observer != null && listener != null && observer.isAlive()) {
+                observer.removeOnPreDrawListener(listener);
+            }
+        } catch (Throwable ignored) { }
+        dockGuardObserver = null;
+        dockGuardListener = null;
+    }
+
+    /**
+     * Sums getLeft()/getTop() up to (but excluding) the ancestor. Layout coordinates
+     * ignore translation, so unlike getLocationOnScreen they stay stable while a
+     * launcher transition animation moves the icons around.
+     */
+    private static void offsetToAncestor(View view, View ancestor, int[] out) {
+        out[0] = 0; out[1] = 0;
+        View cur = view;
+        while (cur != null && cur != ancestor) {
+            out[0] += cur.getLeft();
+            out[1] += cur.getTop();
+            android.view.ViewParent parent = cur.getParent();
+            if (!(parent instanceof View)) break;
+            cur = (View) parent;
+        }
+    }
+
+    /**
+     * Re-asserts the dock translations on every draw. Launcher plays a "fly back to
+     * the old cells" transition when returning home with gesture navigation; this
+     * cancels that animator for dock icons so the arranged position is never undone.
+     */
+    private static void installDockGuard(Activity activity) {
+        try {
+            View decor = activity.getWindow() == null ? null : activity.getWindow().getDecorView();
+            if (decor == null) return;
+            android.view.ViewTreeObserver vto = decor.getViewTreeObserver();
+            if (!vto.isAlive()) return;
+            if (vto == dockGuardObserver && dockGuardListener != null) return;
+            if (dockGuardObserver != null && dockGuardListener != null && dockGuardObserver.isAlive()) {
+                dockGuardObserver.removeOnPreDrawListener(dockGuardListener);
+            }
+            android.view.ViewTreeObserver.OnPreDrawListener listener = () -> {
+                if (!dockGuardEnabled) return true;
+                try {
+                    synchronized (dockIconTargets) {
+                        for (java.util.Map.Entry<View, float[]> entry : dockIconTargets.entrySet()) {
+                            View icon = entry.getKey();
+                            float[] target = entry.getValue();
+                            if (icon == null || target == null || !icon.isAttachedToWindow()) continue;
+                            if (Math.abs(icon.getTranslationX() - target[0]) > 0.5f
+                                    || Math.abs(icon.getTranslationY() - target[1]) > 0.5f) {
+                                icon.animate().cancel();
+                                icon.setTranslationX(target[0]);
+                                icon.setTranslationY(target[1]);
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) { }
+                return true;
+            };
+            vto.addOnPreDrawListener(listener);
+            dockGuardObserver = vto;
+            dockGuardListener = listener;
+            dockGuardEnabled = true;
+        } catch (Throwable error) {
+            Log.w(TAG, "Dock guard unavailable: " + error);
+        }
+    }
+
     private static android.view.ViewGroup findLauncherDragLayer(View hotseat) {
         android.view.ViewParent parent = hotseat == null ? null : hotseat.getParent();
         while (parent instanceof android.view.ViewGroup) {
@@ -2278,6 +2359,7 @@ public class FingerprintFxEntry extends XposedModule {
             boolean floating = prefs.getBoolean("dock_glass_enabled", false);
             boolean tuneIcons = prefs.getBoolean("desktop_icon_tuning_enabled", false);
             if (icons.isEmpty()) {
+                clearDockGuard();
                 removeDockCapsule();
                 restoreAllDockIcons();
                 return;
@@ -2315,13 +2397,14 @@ public class FingerprintFxEntry extends XposedModule {
                             icon.getScaleX(), icon.getScaleY(), icon.getAlpha(),
                             icon.getTranslationX(), icon.getTranslationY()});
                 }
-                float[] original = originalDockIconTransforms.get(icon);
-                int[] loc = new int[2];
-                icon.getLocationOnScreen(loc);
-                float currentDx = icon.getTranslationX() - original[3];
-                float currentDy = icon.getTranslationY() - original[4];
-                originalCentersX[i] = loc[0] + icon.getWidth() / 2f - currentDx;
-                originalCentersY[i] = loc[1] + icon.getHeight() / 2f - currentDy;
+                // Derive the resting centre from layout coordinates, NOT from the current
+                // on-screen position. Launcher transition animations rewrite translationX/Y;
+                // back-solving from getLocationOnScreen made the dock drift a little more
+                // on every pass, which looked like a random position jump.
+                int[] rel = new int[2];
+                offsetToAncestor(icon, hotseat, rel);
+                originalCentersX[i] = hotseatLocation[0] + rel[0] + icon.getWidth() / 2f;
+                originalCentersY[i] = hotseatLocation[1] + rel[1] + icon.getHeight() / 2f;
                 iconWidths[i] = icon.getWidth();
                 totalIconWidth += iconWidths[i];
                 groupCenterY += originalCentersY[i];
@@ -2330,14 +2413,21 @@ public class FingerprintFxEntry extends XposedModule {
 
             int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
             // Every geometry value is signed: a negative offset moves the capsule up or to
-            // the left, and may take it past the screen edge on purpose.
-            int gapDp = Math.max(-40, Math.min(120,
+            // the left, and may take it past the screen edge on purpose. The icon gap now
+            // reaches -300dp as requested. A very negative gap is bounded only by the icon
+            // width so the row stays forward-ordered instead of collapsing into a negative
+            // group width, which previously broke the whole dock layout ("too low = broken").
+            int gapDp = Math.max(-300, Math.min(120,
                     prefs.getInt("dock_glass_icon_gap", 8)));
             int gapPx = Math.round(gapDp * density);
-            int groupWidth = Math.max(0, totalIconWidth) + gapPx * Math.max(0, icons.size() - 1);
-            int paddingH = Math.max(-80, Math.min(200,
+            int widestIcon = 1;
+            for (int i = 0; i < icons.size(); i++) widestIcon = Math.max(widestIcon, iconWidths[i]);
+            int minStep = Math.max(2, Math.round(2 * density));
+            gapPx = Math.max(minStep - widestIcon, gapPx);
+            int groupWidth = totalIconWidth + gapPx * Math.max(0, icons.size() - 1);
+            int paddingH = Math.max(-300, Math.min(200,
                     prefs.getInt("dock_glass_padding_h", 8)));
-            int paddingV = Math.max(-80, Math.min(160,
+            int paddingV = Math.max(-300, Math.min(160,
                     prefs.getInt("dock_glass_padding_v", 8)));
             int customWidth = Math.max(1, Math.min(1200,
                     prefs.getInt("dock_glass_width", 180)));
@@ -2347,7 +2437,7 @@ public class FingerprintFxEntry extends XposedModule {
                     prefs.getInt("dock_glass_offset_x", 0)));
             int offsetY = Math.max(-800, Math.min(800,
                     prefs.getInt("dock_glass_offset_y", -10)));
-            int iconOffsetY = Math.max(-200, Math.min(200,
+            int iconOffsetY = Math.max(-400, Math.min(400,
                     prefs.getInt("dock_glass_icon_offset_y", 0)));
             int widthMode = Math.max(0, Math.min(2,
                     prefs.getInt("dock_glass_width_mode", 0)));
@@ -2393,6 +2483,13 @@ public class FingerprintFxEntry extends XposedModule {
             // Actually pull the four app views together and lift them onto the capsule.
             float targetLeft = hotseatCenterX + offsetX * density - groupWidth / 2f;
             int cursor = 0;
+            synchronized (dockIconTargets) {
+                ArrayList<View> staleTargets = new ArrayList<>();
+                for (View tracked : dockIconTargets.keySet()) {
+                    if (tracked != null && !icons.contains(tracked)) staleTargets.add(tracked);
+                }
+                for (View tracked : staleTargets) dockIconTargets.remove(tracked);
+            }
             for (int i = 0; i < icons.size(); i++) {
                 View icon = icons.get(i);
                 float[] original = originalDockIconTransforms.get(icon);
@@ -2413,6 +2510,9 @@ public class FingerprintFxEntry extends XposedModule {
                     icon.animate().cancel();
                     icon.setTranslationX(targetX);
                     icon.setTranslationY(targetY);
+                    synchronized (dockIconTargets) {
+                        dockIconTargets.put(icon, new float[]{targetX, targetY});
+                    }
                 } else {
                     icon.animate().cancel();
                     icon.setTranslationX(original[3]);
@@ -2420,6 +2520,11 @@ public class FingerprintFxEntry extends XposedModule {
                     if (!tuneIcons) restoreDockIcon(icon);
                 }
                 cursor += iconWidths[i] + gapPx;
+            }
+            if (floating) {
+                installDockGuard(activity);
+            } else {
+                clearDockGuard();
             }
 
             if (!floating) {
