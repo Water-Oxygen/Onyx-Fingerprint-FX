@@ -55,6 +55,17 @@ public class SettingsActivity extends Activity {
     private static final int REQUEST_CLOCK_FONT = 7103;
     private static final String PREF_LAST_CHANGELOG_VERSION = "last_changelog_version_code";
 
+    /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
+    private static final String CHANGELOG_TEXT =
+            "Water 2.2.18 更新内容：\n\n"
+            + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
+            + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
+            + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
+            + "• 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。\n"
+            + "• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。\n"
+            + "• 版本号 2.2.18（Build 69）。\n\n"
+            + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
+
     @Override protected void onResume() {
         super.onResume();
         if (page == 0 && content != null) showPage(0);
@@ -104,7 +115,7 @@ public class SettingsActivity extends Activity {
             if (prefs.getInt(PREF_LAST_CHANGELOG_VERSION, -1) == versionCode) return;
             new AlertDialog.Builder(this)
                     .setTitle("更新日志")
-                    .setMessage("Water 2.2.18 更新内容：\\n\\n• 锁屏小部件恢复 2.1 的 KeyguardManager 判定，锁屏时钟在入场时即可绘制，不再等待可能缺失的可见性回调。\\n• 新增解锁闩锁：一旦检测到解锁，打开通知中心、控制中心都不会重新绘制小部件；熄屏后重新上锁才会恢复。\\n• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\\n• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色。\\n• 版本号 2.2.18（Build 69）。\\n\\n注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。")
+                    .setMessage(CHANGELOG_TEXT)
                     .setPositiveButton("我知道了", (dialog, which) -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .setOnCancelListener(dialog -> prefs.edit().putInt(PREF_LAST_CHANGELOG_VERSION, versionCode).apply())
                     .show();
@@ -765,7 +776,7 @@ public class SettingsActivity extends Activity {
         safetyWarningCard();
         actionCard("查看更新日志", "查看当前版本的功能变化与兼容性说明", () -> new AlertDialog.Builder(this)
                 .setTitle("Water 更新日志")
-                .setMessage("2.0.2 · Build 45\n\n• 删除音量面板外层容器背景，只给实际音量滑条应用液态玻璃底色；附属按钮和整块面板不再套背景。\n• 普通通知胶囊显示 3 秒后自动收起，不删除或取消系统通知；媒体会话更新可正常接管胶囊。\n• 保留解锁后桌面图标飞入动画及其独立设置。\n\n注意：云端编译和 APK 结构检查不等于真实设备实测；仍需在目标 crDroid Android 11 上验证音量控件和通知显示。")
+                .setMessage(CHANGELOG_TEXT)
                 .setPositiveButton("关闭", null).show());
         card("说明", "本模块只添加视觉动画，不修改指纹认证结果，不绕过锁屏认证，也不更改指纹数据。不同 ROM 的 SystemUI 实现可能不同。");
         title("配置备份与恢复");
