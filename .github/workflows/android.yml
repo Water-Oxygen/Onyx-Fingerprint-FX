@@ -90,19 +90,19 @@ jobs:
           grep -q 'renderSignature.equals(layer.getTag())' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'retryWhenAttached' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'retryUntilKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'keyguardVisibleSignal' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'unlockedSession' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'onKeyguardVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'onKeyguardVisibilityChanged(visible)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'isDeviceLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'keyguard-visible signal absent or bouncer shown; retry retained' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'target.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'Skip paint: device is unlocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'layer.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'FrameLayout.LayoutParams overlayParams' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'cancelKeyguardRetry' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'rendered > 0 ? renderSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Widget add deferred until explicit keyguard-visible event' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'unlockGeneration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'refreshObservedLockscreenWidgetRoots' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'scheduleLockscreenWidgetRecovery' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'registerSystemUiScreenReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -120,8 +120,8 @@ jobs:
           ! grep -q 'loader.loadClass("android.view.View")' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'setIndicatorFillCircleSize' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'bottom_fill_circle_size' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'NotificationShadeWindowView detached; stale widget layer discarded' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Keyguard visibility false ignored; awaiting unlock completion' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'Removed legacy widget layer from KeyguardStatusView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'Unlock detected: all lockscreen widget layers and retries removed' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'bottom_fill_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q '原生 Android 指纹' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'unlockGeneration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
