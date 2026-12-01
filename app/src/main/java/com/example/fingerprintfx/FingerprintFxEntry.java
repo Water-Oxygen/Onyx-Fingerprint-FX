@@ -423,32 +423,56 @@ public class FingerprintFxEntry extends XposedModule {
         String[] bouncerMethods = {
                 "sendKeyguardBouncerChanged", "onKeyguardBouncerChanged",
                 "setBouncerShowing", "onBouncerVisibilityChanged",
-                "reportBouncerShown", "handleBouncerShown"
+                "reportBouncerShown", "handleBouncerShown",
+                "setKeyguardBouncerShowing", "onKeyguardBouncerShowingChanged",
+                "onBouncerShowingChanged", "setBouncerVisible"
         };
         String[] bouncerClasses = {
                 "com.android.keyguard.KeyguardUpdateMonitor",
-                "com.android.keyguard.KeyguardUpdateMonitorCallback"
+                "com.android.keyguard.KeyguardUpdateMonitorCallback",
+                "com.android.systemui.keyguard.KeyguardViewMediator"
         };
         int bouncerHooks = 0;
         for (String className : bouncerClasses) {
             try {
                 Class<?> target = loader.loadClass(className);
-                for (String name : bouncerMethods) {
+                // 2.4.18: OEM builds often use (boolean, boolean) or other
+                // overloads. Match by NAME and take the first boolean argument
+                // instead of requiring exactly one boolean parameter.
+                for (Method method : target.getDeclaredMethods()) {
+                    String name = method.getName();
+                    boolean wanted = false;
+                    for (String candidate : bouncerMethods) {
+                        if (candidate.equals(name)) { wanted = true; break; }
+                    }
+                    if (!wanted) continue;
+                    Class<?>[] params = method.getParameterTypes();
+                    int boolIndex = -1;
+                    for (int k = 0; k < params.length; k++) {
+                        if (params[k] == boolean.class || params[k] == Boolean.class) {
+                            boolIndex = k;
+                            break;
+                        }
+                    }
+                    if (boolIndex < 0) continue;
+                    final int argIndex = boolIndex;
                     try {
-                        Method method = target.getDeclaredMethod(name, boolean.class);
                         method.setAccessible(true);
                         final String label = className + "." + name;
                         hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                                 .intercept(chain -> {
                                     Object result = chain.proceed();
-                                    boolean showing = Boolean.TRUE.equals(chain.getArg(0));
+                                    boolean showing = Boolean.TRUE.equals(chain.getArg(argIndex));
                                     Handler handler = mainHandler;
                                     if (handler != null) handler.post(() -> {
-                                        LockscreenWidgetComposer.onBouncerVisibilityChanged(showing);
-                                        // The bouncer-hidden callback alone does not prove
-                                        // the clock page is active; keep the recovery scan.
-                                        scheduleLockscreenWidgetRecovery(
-                                                showing ? "bouncer-shown" : "bouncer-hidden");
+                                        LockscreenWidgetComposer.onBouncerVisibilityChanged(
+                                                showing, remotePrefs);
+                                        // 2.4.18: do NOT run a recovery scan while the
+                                        // credential page is up -- apply() used to
+                                        // fade the overlay back in and defeat the hide.
+                                        if (!showing) {
+                                            scheduleLockscreenWidgetRecovery("bouncer-hidden");
+                                        }
                                     });
                                     Log.i(TAG, "Keyguard bouncer changed via " + label
                                             + ": showing=" + showing);
@@ -1458,12 +1482,13 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     /**
-     * Style only VolumeDialogImpl.mDialogView. Do not touch Dialog/Window flags,
-     * touchable regions, handler messages, timeout scheduling or dismissal logic.
-     * Android 11's own VolumeDialogImpl owns those behaviours.
+     * 2.4.18: make the system volume panel genuinely transparent by lowering
+     * the alpha of the ORIGINAL background drawable. Never replace the drawable
+     * object, never add an outline/foreground/overlay view, never touch
+     * Dialog/Window flags, touchable regions, handler messages, timeout
+     * scheduling or dismissal logic. SystemUI owns all of those behaviours.
+     * A full-screen dialog root is explicitly excluded.
      */
-
-
 
     /**
      * Observe the SystemUI media pipeline after it updates its active session.
@@ -2091,19 +2116,45 @@ public class FingerprintFxEntry extends XposedModule {
         } catch (Throwable ignored) { return false; }
     }
 
-    /** Only the outermost volume panel gets the glass; nested volume_* rows do not. */
+    /** Only the outermost volume panel gets the transparency; nested volume_* rows do not. */
     private static boolean isOutermostVolumePanel(View view) {
         if (!isVolumePanelView(view)) return false;
         android.view.ViewParent parent = view.getParent();
         return !(parent instanceof View && isVolumePanelView((View) parent));
     }
 
+    /**
+     * 2.4.18: only the real background host may be touched. A full-screen
+     * VolumeDialog root owns outside-touch dismissal and the timeout handler,
+     * so any view spanning (nearly) the whole display is excluded. This is
+     * what keeps "tap outside to close" and "auto dismiss" intact.
+     */
+    private static boolean isVolumePanelBackgroundHost(View view) {
+        if (!isOutermostVolumePanel(view)) return false;
+        if (view.getBackground() == null) return false;
+        int w = view.getWidth(), h = view.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        android.util.DisplayMetrics dm = view.getResources().getDisplayMetrics();
+        boolean spansScreen = w >= dm.widthPixels * 0.92f && h >= dm.heightPixels * 0.92f;
+        return !spansScreen;
+    }
+
     private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable>
             originalVolumePanelBackgrounds = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, Integer>
+            originalVolumePanelAlphas = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, String>
+            volumePanelAppliedSignature = new java.util.WeakHashMap<>();
 
-    /** Pseudo liquid glass: transparent fill (alpha adjustable) + a two-layer white
-     *  highlight edge (wide soft glow + crisp inner line). Uses a LayerDrawable so
-     *  no RenderEffect/ blur API is needed and it works on every ROM skin. */
+    /**
+     * 2.4.18 "real transparency": keep the system's own background Drawable
+     * object and only lower its alpha to 0. No layered drawable, no stroke, no
+     * glow, no foreground, no extra View, no flag/LayoutParams/listener change.
+     * Replacing the Drawable type in 2.4.17 made ROM-specific VolumeDialog
+     * views fail while drawing and froze the panel: it would not auto-dismiss,
+     * would not close on outside taps, and swallowed touches. None of that can
+     * happen here because the object and every behaviour around it stay intact.
+     */
     private static void applyVolumeGlass(View panel,
             android.content.SharedPreferences prefs) {
         if (panel == null || prefs == null) return;
@@ -2111,47 +2162,41 @@ public class FingerprintFxEntry extends XposedModule {
             restoreVolumeGlass(panel);
             return;
         }
-        if (!originalVolumePanelBackgrounds.containsKey(panel)) {
-            originalVolumePanelBackgrounds.put(panel, panel.getBackground());
-        }
+        if (!isVolumePanelBackgroundHost(panel)) return;
         try {
-            int fillPct = Math.max(0, Math.min(100, prefs.getInt("volume_glass_alpha", 0)));
-            boolean outline = prefs.getBoolean("volume_glass_outline", true);
-            int hiPct = outline ? Math.max(0, Math.min(100,
-                    prefs.getInt("volume_glass_outline_alpha", 70))) : 0;
-            int widthDp = Math.max(1, Math.min(12,
-                    prefs.getInt("volume_glass_outline_width", 2)));
-            int radiusDp = Math.max(0, Math.min(48,
-                    prefs.getInt("volume_glass_radius", 24)));
-            float density = panel.getResources().getDisplayMetrics().density;
-            int fill = android.graphics.Color.argb(Math.round(255f * fillPct / 100f), 255, 255, 255);
-            int glow = android.graphics.Color.argb(Math.round(255f * hiPct / 100f * 0.30f), 255, 255, 255);
-            int line = android.graphics.Color.argb(Math.round(255f * hiPct / 100f), 255, 255, 255);
-            GradientDrawable outer = new GradientDrawable();
-            outer.setColor(fill);
-            outer.setCornerRadius(radiusDp * density);
-            outer.setStroke(Math.max(1, Math.round(widthDp * density * 2.4f)), glow);
-            GradientDrawable inner = new GradientDrawable();
-            inner.setColor(android.graphics.Color.TRANSPARENT);
-            inner.setCornerRadius(Math.max(0, radiusDp * density - widthDp * density));
-            inner.setStroke(Math.max(1, Math.round(widthDp * density)), line);
-            android.graphics.drawable.LayerDrawable layers =
-                    new android.graphics.drawable.LayerDrawable(
-                            new android.graphics.drawable.Drawable[]{outer, inner});
-            panel.setBackground(layers);
+            int keepPct = Math.max(0, Math.min(100,
+                    prefs.getInt("volume_glass_alpha", 0)));
+            String sig = keepPct + "|" + panel.getWidth() + "x" + panel.getHeight();
+            if (sig.equals(volumePanelAppliedSignature.get(panel))) return;
+            android.graphics.drawable.Drawable bg = panel.getBackground();
+            if (bg == null) return;
+            if (!originalVolumePanelBackgrounds.containsKey(panel)) {
+                originalVolumePanelBackgrounds.put(panel, bg);
+                originalVolumePanelAlphas.put(panel, bg.getAlpha());
+            }
+            bg.mutate();
+            bg.setAlpha(Math.round(255f * keepPct / 100f));
+            panel.invalidate();
+            volumePanelAppliedSignature.put(panel, sig);
         } catch (Throwable error) {
-            Log.w(TAG, "Volume glass styling skipped", error);
+            Log.w(TAG, "Volume panel transparency skipped", error);
         }
     }
 
     private static void restoreVolumeGlass(View panel) {
         if (panel == null) return;
         try {
-            if (originalVolumePanelBackgrounds.containsKey(panel)) {
-                panel.setBackground(originalVolumePanelBackgrounds.remove(panel));
-            }
+            volumePanelAppliedSignature.remove(panel);
+            android.graphics.drawable.Drawable original =
+                    originalVolumePanelBackgrounds.remove(panel);
+            Integer alpha = originalVolumePanelAlphas.remove(panel);
+            if (original == null || alpha == null) return;
+            original.mutate();
+            original.setAlpha(alpha);
+            panel.setBackground(original);
+            panel.invalidate();
         } catch (Throwable error) {
-            Log.w(TAG, "Volume glass restore skipped", error);
+            Log.w(TAG, "Volume panel restore skipped", error);
         }
     }
 
@@ -2402,6 +2447,21 @@ public class FingerprintFxEntry extends XposedModule {
                                 icon.setTranslationX(target[0]);
                                 icon.setTranslationY(target[1]);
                             }
+                            // 2.4.18: a cancelled fly-in animator used to leave Dock icons
+                            // invisible (alpha=0) or shrunk (scale~0.6). Repair those two
+                            // states every frame; legitimate press animations stay untouched.
+                            if (target.length >= 5) {
+                                if (icon.getAlpha() < 0.05f && target[4] > 0.05f) {
+                                    icon.animate().cancel();
+                                    icon.setAlpha(target[4]);
+                                }
+                                if (icon.getScaleX() < target[2] * 0.75f
+                                        || icon.getScaleY() < target[3] * 0.75f) {
+                                    icon.animate().cancel();
+                                    icon.setScaleX(target[2]);
+                                    icon.setScaleY(target[3]);
+                                }
+                            }
                         }
                     }
                 } catch (Throwable ignored) { }
@@ -2490,9 +2550,22 @@ public class FingerprintFxEntry extends XposedModule {
             int totalIconWidth = 0;
             for (int i = 0; i < icons.size(); i++) {
                 View icon = icons.get(i);
+                // 2.4.18: discard a poisoned baseline captured while a cancelled
+                // fly-in animator had left the icon transparent / shrunk.
+                float[] baseline = originalDockIconTransforms.get(icon);
+                if (baseline != null && (baseline[2] < 0.05f
+                        || baseline[0] < 0.75f || baseline[1] < 0.75f)) {
+                    originalDockIconTransforms.remove(icon);
+                }
                 if (!originalDockIconTransforms.containsKey(icon)) {
+                    float capturedScaleX = icon.getScaleX();
+                    float capturedScaleY = icon.getScaleY();
+                    float capturedAlpha = icon.getAlpha();
+                    if (capturedScaleX < 0.75f) capturedScaleX = 1f;
+                    if (capturedScaleY < 0.75f) capturedScaleY = 1f;
+                    if (capturedAlpha < 0.05f) capturedAlpha = 1f;
                     originalDockIconTransforms.put(icon, new float[]{
-                            icon.getScaleX(), icon.getScaleY(), icon.getAlpha(),
+                            capturedScaleX, capturedScaleY, capturedAlpha,
                             icon.getTranslationX(), icon.getTranslationY()});
                 }
                 // Derive the resting centre from layout coordinates, NOT from the current
@@ -2636,7 +2709,8 @@ public class FingerprintFxEntry extends XposedModule {
                     icon.setTranslationX(targetX);
                     icon.setTranslationY(targetY);
                     synchronized (dockIconTargets) {
-                        dockIconTargets.put(icon, new float[]{targetX, targetY});
+                        dockIconTargets.put(icon, new float[]{targetX, targetY,
+                                icon.getScaleX(), icon.getScaleY(), icon.getAlpha()});
                     }
                 } else {
                     icon.animate().cancel();
@@ -3028,6 +3102,27 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    private static View findLauncherHotseat(Activity activity) {
+        try {
+            int id = activity.getResources().getIdentifier(
+                    "hotseat", "id", activity.getPackageName());
+            if (id == 0 || activity.getWindow() == null) return null;
+            return activity.getWindow().getDecorView().findViewById(id);
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private static boolean isViewDescendantOf(View view, View ancestor) {
+        if (view == null || ancestor == null) return false;
+        if (view == ancestor) return true;
+        android.view.ViewParent parent = view.getParent();
+        while (parent != null) {
+            if (parent == ancestor) return true;
+            if (!(parent instanceof View)) break;
+            parent = parent.getParent();
+        }
+        return false;
+    }
+
     private static boolean animateDesktopIcons(Activity activity,
             android.content.SharedPreferences prefs) {
         try {
@@ -3039,6 +3134,19 @@ public class FingerprintFxEntry extends XposedModule {
             // Workspace -> CellLayout -> ShortcutAndWidgetContainer, plus Hotseat.
             collectAospWorkspaceIcons(activity, icons);
             if (icons.isEmpty()) collectLauncherIcons(activity.getWindow().getDecorView(), icons);
+
+            // 2.4.18: Dock/Hotseat icons are owned by the Dock layout engine.
+            // Feeding them through the fly-in set alpha=0, scale~0.6 and
+            // translation=0, which made them invisible when the animator was
+            // cancelled, sent them back to their PRE-SHRINK positions (the
+            // "split" look on gesture navigation) and left them shrunk.
+            // Only workspace icons take part in the reveal now.
+            View hotseat = findLauncherHotseat(activity);
+            if (hotseat != null) {
+                for (int i = icons.size() - 1; i >= 0; i--) {
+                    if (isViewDescendantOf(icons.get(i), hotseat)) icons.remove(i);
+                }
+            }
 
             // Discard duplicate, detached and not-yet-laid-out views before animating.
             java.util.Set<View> unique = java.util.Collections.newSetFromMap(
@@ -3155,7 +3263,29 @@ public class FingerprintFxEntry extends XposedModule {
                 animated++;
             }
 
+            // 2.4.18: Launcher can cancel or rebind icons mid-flight, and
+            // ViewPropertyAnimator never restores alpha/scale in that case.
+            // Force the resting transform once the longest possible animation
+            // has finished, but only for icons still stuck near the start state.
+            final long settledDelay = duration + maxDelay + 200L;
+            final ArrayList<View> animatedIcons = new ArrayList<>(visibleIcons);
             Handler handler = mainHandler;
+            if (handler != null) {
+                handler.postDelayed(() -> {
+                    for (View icon : animatedIcons) {
+                        if (icon == null || !icon.isAttachedToWindow()) continue;
+                        if (icon.getAlpha() <= startAlpha + 0.02f
+                                || icon.getScaleX() < 0.75f || icon.getScaleY() < 0.75f) {
+                            icon.animate().cancel();
+                            icon.setAlpha(targetAlpha);
+                            icon.setScaleX(1f);
+                            icon.setScaleY(1f);
+                            icon.setTranslationX(0f);
+                            icon.setTranslationY(0f);
+                        }
+                    }
+                }, settledDelay);
+            }
             if (handler != null && !clipState.isEmpty()) {
                 handler.postDelayed(() -> {
                     for (java.util.Map.Entry<android.view.ViewGroup, boolean[]> entry : clipState.entrySet()) {

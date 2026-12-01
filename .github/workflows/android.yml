@@ -1,4 +1,4 @@
-name: Build Water 2.4.17-Release APK
+name: Build Water 2.4.18-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.17-Release.' app/build.gradle
-          grep -q 'versionCode 88' app/build.gradle
+          grep -q 'versionName .2.4.18-Release.' app/build.gradle
+          grep -q 'versionCode 89' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -349,29 +349,43 @@ jobs:
           grep -q '按电量动态改变进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '实时信息卡' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '电量条按电量动态改变颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.17: SystemUI volume panel pseudo liquid glass + live-data widgets.
+          # 2.4.18: real volume transparency + fly-in/Dock conflict fixes.
           grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'volume_glass_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'volume_glass_outline_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'volume_glass_outline_width' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'volume_glass_radius' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'restoreVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'isOutermostVolumePanel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'LayerDrawable' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'isVolumePanelBackgroundHost' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'volumePanelAppliedSignature' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'bg.setAlpha' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'spansScreen' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'new android.graphics.drawable.LayerDrawable' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'volume_glass_outline' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '底板残留不透明度' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '不加任何边框' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'findLauncherHotseat' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'isViewDescendantOf' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'poisoned baseline' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'settledDelay' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'setLayersHidden' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'bouncerHideLatchUntil' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'BOUNCER_HIDE_LATCH_MS' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'setKeyguardBouncerShowing' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'onBouncerVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '两套渲染层' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'class DataTile' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'getNextAlarmClock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'TrafficStats' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'nextalarm' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'countdown' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'netspeed' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '音量条伪液态玻璃' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '音量条透明化' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'originalVolumePanelBackgrounds.isEmpty()' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'for (View panel : panels) restoreVolumeGlass(panel)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
 
-      - name: Build Water 2.4.17-Release APK
+      - name: Build Water 2.4.18-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -390,8 +404,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.17-Release'"
-          echo "Water 2.4.17-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.18-Release'"
+          echo "Water 2.4.18-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -404,7 +418,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.17-Release-API102
+          name: Water-2.4.18-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -412,29 +426,52 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.17
-          name: Water 2.4.17-Release
+          tag_name: v2.4.18
+          name: Water 2.4.18-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.17-Release · Build 88
+            ## Water 2.4.18-Release · Build 89
 
             ### 更新日志
-            - **音量条伪液态玻璃**：SystemUI 音量面板新增 `volume_glass_enabled` 开关。
-              `applyVolumeGlass()` 用 `LayerDrawable` 叠两层 `GradientDrawable`：
-              外层是宽而淡的柔光描边，内层是细而亮的高光实线，填充色为可调透明度的白色
-              （`volume_glass_alpha`，0% = 全透明）。`isOutermostVolumePanel()` 保证只给
-              最外层容器上样式，不会让每个 volume row 都套一圈白边；`restoreVolumeGlass()`
-              用 `WeakHashMap` 保存原背景，关闭开关立即恢复系统原样。
-              可调项：`volume_glass_outline` / `volume_glass_outline_alpha`（0–100%）、
-              `volume_glass_outline_width`（1–12 dp）、`volume_glass_radius`（0–48 dp），
-              逐档可见且低值不失效；`remotePrefsListener` 重扫使调值即时生效。
-              不触碰 Dialog/Window flags、滑块、点击热区与超时逻辑，不依赖机型模糊 API。
-            - **三个实时数据小部件**：新增 `DataTile`（`nextalarm` / `countdown` /
-              `netspeed`）——下次闹钟读 `AlarmManager.getNextAlarmClock()`，纪念日倒计时
-              解析用户填的 `yyyy-MM-dd` 算剩余天数，实时网速用 `TrafficStats` 每 2 秒
-              计算上下行速率。三者各有 6 套样式预设，可视化预览同步示意；
-              不需要联网或额外权限。
+            - **音量条透明化（修复 2.4.17 的严重回归）**：2.4.17 的「伪液态玻璃」把系统
+              音量面板的深色底板替换成带一圈粗白边的分层 Drawable，底板并没有真正消失，
+              还让面板卡住不自动收起、点面板外不关闭、触摸被吞掉，屏幕无法操作。
+              2.4.18 全部推倒重做：`applyVolumeGlass()` 保留系统**原来的**背景 Drawable
+              对象，只把它的 alpha 调到 0（或 `volume_glass_alpha` 指定的残留不透明度），
+              深色底板彻底消失，音量图标 / 滑块 / 文字直接浮在壁纸上。**不加任何边框、
+              描边、高光、前景或新图层**，不替换 Drawable 类型，不改 Dialog/Window flags、
+              LayoutParams、触摸监听与超时调度，自动收起与外部点击关闭完全按系统原逻辑。
+            - **`isVolumePanelBackgroundHost()`**：只处理真正承载底板的那一层容器，明确
+              排除铺满全屏的 VolumeDialog 根 View（它负责外部点击关闭与超时收起），并要求
+              该 View 已有背景且已完成布局；`volumePanelAppliedSignature` 做幂等缓存，
+              避免每次扫描都重复改 alpha。`restoreVolumeGlass()` 恢复原 alpha 与原对象，
+              关闭开关立即还原系统原样。设置页精简为「启用音量条透明化」+
+              「底板残留不透明度」，删掉上一版四个描边滑块。
+            - **修复解锁飞入动画弄坏 Dock 图标**：`animateDesktopIcons()` 此前把
+              Hotseat/Dock 图标也当成普通桌面图标，设 `alpha=0` / `scale~0.6` /
+              `translation=0`。动画被 `icon.animate().cancel()` 或 Launcher 重绑中断后，
+              Dock 图标就永久隐形或莫名缩小；位移归零还会把它们送回 Dock **收缩前**的
+              老位置，手势导航回桌面时看着很割裂。现在 `findLauncherHotseat()` +
+              `isViewDescendantOf()` 把 Dock 图标从飞入动画中彻底排除，只由 Dock 布局管理。
+            - **三重兜底，已卡住的图标也能自愈**：Dock 位置守卫每帧顺带修回被卡住的
+              透明 / 缩小状态（`dockIconTargets` 扩到 5 个值）；保存
+              `originalDockIconTransforms` 时丢弃被污染的基准（alpha<0.05 / scale<0.75），
+              不再把动画中间态当成原始状态；飞入动画结束后用 `settledDelay` 对仍停在
+              起始状态的桌面图标强制复位 alpha/scale/translation。
+            - **修复「图案 / PIN 解锁页隐藏小部件」时灵时不灵**：小部件存在两套
+              渲染层——`LAYERS` 里挂在锁屏视图树上的 `FrameLayout` overlay 与独立的
+              `diagWindow`。`updateStandaloneWindow()` 的 bouncer 分支此前只淡出
+              `diagWindow`，而 `bouncer-shown` 触发的 360ms / 1050ms 恢复扫描又调用
+              `apply()` → `fadeIn(target)` 把 overlay 重新淡入，于是能否隐藏取决于
+              当时哪一层在显示。现在 `setLayersHidden()` 统一淡出 / 淡入两套层；
+              `apply()` 的 render pass 在 bouncer 期间改为淡出；解锁页期间不再调度
+              recovery scan；`onBouncerVisibilityChanged()` 收到回调立即刷新并带
+              1.5s 粘性隐藏（`bouncerHideLatchUntil`），信号在滑动过渡中抖动也不会闪回；
+              心跳缩到 250ms，hook 按方法名匹配并取第一个 boolean 参数，兼容
+              OEM 的 `(boolean, boolean)` 等重载。
+            - **保留 2.4.17 的全部改进**：三个实时数据小部件（`DataTile` 的
+              `nextalarm` / `countdown` / `netspeed`）及各自 6 套样式预设。
             - **保留 2.4.16 的全部改进**：电量条按电量动态变色、实时充电信息卡、
               四个排版便捷操作等。
             - **电量条按电量动态变色**：新增 `batteryDynamic` 开关，进度条颜色随实时电量
@@ -506,10 +543,10 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.17-Release / Build 88。
+            - 包名、版本名、tag 统一为 2.4.18-Release / Build 89。
 
             ### 说明
-            音量条液态玻璃在首页「音量条 · 液态玻璃」板块；
+            音量条透明化在首页「音量条 · 透明化」板块；
             三个新数据小部件在「锁屏编辑器 → ＋ 添加控件」；
             电量条动态变色与三档颜色 / 阈值在「点选电量条 → 编辑」里，
             实时信息卡在「✦ 选择外观预设」第 9 套，四个排版工具在控件列表上方；

@@ -144,15 +144,13 @@ final class WaterPreferences {
             editor.putBoolean("safe_defaults_v34", true).commit();
         }
         if (!prefs.getBoolean("safe_defaults_v35", false)) {
-            // Volume glass is OFF by default so upgrading never changes the system
-            // volume panel. Only fill in keys that are absent.
+            // Volume transparency is OFF by default so upgrading never changes
+            // the system volume panel. Only fill in keys that are absent.
+            // 2.4.18: the four outline keys are gone; the panel is made
+            // genuinely transparent by lowering the original drawable alpha.
             SharedPreferences.Editor editor = prefs.edit();
             absent(editor, prefs, "volume_glass_enabled", false);
-            absent(editor, prefs, "volume_glass_outline", true);
             absentInt(editor, prefs, "volume_glass_alpha", 0);
-            absentInt(editor, prefs, "volume_glass_outline_alpha", 70);
-            absentInt(editor, prefs, "volume_glass_outline_width", 2);
-            absentInt(editor, prefs, "volume_glass_radius", 24);
             editor.putBoolean("safe_defaults_v35", true).commit();
         }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;

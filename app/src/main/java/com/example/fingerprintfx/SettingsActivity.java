@@ -74,17 +74,17 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.17 更新内容：\n\n"
-            + "• 音量条伪液态玻璃：给按音量键弹出的系统音量面板加上「伪液态玻璃」外观——面板背景改成可调节透明度的浅色玻璃，并加一圈白色高光描边（外圈柔光 + 内圈亮线）。默认完全透明（0%），只留白边，最像悬浮玻璃；想要一点磨砂质感可以把透明度调到 10% ~ 30%。\n"
-            + "• 五个数值都能调：面板透明度（0 ~ 100%）、白色高光描边开关、高光强度（0 ~ 100%）、描边粗细（1 ~ 12 dp）、面板圆角（0 ~ 48 dp）。每一档都可见，不会出现低值无效；改动会即时重绘当前音量面板，不用重启 SystemUI。\n"
-            + "• 只改外观不动行为：不修改音量面板的滑块、点击热区、超时消失、展开折叠等系统逻辑；用 LayerDrawable 画双层白边，不依赖机型相关的模糊 API，各类 ROM 都能用。识别不到音量面板的设备会自动跳过，不会报错。只作用于最外层面板容器，不会让每一行音量条都套一圈白边。\n"
-            + "• 新增「下次闹钟」小部件：直接读取系统的下一个闹钟时间并显示，没有设置闹钟时显示「未设置闹钟」。\n"
-            + "• 新增「纪念日倒计时」小部件：在控件文字里填一个日期（例如 2027-01-01），自动计算还有多少天，也支持「就是今天」「已过去 N 天」。\n"
-            + "• 新增「实时网速」小部件：用 TrafficStats 计算实时下行 / 上行速率（KB/s、MB/s），每 2 秒刷新，不需要联网或额外权限。\n"
-            + "• 三个新小部件各有 6 套样式预设，可视化预览同步示意，可以配合方向键与一键排版使用。\n"
-            + "• 上一版 2.4.16 的改进全部保留：电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版便捷操作；白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
-            + "• 版本号 2.4.17-Release（Build 88）。\n\n"
-            + "说明：音量条液态玻璃在首页「音量条 · 液态玻璃」板块；三个新小部件在「锁屏编辑器 → ＋ 添加控件」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            "Water 2.4.18 更新内容：\n\n"
+            + "• 修好音量条（上一版做错了）：2.4.17 把系统音量面板的深色底板换成了一圈粗白边的「玻璃壳」，底板根本没消失，还导致面板卡住不自动收起、点旁边关不掉、屏幕被挡住没法触摸。这一版全部推倒重做。\n"
+            + "• 真·透明：现在只把系统音量面板自己那块底板 Drawable 的透明度调到 0，深色底直接消失，音量图标、滑块、文字浮在壁纸上；不加边框、不加描边、不加高光、不加任何新图层或玻璃壳。\n"
+            + "• 系统行为完全不动：不替换底板对象类型、不改窗口 flags、不改触摸区域、不碰超时收起和外部点击关闭逻辑，自动收起与点面板外关闭都按系统原来的行为；铺满全屏的音量对话框根 View 会被明确排除。\n"
+            + "• 设置页精简为「启用音量条透明化」+「底板残留不透明度」（0% = 完全透明，逐档可见，100% = 原样）；上一版四个描边滑块已删除，关闭开关立即恢复系统原样。\n"
+            + "• 修好解锁飞入动画弄坏 Dock 图标：之前解锁 / 手势回桌面时的图标飞入动画把 Dock（Hotseat）图标也当成普通桌面图标，强行设为全透明、缩小并把位移归零，动画一旦被打断就会让 Dock 图标不显示、莫名缩小，飞的位置还是 Dock 收缩前的老位置，看着很割裂。现在 Dock 图标完全不参与飞入动画，只由 Dock 布局自己管。\n"
+            + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
+            + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
+            + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
+            + "• 版本号 2.4.18-Release（Build 89）。\n\n"
+            + "说明：音量条透明化在首页「音量条 · 透明化」板块。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -552,7 +552,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
-            categoryCard(grid, tileSize, "音量条 · 液态玻璃", "音量面板全透明与白色高光", "tune", 11);
+            categoryCard(grid, tileSize, "音量条 · 透明化", "系统音量面板底板真透明", "tune", 11);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             categoryCard(grid, tileSize, "运行日志", "查看、复制、分享模块判定记录", "info", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -1204,7 +1204,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.17 锁屏诊断\n功能开关="
+            String full = "Water 2.4.18 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1308,7 +1308,7 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.17-Release (Build 88) 运行日志\n"
+        return "Water 2.4.18-Release (Build 89) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
@@ -1343,7 +1343,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.17 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.18 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1678,16 +1678,12 @@ public class SettingsActivity extends Activity {
     }
 
     private void volumeGlassSettings() {
-        title("音量条 · 伪液态玻璃");
-        card("这是什么", "按音量键弹出的那个系统音量面板：开启后把它的背景改成可调节透明度的浅色玻璃，并加一圈白色高光描边，看起来像一块悬浮玻璃。只改面板外观，不动音量滑块、点击区域、超时消失等系统行为。无法识别音量面板的设备会自动跳过，不会报错。");
-        toggle("启用音量条液态玻璃", "开启后音量面板改为透明玻璃 + 白色高光描边；关闭立即恢复系统原样", "volume_glass_enabled", false);
-        seek("面板透明度", "volume_glass_alpha", 0, 100, 0, "%");
-        card("透明度说明", "0% 就是完全透明（只留白色高光边，最像伪液态玻璃）；想要一点磨砂玻璃质感可以调到 10% ~ 30%，数值越大白色填充越实。每一档都可见，不会出现低值无效。");
-        toggle("白色高光描边", "外圈柔光 + 内圈亮线的双层白色描边，与小部件的白色高光描边风格一致", "volume_glass_outline", true);
-        seek("高光强度", "volume_glass_outline_alpha", 0, 100, 70, "%");
-        seek("描边粗细", "volume_glass_outline_width", 1, 12, 2, " dp");
-        seek("面板圆角", "volume_glass_radius", 0, 48, 24, " dp");
-        card("调节说明", "五个数值都逐档可见；改动会即时重绘当前音量面板，不用重启 SystemUI。若正在显示音量条时调整，效果会直接刷新。");
+        title("音量条 · 透明化");
+        card("这是什么", "按音量键弹出的那个系统音量面板：开启后把系统自带的深色底板真正变透明，音量图标、滑块和文字直接浮在壁纸上。不加任何边框、描边、高光或玻璃壳，也不新增任何图层。只改底板这一个 Drawable 的透明度，不动窗口、不动触摸区域、不动超时收起，点面板外关闭和自动收起完全按系统原来的行为。识别不到面板底板的设备会自动跳过，不会报错。");
+        toggle("启用音量条透明化", "把系统音量面板的底板设为完全透明；关闭立即恢复系统原样", "volume_glass_enabled", false);
+        seek("底板残留不透明度", "volume_glass_alpha", 0, 100, 0, "%");
+        card("透明度说明", "0% = 完全透明（推荐），深色底板彻底消失。数值越大越接近系统原来的底板，100% 就是原样；每一档都可见，不会出现低值无效。改动会即时重绘当前音量面板，不用重启 SystemUI。");
+        card("关于上一版", "2.4.17 的「伪液态玻璃」给面板套了一圈粗白边，还让面板卡住不收起、挡住触摸，这一版已彻底移除：不画边、不替换底板对象、不改任何系统行为。");
     }
 
     private void statusClockSettings() {

@@ -614,16 +614,20 @@ final class LockscreenWidgetComposer {
      */
     private static volatile boolean heartbeatRunning;
     private static volatile Boolean lastHeartbeatLocked;
-    private static final long HEARTBEAT_MS = 500L;
+    private static final long HEARTBEAT_MS = 250L;
     /** Explicit signal from the SystemUI bouncer transition hook. */
     private static volatile boolean bouncerSignal;
     private static volatile long bouncerSignalUptime;
+    private static volatile long bouncerHiddenUptime;
     private static volatile boolean bouncerSignalExpiredLogged;
     private static volatile Boolean lastBouncerActive;
     private static volatile java.lang.reflect.Method bouncerQueryMethod;
     private static volatile boolean bouncerQueryTried;
     /** A stale "shown" hook must never hide the clock page forever. */
-    private static final long BOUNCER_SIGNAL_TTL_MS = 20000L;
+    private static final long BOUNCER_SIGNAL_TTL_MS = 60000L;
+    /** 2.4.18: short sticky hide so a flickering hook signal cannot reveal widgets. */
+    private static volatile long bouncerHideLatchUntil;
+    private static final long BOUNCER_HIDE_LATCH_MS = 1500L;
 
     private static void startLockscreenHeartbeat(final SharedPreferences prefs) {
         if (heartbeatRunning) return;
@@ -678,6 +682,13 @@ final class LockscreenWidgetComposer {
         // Returning to the lockscreen clock page restores them either way.
         if (bouncer && hideOnBouncer) {
             fadeOut(window, prefs);
+            setLayersHidden(true, prefs);
+            // Keep the "shown" signal alive while the credential page is up, and
+            // hold a short latch so a lost/flickering hook callback cannot make
+            // the widgets flash back during the swipe transition.
+            long now = android.os.SystemClock.uptimeMillis();
+            if (bouncerSignal) bouncerSignalUptime = now;
+            bouncerHideLatchUntil = now + BOUNCER_HIDE_LATCH_MS;
             return;
         }
         // 2.1 clock rule: KeyguardManager is the only gate. Unlock MUST hide instantly:
@@ -698,15 +709,49 @@ final class LockscreenWidgetComposer {
                 || current.getAlpha() < 0.99f)) {
             fadeIn(current, prefs);
         }
+        setLayersHidden(false, prefs);
+    }
+
+    /** 2.4.18: apply the bouncer visibility to EVERY renderer, not just the
+     *  standalone window. apply() draws per-host overlays into LAYERS; those
+     *  were previously left visible on the pattern / PIN page. */
+    private static void setLayersHidden(boolean hidden, SharedPreferences prefs) {
+        java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
+        synchronized (LAYERS) {
+            for (WeakReference<FrameLayout> ref : LAYERS.values()) {
+                FrameLayout layer = ref == null ? null : ref.get();
+                if (layer != null) layers.add(layer);
+            }
+        }
+        for (FrameLayout layer : layers) {
+            try {
+                if (hidden) fadeOut(layer, prefs);
+                else fadeIn(layer, prefs);
+            } catch (Throwable ignored) { }
+        }
     }
 
     /** Called from the SystemUI bouncer (pattern / PIN / password) transition hook. */
-    static void onBouncerVisibilityChanged(boolean showing) {
-        bouncerSignal = showing;
-        bouncerSignalUptime = android.os.SystemClock.uptimeMillis();
+    static void onBouncerVisibilityChanged(boolean showing, SharedPreferences prefs) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (showing) {
+            bouncerSignal = true;
+            bouncerSignalUptime = now;
+        } else {
+            bouncerSignal = false;
+            bouncerHiddenUptime = now;
+            // An explicit "back to clock page" callback clears the sticky hide
+            // immediately, so widgets come back without waiting for the latch.
+            bouncerHideLatchUntil = 0L;
+        }
         bouncerSignalExpiredLogged = false;
         LockscreenDiag.record(null, "bouncer: " + (showing ? "shown" : "hidden")
                 + " (hide-on-bouncer is user configurable)");
+        // Apply right away instead of waiting up to one heartbeat cycle.
+        if (prefs != null) {
+            try { updateStandaloneWindow(prefs); }
+            catch (Throwable ignored) { }
+        }
     }
 
     /**
@@ -715,10 +760,10 @@ final class LockscreenWidgetComposer {
      * hook, a failed reflection or an expired signal all fall back to "not showing".
      */
     private static boolean isBouncerActive() {
-        boolean fresh = bouncerSignal
-                && (android.os.SystemClock.uptimeMillis() - bouncerSignalUptime)
-                < BOUNCER_SIGNAL_TTL_MS;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean fresh = bouncerSignal && (now - bouncerSignalUptime) < BOUNCER_SIGNAL_TTL_MS;
         if (fresh) return true;
+        if (now < bouncerHideLatchUntil && bouncerHiddenUptime <= bouncerSignalUptime) return true;
         if (bouncerSignal && !bouncerSignalExpiredLogged) {
             bouncerSignalExpiredLogged = true;
             LockscreenDiag.record(null,
@@ -945,7 +990,15 @@ final class LockscreenWidgetComposer {
                         LockscreenDiag.record(prefs, "render deferred: keyguard not locked");
                         return;
                     }
-                    fadeIn(target, prefs);
+                    // 2.4.18: a recovery scan can run while the credential page is
+                    // up. Never reveal the overlay in that case, otherwise hiding
+                    // works only for the standalone window and looks intermittent.
+                    if (prefs.getBoolean("lockscreen_hide_on_bouncer", true)
+                            && isBouncerActive()) {
+                        fadeOut(target, prefs);
+                    } else {
+                        fadeIn(target, prefs);
+                    }
                     // SystemUI can add clock/bouncer/notification children after our
                     // overlay. A matching render signature must not skip z-order repair.
                     target.bringToFront();
