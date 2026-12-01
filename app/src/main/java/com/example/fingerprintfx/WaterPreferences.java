@@ -112,6 +112,13 @@ final class WaterPreferences {
             }
             editor.putBoolean("safe_defaults_v30", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v31", false)) {
+            // Hide widgets on the pattern / PIN / password page by default, but let the
+            // user keep them visible there. Only fill in the key when it is absent.
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "lockscreen_hide_on_bouncer", true);
+            editor.putBoolean("safe_defaults_v31", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

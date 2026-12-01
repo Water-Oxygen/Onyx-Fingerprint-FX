@@ -535,6 +535,15 @@ final class LockscreenWidgetComposer {
     private static volatile boolean heartbeatRunning;
     private static volatile Boolean lastHeartbeatLocked;
     private static final long HEARTBEAT_MS = 500L;
+    /** Explicit signal from the SystemUI bouncer transition hook. */
+    private static volatile boolean bouncerSignal;
+    private static volatile long bouncerSignalUptime;
+    private static volatile boolean bouncerSignalExpiredLogged;
+    private static volatile Boolean lastBouncerActive;
+    private static volatile java.lang.reflect.Method bouncerQueryMethod;
+    private static volatile boolean bouncerQueryTried;
+    /** A stale "shown" hook must never hide the clock page forever. */
+    private static final long BOUNCER_SIGNAL_TTL_MS = 20000L;
 
     private static void startLockscreenHeartbeat(final SharedPreferences prefs) {
         if (heartbeatRunning) return;
@@ -559,17 +568,33 @@ final class LockscreenWidgetComposer {
         if (context == null || prefs == null) return;
         boolean force = prefs.getBoolean("lockscreen_force_draw", false);
         boolean enabled = prefs.getBoolean("lockscreen_widgets_enabled", false);
+        // "lockscreen_hide_on_bouncer" is a user-facing switch (default on). When
+        // it is off, widgets keep showing on the pattern / PIN / password page.
+        boolean hideOnBouncer = prefs.getBoolean("lockscreen_hide_on_bouncer", true);
         boolean locked = isDeviceLocked();
+        boolean bouncer = isBouncerActive();
         // Log only transitions, never every tick, so the ring buffer stays useful
-        // and the user can see exactly when the device locked / unlocked.
+        // and the user can see exactly when the device locked / unlocked and when
+        // the pattern / PIN page was entered or left.
         Boolean previous = lastHeartbeatLocked;
-        if (previous == null || previous.booleanValue() != locked) {
+        Boolean previousBouncer = lastBouncerActive;
+        if (previous == null || previous.booleanValue() != locked
+                || previousBouncer == null || previousBouncer.booleanValue() != bouncer) {
             lastHeartbeatLocked = Boolean.valueOf(locked);
+            lastBouncerActive = Boolean.valueOf(bouncer);
             LockscreenDiag.record(prefs, "heartbeat: keyguard locked=" + locked
+                    + ", bouncer=" + bouncer + ", hideOnBouncer=" + hideOnBouncer
                     + ", mode=" + (force ? "force" : "normal"));
         }
         FrameLayout window = diagWindow;
         if (!force && !enabled) {
+            if (window != null) window.setVisibility(View.INVISIBLE);
+            return;
+        }
+        // Pattern / PIN / password entry: only hide when the switch is on. Users who
+        // want the widgets on the credential page can disable it and nothing hides.
+        // Returning to the lockscreen clock page restores them either way.
+        if (bouncer && hideOnBouncer) {
             if (window != null) window.setVisibility(View.INVISIBLE);
             return;
         }
@@ -585,6 +610,78 @@ final class LockscreenWidgetComposer {
         if (current != null && current.getVisibility() != View.VISIBLE) {
             current.setVisibility(View.VISIBLE);
             current.invalidate();
+        }
+    }
+
+    /** Called from the SystemUI bouncer (pattern / PIN / password) transition hook. */
+    static void onBouncerVisibilityChanged(boolean showing) {
+        bouncerSignal = showing;
+        bouncerSignalUptime = android.os.SystemClock.uptimeMillis();
+        bouncerSignalExpiredLogged = false;
+        LockscreenDiag.record(null, "bouncer: " + (showing ? "shown" : "hidden")
+                + " (hide-on-bouncer is user configurable)");
+    }
+
+    /**
+     * Only hide when a bouncer is positively detected. The old mBouncer-field gate
+     * hid the clock permanently on ROMs where that field was absent; here a missing
+     * hook, a failed reflection or an expired signal all fall back to "not showing".
+     */
+    private static boolean isBouncerActive() {
+        boolean fresh = bouncerSignal
+                && (android.os.SystemClock.uptimeMillis() - bouncerSignalUptime)
+                < BOUNCER_SIGNAL_TTL_MS;
+        if (fresh) return true;
+        if (bouncerSignal && !bouncerSignalExpiredLogged) {
+            bouncerSignalExpiredLogged = true;
+            LockscreenDiag.record(null,
+                    "bouncer: hook signal expired, falling back to reflection / visible");
+        }
+        Boolean reflected = reflectBouncerState();
+        return reflected != null && reflected.booleanValue();
+    }
+
+    /** Reflect a real-time bouncer query on KeyguardUpdateMonitor, if the ROM has one. */
+    private static Boolean reflectBouncerState() {
+        android.content.Context context = systemUiContext;
+        if (context == null) return null;
+        try {
+            Class<?> monitorClass = context.getClassLoader().loadClass(
+                    "com.android.keyguard.KeyguardUpdateMonitor");
+            Object monitor = null;
+            for (java.lang.reflect.Method method : monitorClass.getDeclaredMethods()) {
+                if ("getInstance".equals(method.getName())
+                        && method.getParameterTypes().length == 1
+                        && android.content.Context.class.isAssignableFrom(
+                                method.getParameterTypes()[0])) {
+                    method.setAccessible(true);
+                    monitor = method.invoke(null, context);
+                    if (monitor != null) break;
+                }
+            }
+            if (monitor == null) return null;
+            java.lang.reflect.Method query = bouncerQueryMethod;
+            if (query == null) {
+                if (bouncerQueryTried) return null;
+                for (java.lang.reflect.Method method : monitorClass.getDeclaredMethods()) {
+                    String name = method.getName().toLowerCase(java.util.Locale.US);
+                    if (method.getParameterTypes().length == 0
+                            && (method.getReturnType() == boolean.class
+                                || method.getReturnType() == Boolean.class)
+                            && name.contains("bouncer")) {
+                        method.setAccessible(true);
+                        query = method;
+                        break;
+                    }
+                }
+                bouncerQueryMethod = query;
+                bouncerQueryTried = true;
+            }
+            if (query == null) return null;
+            Object value = query.invoke(monitor);
+            return value instanceof Boolean ? (Boolean) value : null;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -909,7 +1006,7 @@ final class LockscreenWidgetComposer {
             int size = clamp(o.optInt("size", 28), 8, 120);
             int alpha = clamp(o.optInt("alpha", 100), 0, 100);
             int radius = clamp(o.optInt("radius", 18), 0, 80);
-            int style = clamp(o.optInt("style", 0), 0, 9);
+            int style = clamp(o.optInt("style", 0), 0, 15);
             View widget;
             try { widget = make(host, type, value, color, bg, size, alpha, radius, style, o, prefs); }
             catch (Throwable error) {
@@ -923,8 +1020,9 @@ final class LockscreenWidgetComposer {
             float baseW = canvasW * w / 100f, baseH = canvasH * h / 100f;
             float widgetScale = 1f;
             if ("clock".equals(type)) {
-                int[] defaults = {52,46,48,42,40,50,48,56,30,68};
-                widgetScale = Math.max(.5f, Math.min(2.5f, size / (float) defaults[style]));
+                int[] defaults = {52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58};
+                widgetScale = Math.max(.5f, Math.min(2.5f,
+                        size / (float) defaults[Math.min(style, defaults.length - 1)]));
             }
             int actualW = Math.max(1, Math.round(baseW * widgetScale));
             int actualH = Math.max(1, Math.round(baseH * widgetScale));
@@ -1049,11 +1147,21 @@ final class LockscreenWidgetComposer {
         }
         if ("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
         if ("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
-        if ("battery".equals(type)) return new BatteryTile(host.getContext(),color,bg,alpha,style,
-                color(o.optString("batteryBarColor", o.optString("color","#FFFFFFFF")), Color.WHITE),
-                color(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), Color.WHITE));
+        if ("battery".equals(type)) {
+            int bar = color(o.optString("batteryBarColor", o.optString("color","#FFFFFFFF")), Color.WHITE);
+            return new BatteryTile(host.getContext(),color,bg,alpha,style,
+                    bar,
+                    color(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), Color.WHITE),
+                    color(o.optString("batteryChargingBarColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), bar),
+                    color(o.optString("batteryTrackColor", "#66FFFFFF"), 0x66ffffff),
+                    color(o.optString("batteryTextColor", o.optString("color","#FFFFFFFF")), Color.WHITE));
+        }
         if ("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
         if ("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
+        if ("week".equals(type) || "greeting".equals(type) || "dayprogress".equals(type)
+                || "quote".equals(type) || "music".equals(type) || "divider".equals(type)) {
+            return new ExtraTile(host.getContext(),type,value,color,bg,alpha,style,size);
+        }
         if (!"date".equals(type) && !"text".equals(type)
                 && !"pill".equals(type) && !"button".equals(type)) return null;
         TextView t;
@@ -1120,6 +1228,35 @@ final class LockscreenWidgetComposer {
                 case 6: drawText(c,hh+"."+mm,x,y+h*.10f,h*.52f,"serif",0,Paint.Align.CENTER);p.setColor(color);p.setAlpha(alpha*2);p.setStrokeWidth(dp(this,1));c.drawLine(x-w*.28f,y+h*.23f,x+w*.28f,y+h*.23f,p);drawText(c,new java.text.SimpleDateFormat("EEEE",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),x,y+h*.43f,h*.11f,"serif",Typeface.BOLD,Paint.Align.CENTER);break;
                 case 7: drawText(c,hh,x-w*.42f,y+h*.02f,h*.68f,"sans-serif-black",0,Paint.Align.LEFT);drawText(c,mm,x+w*.02f,y+h*.40f,h*.34f,"sans-serif-light",0,Paint.Align.LEFT);break;
                 case 8: drawText(c,h12+":"+mm+" "+ap,x,y+h*.10f,h*.27f,"sans-serif-light",0,Paint.Align.CENTER);break;
+                case 10: // Outlined poster digits with a thin rule underneath.
+                    p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1)));
+                    p.setTextSize(h*.66f);p.setTypeface(Typeface.create("sans-serif-black",0));p.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(hh+":"+mm,x,y+h*.16f,p);p.setStyle(Paint.Style.FILL);
+                    p.setStrokeWidth(dp(this,1));c.drawLine(x-w*.30f,y+h*.34f,x+w*.30f,y+h*.34f,p);break;
+                case 11: // Split card: big hour block on the left, minute + weekday on the right.
+                    p.setColor(color);p.setAlpha(Math.round(alpha*.30f));p.setStyle(Paint.Style.FILL);
+                    c.drawRoundRect(x-w*.46f,y-h*.34f,x-w*.04f,y+h*.40f,dp(this,10),dp(this,10),p);
+                    drawText(c,hh,x-w*.25f,y+h*.22f,h*.52f,"sans-serif-black",0,Paint.Align.CENTER);
+                    drawText(c,mm,x+w*.24f,y+h*.06f,h*.42f,"sans-serif-light",0,Paint.Align.CENTER);
+                    drawText(c,new java.text.SimpleDateFormat("EEE",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),x+w*.24f,y+h*.36f,h*.13f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
+                case 12: // Vertical stack: seconds under a colon-free hour/minute pair.
+                    drawText(c,hh,x,y-h*.10f,h*.50f,"sans-serif-condensed",Typeface.BOLD,Paint.Align.CENTER);
+                    drawText(c,mm,x,y+h*.30f,h*.34f,"sans-serif-light",0,Paint.Align.CENTER);
+                    drawText(c,ss,x+w*.34f,y+h*.30f,h*.14f,"monospace",0,Paint.Align.CENTER);break;
+                case 13: // Neon double-line: hollow hour, filled minute.
+                    p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1)));
+                    p.setTextSize(h*.60f);p.setTypeface(Typeface.create("sans-serif-black",0));p.setTextAlign(Paint.Align.LEFT);
+                    c.drawText(hh,x-w*.44f,y+h*.22f,p);p.setStyle(Paint.Style.FILL);
+                    drawText(c,mm,x+w*.06f,y+h*.22f,h*.60f,"sans-serif-black",0,Paint.Align.LEFT);break;
+                case 14: { // Minimal tick clock: tiny digits centred inside a ring.
+                    p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1,dp(this,1.5f)));
+                    float rr=Math.min(w,h)*.40f;c.drawCircle(x,y,rr,p);
+                    for(int i=0;i<12;i++){double a=Math.PI*i/6-Math.PI/2;float ix=x+(float)Math.cos(a)*rr*.86f,iy=y+(float)Math.sin(a)*rr*.86f,ox=x+(float)Math.cos(a)*rr*.98f,oy=y+(float)Math.sin(a)*rr*.98f;c.drawLine(ix,iy,ox,oy,p);}
+                    drawText(c,hh+":"+mm,x,y+h*.10f,rr*.72f,"sans-serif-medium",0,Paint.Align.CENTER);break;
+                }
+                case 15: // Wide poster with a full date line.
+                    drawText(c,hh+":"+mm,x,y+h*.06f,h*.54f,"sans-serif-thin",0,Paint.Align.CENTER);
+                    drawText(c,new java.text.SimpleDateFormat("EEEE · MMM d",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),x,y+h*.38f,h*.11f,"sans-serif-medium",0,Paint.Align.CENTER);break;
                 default: drawText(c,hh+":"+mm,x,y+h*.16f,h*.62f,"sans-serif-black",0,Paint.Align.CENTER);drawText(c,"TIME",x,y+h*.43f,h*.12f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
             }
         }
@@ -1145,7 +1282,7 @@ final class LockscreenWidgetComposer {
     }
     private static final class BatteryTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-        final int color,bg,alpha,style,barColor,boltColor;
+        final int color,bg,alpha,style,barColor,boltColor,chargingBarColor,trackColor,textColor;
         int level=50;
         boolean charging=false;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1160,9 +1297,11 @@ final class LockscreenWidgetComposer {
                 if (intent != null) updateBattery(intent);
             }
         };
-        BatteryTile(android.content.Context c,int color,int bg,int alpha,int style,int barColor,int boltColor){
+        BatteryTile(android.content.Context c,int color,int bg,int alpha,int style,int barColor,
+                int boltColor,int chargingBarColor,int trackColor,int textColor){
             super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;
-            this.barColor=barColor;this.boltColor=boltColor;
+            this.barColor=barColor;this.boltColor=boltColor;this.chargingBarColor=chargingBarColor;
+            this.trackColor=trackColor;this.textColor=textColor;
             try {
                 android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);
                 if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100)level=q;}
@@ -1187,25 +1326,221 @@ final class LockscreenWidgetComposer {
             try{getContext().unregisterReceiver(batteryReceiver);}catch(Throwable ignored){}
             super.onDetachedFromWindow();
         }
+        private int a(){return Math.round(alpha*2.55f);}
+        private int a(float k){return Math.round(alpha*2.55f*k);}
+        private int fill(){return charging?chargingBarColor:barColor;}
+        private void panel(Canvas c,float w,float h,float radius){
+            p.setAlpha(a());p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+            p.setStyle(Paint.Style.FILL);c.drawRoundRect(0,0,w,h,dp(this,radius),dp(this,radius),p);
+        }
+        private void boltPath(android.graphics.Path bolt,float bx,float by,float bw,float bh){
+            bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
+            bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
+            bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
+        }
+        private void drawBolt(Canvas c,float w,float h){
+            float bx=w-dp(this,20),by=h*.30f,bw=dp(this,10),bh=h*.42f;
+            android.graphics.Path bolt=new android.graphics.Path();boltPath(bolt,bx,by,bw,bh);
+            p.setColor(boltColor);p.setAlpha(a());p.setStyle(Paint.Style.FILL);c.drawPath(bolt,p);
+        }
         @Override protected void onDraw(Canvas canvas){
-            float w=getWidth(),h=getHeight();
-            p.setAlpha(Math.round(alpha*2.55f));p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
-            p.setStyle(Paint.Style.FILL);canvas.drawRoundRect(0,0,w,h,dp(this,12),dp(this,12),p);
-            p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setTextSize(Math.max(dp(this,12),h*.34f));
-            p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText(level+"%",dp(this,10),h*.43f,p);
-            float left=dp(this,10),top=h*.62f,right=w-dp(this,10),bottom=h*.78f;
-            p.setColor(barColor);p.setAlpha(Math.round(alpha*2.55f*.25f));
-            canvas.drawRoundRect(left,top,right,bottom,dp(this,6),dp(this,6),p);
-            p.setAlpha(Math.round(alpha*2.55f));
-            canvas.drawRoundRect(left,top,left+(right-left)*level/100f,bottom,dp(this,6),dp(this,6),p);
-            if(charging){
-                float bx=w-dp(this,20),by=h*.30f,bw=dp(this,10),bh=h*.42f;
-                android.graphics.Path bolt=new android.graphics.Path();
-                bolt.moveTo(bx+bw*.58f,by);bolt.lineTo(bx+bw*.08f,by+bh*.55f);
-                bolt.lineTo(bx+bw*.43f,by+bh*.55f);bolt.lineTo(bx+bw*.25f,by+bh);
-                bolt.lineTo(bx+bw*.92f,by+bh*.38f);bolt.lineTo(bx+bw*.56f,by+bh*.38f);bolt.close();
-                p.setColor(boltColor);p.setAlpha(Math.round(alpha*2.55f));canvas.drawPath(bolt,p);
+            float w=getWidth(),h=getHeight();float pad=dp(this,10);
+            switch(style){
+                case 1: { // Frosted card: larger radius, big number, slim bar at the bottom.
+                    panel(canvas,w,h,18);
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.44f));
+                    p.setTypeface(Typeface.create("sans-serif-light",0));p.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText(level+"%",pad,h*.55f,p);
+                    float t=h*.72f,b=h*.80f,l=pad,r=w-pad;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));canvas.drawRoundRect(l,t,r,b,dp(this,4),dp(this,4),p);
+                    p.setColor(fill());p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*level/100f,b,dp(this,4),dp(this,4),p);
+                    if(charging)drawBolt(canvas,w,h);
+                    break;
+                }
+                case 2: { // Minimal percentage only, no track.
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,16),h*.62f));
+                    p.setTypeface(Typeface.create("sans-serif-thin",0));p.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText(level+"%",w/2f,h*.62f,p);
+                    p.setTextSize(Math.max(dp(this,9),h*.16f));p.setAlpha(a(.7f));
+                    canvas.drawText(charging?"CHARGING":"BATTERY",w/2f,h*.84f,p);
+                    break;
+                }
+                case 3: { // Vertical bar on the right with a big number on the left.
+                    panel(canvas,w,h,14);
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.40f));
+                    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText(level+"%",pad,h*.60f,p);
+                    float l=w-dp(this,18),r=w-dp(this,10),t=pad,b=h-pad;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));canvas.drawRoundRect(l,t,r,b,dp(this,4),dp(this,4),p);
+                    float fh=(b-t)*level/100f;p.setColor(fill());p.setAlpha(a());
+                    canvas.drawRoundRect(l,b-fh,r,b,dp(this,4),dp(this,4),p);
+                    break;
+                }
+                case 4: { // Ring gauge with the percentage in the centre.
+                    float cx=w/2f,cy=h/2f,r=Math.min(w,h)*.38f;
+                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(dp(this,3),r*.16f));
+                    p.setColor(trackColor);p.setAlpha(a(.45f));canvas.drawCircle(cx,cy,r,p);
+                    p.setColor(fill());p.setAlpha(a());canvas.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360f*level/100f,false,p);
+                    p.setStyle(Paint.Style.FILL);p.setColor(textColor);p.setAlpha(a());
+                    p.setTextSize(r*.9f);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText(String.valueOf(level),cx,cy+r*.30f,p);
+                    if(charging){p.setColor(boltColor);p.setAlpha(a());p.setTextSize(r*.42f);canvas.drawText("ϟ",cx,cy-r*.62f,p);}
+                    break;
+                }
+                case 5: { // Segmented ticks.
+                    panel(canvas,w,h,12);
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,11),h*.30f));
+                    p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText(level+"%",pad,h*.40f,p);
+                    int segs=10;float gap=dp(this,3),sw=(w-pad*2-gap*(segs-1))/segs,t=h*.62f,b=h*.80f;
+                    for(int i=0;i<segs;i++){
+                        float l=pad+i*(sw+gap);
+                        boolean on=level>= (i+1)*100f/segs;
+                        p.setColor(on?fill():trackColor);p.setAlpha(on?a():a(.4f));
+                        canvas.drawRoundRect(l,t,l+sw,b,dp(this,2),dp(this,2),p);
+                    }
+                    if(charging)drawBolt(canvas,w,h);
+                    break;
+                }
+                case 6: { // Full-width capsule with the number inside the filled part.
+                    float t=h*.18f,b=h*.82f;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));canvas.drawRoundRect(0,t,w,b,h/2f,h/2f,p);
+                    float fw=w*level/100f;
+                    p.setColor(fill());p.setAlpha(a());canvas.drawRoundRect(0,t,Math.max(h,fw),b,h/2f,h/2f,p);
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.44f));
+                    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);
+                    canvas.drawText(level+"%",w/2f,h*.66f,p);
+                    break;
+                }
+                case 7: { // Thin double-line gauge with a charging pulse dot.
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
+                    p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText(level+"%",pad,h*.44f,p);
+                    float t=h*.68f,l=pad,r=w-pad;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));p.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(l,t,r,t+dp(this,2),dp(this,1),dp(this,1),p);
+                    p.setColor(fill());p.setAlpha(a());
+                    canvas.drawRoundRect(l,t,l+(r-l)*level/100f,t+dp(this,3),dp(this,1),dp(this,1),p);
+                    if(charging){p.setColor(boltColor);canvas.drawCircle(l+(r-l)*level/100f,t+dp(this,1.5f),dp(this,3),p);}
+                    break;
+                }
+                default: { // Classic horizontal bar (style 0).
+                    panel(canvas,w,h,12);
+                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
+                    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
+                    canvas.drawText(level+"%",pad,h*.43f,p);
+                    float left=pad,top=h*.62f,right=w-pad,bottom=h*.78f;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));
+                    canvas.drawRoundRect(left,top,right,bottom,dp(this,6),dp(this,6),p);
+                    p.setColor(fill());p.setAlpha(a());
+                    canvas.drawRoundRect(left,top,left+(right-left)*level/100f,bottom,dp(this,6),dp(this,6),p);
+                    if(charging)drawBolt(canvas,w,h);
+                    break;
+                }
+            }
+        }
+    }
+    /** Extra widget families: week strip, greeting, day progress, quote card, music card, divider. */
+    private static final class ExtraTile extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final String type,label;
+        final int color,bg,alpha,style,size;
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable tick=new Runnable(){public void run(){invalidate();
+            if(isAttachedToWindow())handler.postDelayed(this,30000L);}};
+        ExtraTile(android.content.Context c,String type,String value,int color,int bg,
+                int alpha,int style,int size){
+            super(c);this.type=type;this.label=value==null?"":value;this.color=color;
+            this.bg=bg;this.alpha=alpha;this.style=style;this.size=size;
+        }
+        @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
+        @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
+        private int a(){return Math.round(alpha*2.55f);}
+        private int a(float k){return Math.round(alpha*2.55f*k);}
+        private void panel(Canvas c,float w,float h,float radius){
+            p.setAlpha(a());p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
+            p.setStyle(Paint.Style.FILL);c.drawRoundRect(0,0,w,h,dp(this,radius),dp(this,radius),p);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            float w=getWidth(),h=getHeight();float pad=dp(this,10);
+            java.util.Calendar n=java.util.Calendar.getInstance();
+            if("divider".equals(type)){
+                float y=h/2f;p.setStyle(Paint.Style.FILL);
+                switch(style%4){
+                    case 1: p.setColor(color);p.setAlpha(a(.5f));
+                        for(float x=pad;x<w-pad;x+=dp(this,10))canvas.drawCircle(x,y,dp(this,1.2f),p);break;
+                    case 2: p.setColor(color);p.setAlpha(a(.7f));
+                        canvas.drawRoundRect(pad,y-dp(this,1),w-pad,y,dp(this,1),dp(this,1),p);
+                        canvas.drawRoundRect(pad,y+dp(this,3),w-pad,y+dp(this,4),dp(this,1),dp(this,1),p);break;
+                    case 3: p.setColor(color);p.setAlpha(a());p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(this,2));
+                        canvas.drawLine(pad,y,w-pad,y,p);break;
+                    default: p.setColor(color);p.setAlpha(a(.4f));
+                        canvas.drawRoundRect(pad,y-dp(this,.5f),w-pad,y+dp(this,.5f),dp(this,1),dp(this,1),p);break;
+                }
+                return;
+            }
+            panel(canvas,w,h,style==1?18:14);
+            p.setStyle(Paint.Style.FILL);
+            if("week".equals(type)){
+                String[] days={"日","一","二","三","四","五","六"};
+                int today=n.get(java.util.Calendar.DAY_OF_WEEK)-1;
+                float cell=(w-pad*2)/7f;
+                for(int i=0;i<7;i++){
+                    float cx=pad+cell*(i+.5f);
+                    if(i==today){p.setColor(color);p.setAlpha(a());canvas.drawCircle(cx,h*.36f,Math.min(cell*.42f,h*.18f),p);}
+                    p.setAlpha(i==today?a():a(.6f));p.setColor(i==today?bg:color);
+                    p.setTextSize(Math.min(cell*.5f,h*.30f));p.setTextAlign(Paint.Align.CENTER);
+                    p.setTypeface(Typeface.create("sans-serif-medium",i==today?Typeface.BOLD:0));
+                    canvas.drawText(days[i],cx,h*.44f,p);
+                    if(style>=2){p.setColor(color);p.setAlpha(a(.35f));canvas.drawCircle(cx,h*.70f,dp(this,2),p);}
+                }
+            }else if("greeting".equals(type)){
+                int hour=n.get(java.util.Calendar.HOUR_OF_DAY);
+                String greet=hour<6?"夜深了":hour<11?"早上好":hour<14?"中午好":hour<18?"下午好":"晚上好";
+                if(style==1)greet=greet+" ✦";
+                else if(style==2)greet="✦ "+greet;
+                else if(style==3)greet=greet.toUpperCase(java.util.Locale.getDefault());
+                p.setColor(color);p.setAlpha(a());p.setTextAlign(style==2?Paint.Align.LEFT:Paint.Align.CENTER);
+                p.setTextSize(Math.max(dp(this,12),h*.44f));
+                p.setTypeface(Typeface.create(style==3?"serif":"sans-serif-medium",style==3?0:Typeface.BOLD));
+                canvas.drawText(greet,style==2?pad:w/2f,h*.58f,p);
+                p.setAlpha(a(.6f));p.setTextSize(Math.max(dp(this,8),h*.16f));
+                canvas.drawText(new java.text.SimpleDateFormat("MM月dd日 EEEE",java.util.Locale.CHINA).format(n.getTime()),
+                        style==2?pad:w/2f,h*.82f,p);
+            }else if("dayprogress".equals(type)){
+                int min=n.get(java.util.Calendar.HOUR_OF_DAY)*60+n.get(java.util.Calendar.MINUTE);
+                float ratio=min/1440f;
+                p.setColor(color);p.setAlpha(a());p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(Math.max(dp(this,10),h*.30f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                canvas.drawText(Math.round(ratio*100)+"% 今日",pad,h*.40f,p);
+                float t=h*.62f,b=h*.78f,l=pad,r=w-pad;
+                p.setColor(color);p.setAlpha(a(.25f));canvas.drawRoundRect(l,t,r,b,dp(this,5),dp(this,5),p);
+                p.setColor(color);p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*ratio,b,dp(this,5),dp(this,5),p);
+                if(style>=1){p.setColor(bg==Color.TRANSPARENT?Color.WHITE:bg);canvas.drawCircle(l+(r-l)*ratio,(t+b)/2,dp(this,3),p);}
+            }else if("quote".equals(type)){
+                String text=label.isEmpty()?"Stay hungry, stay foolish.":label;
+                p.setColor(color);p.setAlpha(a(.55f));p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(h*.52f);p.setTypeface(Typeface.create("serif",Typeface.BOLD));
+                canvas.drawText("“",pad,h*.42f,p);
+                p.setAlpha(a());p.setTextSize(Math.max(dp(this,10),h*(style==1?.30f:.24f)));
+                p.setTypeface(Typeface.create(style==2?"monospace":"serif",style==3?Typeface.ITALIC:0));
+                int max=18;if(text.length()>max)text=text.substring(0,max-1)+"…";
+                canvas.drawText(text,pad+h*.18f,h*.60f,p);
+                if(style>=2){p.setAlpha(a(.5f));p.setTextSize(Math.max(dp(this,8),h*.14f));
+                    canvas.drawText("— WATER",pad+h*.18f,h*.84f,p);}
+            }else if("music".equals(type)){
+                String title=label.isEmpty()?"Not Playing":label;
+                p.setColor(color);p.setAlpha(a());p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(h*.40f);p.setTypeface(Typeface.create("sans-serif",0));
+                canvas.drawText(style==1?"♫":"▶",pad,h*.52f,p);
+                p.setTextSize(Math.max(dp(this,10),h*.26f));p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                int max=16;if(title.length()>max)title=title.substring(0,max-1)+"…";
+                canvas.drawText(title,pad+h*.34f,h*.50f,p);
+                float t=h*.70f,b=h*.76f,l=pad+h*.34f,r=w-pad;
+                p.setAlpha(a(.3f));canvas.drawRoundRect(l,t,r,b,dp(this,3),dp(this,3),p);
+                p.setAlpha(a());canvas.drawRoundRect(l,t,l+(r-l)*.35f,b,dp(this,3),dp(this,3),p);
+                if(style>=2){p.setAlpha(a(.7f));p.setTextSize(Math.max(dp(this,8),h*.14f));p.setTextAlign(Paint.Align.RIGHT);
+                    canvas.drawText("1:23 / 3:45",r,h*.92f,p);}
             }
         }
     }
@@ -1242,4 +1577,5 @@ final class LockscreenWidgetComposer {
     private static int color(String s,int fallback){try{return Color.parseColor(s);}catch(Throwable e){return fallback;}}
     private static int clamp(int n,int a,int b){return Math.max(a,Math.min(b,n));}
     private static int dp(View v,int n){return Math.round(n*v.getResources().getDisplayMetrics().density);}
+    private static int dp(View v,float n){return Math.round(n*v.getResources().getDisplayMetrics().density);}
 }

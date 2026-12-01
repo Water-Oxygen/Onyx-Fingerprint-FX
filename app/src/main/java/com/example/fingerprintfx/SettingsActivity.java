@@ -74,15 +74,16 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.10 更新内容：\n\n"
-            + "• 修好「只有开强制显示才跟着显示，正常模式锁屏根本不显示」：强制模式和正常模式原本走两条完全不同的路，强制模式用已验证可见的锁屏层独立窗口，正常模式却还把图层塞进 SystemUI 视图树，在你的 ROM 上依旧被 keyguard 盖住。\n"
-            + "• 现在两种模式共用一个锁屏层窗口，正常模式不再依赖扫描 KeyguardStatusView、找 shade 宿主那一整套链路。\n"
-            + "• 加入 500ms 的 KeyguardManager 轮询：锁屏就显示、解锁就隐藏，不再依赖息屏/亮屏广播、keyguard 可见回调或 Application.attach 钩子有没有赶上时机，重新锁屏也能立刻恢复。\n"
-            + "• 判定记录新增「heartbeat: keyguard locked=…」状态变化行，锁屏/解锁的时间点在日志里一目了然。\n"
-            + "• 新增独立的「运行日志」板块：首页就能进，完整记录、每 1.5 秒自动刷新、一键复制全部、一键分享（微信/QQ/备忘录等）、清空后单独截取一次复现过程。\n"
-            + "• 导出的日志自带版本号、导出时间、功能开关、诊断模式、控件数和通道状态，反馈问题时不用再补说明。\n"
-            + "• 版本号 2.4.10-Release（Build 81）。\n\n"
-            + "说明：正常模式现在应该直接显示；若仍有问题，首页 →「运行日志」→「分享日志」把完整记录发我即可。";
+            "Water 2.4.11 更新内容：\n\n"
+            + "• 图案解锁页隐藏改成开关：「锁屏编辑器 → 图案 / PIN 解锁页隐藏小部件」，默认开启。关掉后小部件在图案、PIN、密码解锁页也照常显示，返回锁屏时钟页恢复如常，照顾想在解锁页也看到小部件的用户。\n"
+            + "• 一次性新增 6 类锁屏小部件：一周日历、时段问候语、今日进度条、引言卡片、音乐卡片、装饰分隔线，每类都有多套独立样式。\n"
+            + "• 样式大幅扩充：数字时钟 10 → 16 套（新增描边海报、双色分块、环形刻度等），电量条 3 → 8 套（横向 / 磨砂 / 极简百分比 / 竖向 / 环形 / 分段刻度 / 胶囊 / 双线仪表），日期、文字、胶囊、圆环也都加了新样式。\n"
+            + "• 充电条小部件现在支持逐项调色：进度条颜色、充电时进度条颜色、闪电图标颜色、轨道底色、百分比文字颜色、背景色，共 6 项，每项都有 16 色色板 + 自定义 #AARRGGBB 输入。\n"
+            + "• 新增「充电时进度条颜色」：充电状态下进度条会单独换成你选的颜色，未充电时仍用普通进度条颜色，一眼分辨是否在充电。\n"
+            + "• 通用颜色选择器：所有控件（不只电量条）的文字与背景色都能用色板或自定义 HEX 精确调节。\n"
+            + "• 预览画布同步支持全部新控件与新样式，编辑前就能看到大致效果。\n"
+            + "• 版本号 2.4.11-Release（Build 82）。\n\n"
+            + "说明：图案页隐藏开关在「锁屏编辑器」里；充电条颜色在「可视化预览 → 点选电量条 → 编辑」里。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -807,19 +808,33 @@ public class SettingsActivity extends Activity {
         title("锁屏编辑器");
         toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
         toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
+        toggle("图案 / PIN 解锁页隐藏小部件", "开启后进入图案、PIN、密码解锁页面时自动隐藏小部件，返回锁屏时钟页恢复；关闭则在解锁页也照常显示", "lockscreen_hide_on_bouncer", true);
         card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只在锁屏界面显示；通知栏、控制中心和其他界面不会显示。");
         JSONArray array=readWidgetLayout();
         WidgetPreviewView preview=new WidgetPreviewView(this,array);
         LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,-2); previewLp.bottomMargin=dp(12);
         content.addView(preview,previewLp);
-        actionCard("＋ 添加控件", "每种控件有独立外观：数字时钟、模拟表盘、日历、天气卡、电量条、胶囊、圆环等", () -> {
-            String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条","文字 / 签名","胶囊 / 标签","装饰圆环"};
+        actionCard("＋ 添加控件", "数字/模拟时钟、日期、日历、天气、电量条、圆环、胶囊、周历、问候语、今日进度、引言、音乐卡、分隔线，每类都有多套样式", () -> {
+            String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条",
+                    "文字 / 签名","胶囊 / 标签","装饰圆环","一周日历","时段问候语","今日进度条",
+                    "引言卡片","音乐卡片","装饰分隔线"};
+            String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring",
+                    "week","greeting","dayprogress","quote","music","divider"};
             new M3DialogBuilder().setTitle("选择控件类别").setItems(names,(d,which)->{
-                String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring"}; JSONObject item=new JSONObject();
+                JSONObject item=new JSONObject(); String type=types[which];
                 try {
-                    item.put("type",types[which]); item.put("text",which==6?"Your signature":which==7?"快捷标签":which==4?"天气":"");
-                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*9); item.put("w",(which==1||which==8)?26:(which==3||which==4||which==5)?52:84); item.put("h",(which==1||which==8)?26:(which==3||which==4||which==5)?18:18);
-                    item.put("size",which==0?48:18); item.put("color","#FFFFFFFF"); item.put("background",(which==7||which==3||which==4||which==5)?"#66333333":"#00000000");
+                    item.put("type",type);
+                    item.put("text","text".equals(type)?"Your signature":"pill".equals(type)?"快捷标签":
+                            "weather".equals(type)?"天气":"music".equals(type)?"Not Playing":
+                            "quote".equals(type)?"Stay hungry, stay foolish.":"");
+                    item.put("x",8); item.put("y",8+readWidgetLayout().length()*9);
+                    boolean round="analog".equals(type)||"ring".equals(type);
+                    boolean wide="calendar".equals(type)||"weather".equals(type)||"battery".equals(type)
+                            ||"week".equals(type)||"dayprogress".equals(type)||"quote".equals(type)
+                            ||"music".equals(type)||"divider".equals(type)||"greeting".equals(type);
+                    item.put("w",round?26:wide?52:84); item.put("h",round?26:"divider".equals(type)?6:18);
+                    item.put("size","clock".equals(type)?48:18); item.put("color","#FFFFFFFF");
+                    item.put("background",(round||"divider".equals(type))?"#00000000":"#66333333");
                     item.put("alpha",100); item.put("radius",18); item.put("style",0);
                     showWidgetPresets(item,()->{ JSONArray current=readWidgetLayout(); current.put(item); saveWidgetLayout(current); showPage(1); });
                 } catch(Throwable error){Toast.makeText(this,"创建控件失败",Toast.LENGTH_SHORT).show();}
@@ -915,7 +930,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.10 锁屏诊断\n功能开关="
+            String full = "Water 2.4.11 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1019,10 +1034,11 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.10-Release (Build 81) 运行日志\n"
+        return "Water 2.4.11-Release (Build 82) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
+                + " · 图案页隐藏：" + (prefs.getBoolean("lockscreen_hide_on_bouncer", true) ? "开" : "关")
                 + " · 控件数：" + layout.length() + "（启用 " + enabled + "）\n"
                 + "日志通道：" + (lines > 0 ? "已联通，共 " + lines + " 条" : "尚未收到 SystemUI 写入") + "\n"
                 + "────────────────────\n"
@@ -1049,7 +1065,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.10 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.11 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1057,27 +1073,38 @@ public class SettingsActivity extends Activity {
         }
     }
 
+    private static int at(int[] arr,int n){return arr[Math.max(0,Math.min(n,arr.length-1))];}
+    private static String at(String[] arr,int n){return arr[Math.max(0,Math.min(n,arr.length-1))];}
     private void showWidgetPresets(JSONObject item,Runnable done){
         String type=item.optString("type","text"); String[] names;
-        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点"};
-        else if("analog".equals(type)) names=new String[]{"极简刻度","经典表盘","双圈表盘"};
-        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑日历","月份强调"};
-        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气"};
-        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比"};
-        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份"};
-        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技"};
-        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签"};
-        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环"};
+        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点","描边海报","双色分块","纵向叠字","霓虹空心","环形刻度","极简日期"};
+        else if("analog".equals(type)) names=new String[]{"极简刻度","经典表盘","双圈表盘","粗刻度","无刻度极简"};
+        else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑日历","月份强调","描边卡","圆角强调"};
+        else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气","大图标","双行信息"};
+        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比","竖向电量条","环形电量","分段刻度","胶囊电量","双线仪表"};
+        else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份","带点日期","等宽数字"};
+        else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技","超细描边","宽字距"};
+        else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签","大圆胶囊","细描边"};
+        else if("week".equals(type)) names=new String[]{"中文周历","圆角周历","带圆点周历","英文周历"};
+        else if("greeting".equals(type)) names=new String[]{"标准问候","加星标","左对齐","衬线大写"};
+        else if("dayprogress".equals(type)) names=new String[]{"纯进度条","带游标","细线版","大字版"};
+        else if("quote".equals(type)) names=new String[]{"经典引言","大字引言","等宽引言","斜体引言"};
+        else if("music".equals(type)) names=new String[]{"播放卡片","音符卡片","带时长","极简播放"};
+        else if("divider".equals(type)) names=new String[]{"细线","圆点虚线","双线","粗线"};
+        else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环","缺口环","双环加粗","点线环"};
         new M3DialogBuilder().setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68}; item.put("size",z[n]); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm"}; item.put("format",clockFormats[n]); item.put("weight",new int[]{600,300,500,500,500,300,400,700,300,800}[n]); item.put("shadow",n==0||n==9);}
-                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM"}; item.put("format",f[n]); item.put("size",new int[]{17,15,16,18,24}[n]); item.put("h",14);}
-                else if("text".equals(type)){item.put("size",new int[]{18,20,24,22,18}[n]);}
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58}; item.put("size",at(z,n)); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9||n==11||n==12||n==15?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm"}; item.put("format",at(clockFormats,n)); item.put("weight",at(new int[]{600,300,500,500,500,300,400,700,300,800,700,600,500,700,400,300},n)); item.put("shadow",n==0||n==9||n==10||n==13);}
+                else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM","MM.dd","dd / MM"}; item.put("format",at(f,n)); item.put("size",at(new int[]{17,15,16,18,24,18,17},n)); item.put("h",14);}
+                else if("text".equals(type)){item.put("size",at(new int[]{18,20,24,22,18,17,19},n));}
                 else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
-                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",new String[]{"#55333333","#66333333","#55333333"}[n]);}
-                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",new String[]{"#55333333","#66333333","#44333333"}[n]);}
-                else if("battery".equals(type)){item.put("w",48);item.put("h",14);item.put("background","#55333333");}
-                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333"}; item.put("background",bg[n]); item.put("radius",new int[]{28,16,28,22,12}[n]); item.put("stroke",n==2); item.put("strokeColor","#99FFFFFF"); item.put("size",new int[]{15,16,15,16,13}[n]); item.put("h",12);}
+                else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",at(new String[]{"#55333333","#66333333","#55333333","#44333333","#55444444"},n));}
+                else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",at(new String[]{"#55333333","#66333333","#44333333","#55444444","#66333333"},n));}
+                else if("battery".equals(type)){item.put("w",n==4?26:(n==3?36:48));item.put("h",n==4?26:(n==3?24:14));item.put("background","#55333333");}
+                else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333","#FF2196F3","#00333333"}; item.put("background",at(bg,n)); item.put("radius",at(new int[]{28,16,28,22,12,30,20},n)); item.put("stroke",n==2||n==6); item.put("strokeColor","#99FFFFFF"); item.put("size",at(new int[]{15,16,15,16,13,17,14},n)); item.put("h",12);}
+                else if("week".equals(type)||"greeting".equals(type)||"dayprogress".equals(type)
+                        ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h","divider".equals(type)?6:18);}
+                else if("divider".equals(type)){item.put("w",60);item.put("h",6);item.put("background","#00000000");}
                 else {item.put("w",26);item.put("h",26);}
                 done.run();
             }catch(Throwable error){Toast.makeText(this,"应用预设失败",Toast.LENGTH_SHORT).show();}
@@ -1090,27 +1117,27 @@ public class SettingsActivity extends Activity {
         EditText textInput=new EditText(this);textInput.setSingleLine(true);textInput.setHint("控件文字 / 签名");textInput.setText(original.optString("text",""));textInput.setTextColor(ON_SURFACE);panel.addView(textInput,new LinearLayout.LayoutParams(-1,dp(52)));
         TextView preset=new TextView(this);preset.setText("✦ 选择外观预设");preset.setTextColor(PRIMARY);preset.setTextSize(15);preset.setPadding(0,dp(14),0,dp(12));panel.addView(preset);
         preset.setOnClickListener(v->showWidgetPresets(original,()->editWidget(index,original)));
-        final String[] colors={"#FFFFFFFF","#FFBBD8FF","#FF8BDCFF","#FFFFD180","#FF8CF0C2","#FFFF8A80"};
-        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF1A73E8","#FF343B4B"};
+        final String[] colors={"#FFFFFFFF","#FFBBD8FF","#FF8BDCFF","#FF4FC3F7","#FF2196F3","#FF1A73E8",
+                "#FFFFD180","#FFFFB74D","#FFFF8A80","#FFEF5350","#FF8CF0C2","#FF69F0AE",
+                "#FFB388FF","#FFE1BEE7","#FFF5F5F5","#FF90A4AE"};
+        final String[] backgrounds={"#00000000","#55333333","#88333333","#FF1A73E8","#FF343B4B","#66FFFFFF","#88000000"};
         final String[] chosenColor={original.optString("color","#FFFFFFFF")};
         final String[] chosenBg={original.optString("background","#00000000")};
-        TextView colorTitle=new TextView(this);colorTitle.setText("文字颜色");colorTitle.setTextColor(ON_SURFACE);colorTitle.setTextSize(14);panel.addView(colorTitle);
-        LinearLayout colorRow=new LinearLayout(this);colorRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(colorRow);
-        for(String color:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(color));swatch.setGravity(Gravity.CENTER);swatch.setPadding(dp(5),dp(4),dp(5),dp(4));colorRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(48),1));swatch.setOnClickListener(v->{chosenColor[0]=color;});}
+        addColorPicker(panel,"文字 / 主色",chosenColor,colors);
         final boolean batteryWidget="battery".equals(original.optString("type",""));
         final String[] chosenBatteryBarColor={original.optString("batteryBarColor",original.optString("color","#FFFFFFFF"))};
         final String[] chosenBatteryBoltColor={original.optString("batteryBoltColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
+        final String[] chosenBatteryChargingBarColor={original.optString("batteryChargingBarColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
+        final String[] chosenBatteryTrackColor={original.optString("batteryTrackColor","#66FFFFFF")};
+        final String[] chosenBatteryTextColor={original.optString("batteryTextColor",original.optString("color","#FFFFFFFF"))};
         if(batteryWidget){
-            TextView barTitle=new TextView(this);barTitle.setText("电量进度条颜色");barTitle.setTextColor(ON_SURFACE);barTitle.setTextSize(14);barTitle.setPadding(0,dp(10),0,0);panel.addView(barTitle);
-            LinearLayout barRow=new LinearLayout(this);barRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(barRow);
-            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);barRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBarColor[0]=c);}
-            TextView boltTitle=new TextView(this);boltTitle.setText("充电闪电图标颜色");boltTitle.setTextColor(ON_SURFACE);boltTitle.setTextSize(14);boltTitle.setPadding(0,dp(8),0,0);panel.addView(boltTitle);
-            LinearLayout boltRow=new LinearLayout(this);boltRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(boltRow);
-            for(String c:colors){TextView swatch=new TextView(this);swatch.setText("ϟ");swatch.setTextSize(27);swatch.setTextColor(Color.parseColor(c));swatch.setGravity(Gravity.CENTER);boltRow.addView(swatch,new LinearLayout.LayoutParams(0,dp(44),1));swatch.setOnClickListener(v->chosenBatteryBoltColor[0]=c);}
+            addColorPicker(panel,"电量进度条颜色（未充电）",chosenBatteryBarColor,colors);
+            addColorPicker(panel,"充电时进度条颜色",chosenBatteryChargingBarColor,colors);
+            addColorPicker(panel,"充电闪电图标颜色",chosenBatteryBoltColor,colors);
+            addColorPicker(panel,"进度条轨道底色",chosenBatteryTrackColor,colors);
+            addColorPicker(panel,"百分比文字颜色",chosenBatteryTextColor,colors);
         }
-        TextView bgTitle=new TextView(this);bgTitle.setText("背景样式");bgTitle.setTextColor(ON_SURFACE);bgTitle.setTextSize(14);bgTitle.setPadding(0,dp(10),0,0);panel.addView(bgTitle);
-        LinearLayout bgRow=new LinearLayout(this);bgRow.setGravity(Gravity.CENTER_VERTICAL);panel.addView(bgRow);
-        for(String bg:backgrounds){TextView chip=new TextView(this);chip.setText("●");chip.setTextSize(24);chip.setGravity(Gravity.CENTER);chip.setTextColor(Color.parseColor(bg));GradientDrawable chipBg=new GradientDrawable();chipBg.setColor(SURFACE_HIGH);chipBg.setCornerRadius(dp(12));chip.setBackground(chipBg);chip.setPadding(dp(5),dp(2),dp(5),dp(2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,dp(44),1);cp.setMargins(dp(2),dp(4),dp(2),dp(4));bgRow.addView(chip,cp);chip.setOnClickListener(v->{chosenBg[0]=bg;});}
+        addColorPicker(panel,"背景 / 底板颜色",chosenBg,backgrounds);
         java.util.LinkedHashMap<String,SeekBar> sliders=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,Integer> maxes=new java.util.LinkedHashMap<>();
         String[][] defs={{"size","字号",8+"",120+""},{"w","控件宽度",4+"",100+""},{"h","控件高度",4+"",60+""},{"alpha","透明度",0+"",100+""}};
@@ -1137,13 +1164,49 @@ public class SettingsActivity extends Activity {
                     updated.put("text",textInput.getText().toString());
                     for(String key:sliders.keySet())updated.put(key,sliders.get(key).getProgress()+maxes.get(key));
                     updated.put("color",chosenColor[0]);updated.put("background",chosenBg[0]);
-                    if(batteryWidget){updated.put("batteryBarColor",chosenBatteryBarColor[0]);updated.put("batteryBoltColor",chosenBatteryBoltColor[0]);}
+                    if(batteryWidget){
+                        updated.put("batteryBarColor",chosenBatteryBarColor[0]);
+                        updated.put("batteryBoltColor",chosenBatteryBoltColor[0]);
+                        updated.put("batteryChargingBarColor",chosenBatteryChargingBarColor[0]);
+                        updated.put("batteryTrackColor",chosenBatteryTrackColor[0]);
+                        updated.put("batteryTextColor",chosenBatteryTextColor[0]);
+                    }
                     JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
                     saveWidgetLayout(next);showPage(1);
                 }catch(Throwable error){Toast.makeText(this,"保存失败，请重试",Toast.LENGTH_LONG).show();}
             }).show();
     }
     private String defsLabel(String key){if("size".equals(key))return "字号";if("w".equals(key))return "控件宽度";if("h".equals(key))return "控件高度";return "透明度";}
+
+    /** Reusable colour picker: a swatch palette plus a free-form #AARRGGBB input. */
+    private void addColorPicker(LinearLayout panel,String title,String[] chosen,String[] palette){
+        TextView heading=new TextView(this);heading.setText(title);heading.setTextColor(ON_SURFACE);
+        heading.setTextSize(14);heading.setPadding(0,dp(10),0,0);panel.addView(heading);
+        TextView value=new TextView(this);value.setText("当前 " + chosen[0]);value.setTextColor(MUTED);
+        value.setTextSize(11);panel.addView(value);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);panel.addView(row);
+        for(String c:palette){
+            TextView swatch=new TextView(this);swatch.setText("●");swatch.setTextSize(23);
+            swatch.setGravity(Gravity.CENTER);
+            try{swatch.setTextColor(Color.parseColor(c));}catch(Throwable ignored){swatch.setTextColor(Color.GRAY);}
+            row.addView(swatch,new LinearLayout.LayoutParams(0,dp(40),1));
+            swatch.setOnClickListener(v->{chosen[0]=c;value.setText("当前 " + c);});
+        }
+        TextView custom=new TextView(this);custom.setText("✎ 自定义");custom.setTextColor(PRIMARY);
+        custom.setTextSize(13);custom.setGravity(Gravity.CENTER);custom.setPadding(0,dp(8),0,dp(4));
+        custom.setOnClickListener(v->{
+            EditText input=new EditText(this);input.setSingleLine(true);input.setHint("#AARRGGBB");
+            input.setText(chosen[0]);input.setTextColor(ON_SURFACE);
+            new M3DialogBuilder().setTitle(title).setView(input)
+                .setNegativeButton("取消",null).setPositiveButton("保存",(d,w)->{
+                    String s=input.getText().toString().trim();
+                    try{Color.parseColor(s);chosen[0]=s;value.setText("当前 " + s);}
+                    catch(Throwable e){Toast.makeText(this,"颜色格式无效，请用 #AARRGGBB",Toast.LENGTH_LONG).show();}
+                }).show();
+        });
+        panel.addView(custom);pressable(custom);
+    }
     private void lockScreenSettings() {
         customWidgetSettings();
         title("原有锁屏界面设置");
@@ -1596,8 +1659,8 @@ public class SettingsActivity extends Activity {
                 }else if("weather".equals(type)){
                     text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);
                 }else if("clock".equals(type)){
-                    int st=Math.max(0,Math.min(9,o.optInt("style",0)));
-                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68};
+                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58};
+                    int st=Math.max(0,Math.min(defaultSizes.length-1,o.optInt("style",0)));
                     float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[st])/(float)defaultSizes[st]));
                     canvas.save();
                     canvas.scale(previewScale,previewScale,x+ww/2f,y+hh/2f);
@@ -1612,6 +1675,12 @@ public class SettingsActivity extends Activity {
                     else{text(canvas,"10:08",x+ww/2,y+hh*.64f,Math.max(dp(9),hh*.52f),color,true);text(canvas,"TIME",x+ww/2,y+hh*.86f,dp(7),color,true);}
                     canvas.restore();
                 }else if("date".equals(type)){text(canvas,"FRI, NOV 27",x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.32f),color,false);}
+                else if("week".equals(type)){String[] dd={"S","M","T","W","T","F","S"};float cell=ww/7f;for(int k=0;k<7;k++){if(k==3){paint.setColor(color);paint.setAlpha(90);paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x+cell*(k+.5f),y+hh*.44f,Math.min(cell*.44f,hh*.20f),paint);paint.setAlpha(255);}text(canvas,dd[k],x+cell*(k+.5f),y+hh*.52f,Math.max(dp(7),hh*.24f),k==3?0xff1a73e8:color,true);}}
+                else if("greeting".equals(type)){text(canvas,"晚上好 ✦",x+ww/2,y+hh*.58f,Math.max(dp(9),hh*.42f),color,true);text(canvas,"12月01日 星期二",x+ww/2,y+hh*.84f,Math.max(dp(7),hh*.15f),color,false);}
+                else if("dayprogress".equals(type)){text(canvas,"62% 今日",x+ww*.12f,y+hh*.42f,Math.max(dp(8),hh*.30f),color,true);paint.setColor(color);paint.setAlpha(70);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.12f,y+hh*.62f,x+ww*.88f,y+hh*.76f,dp(4),dp(4),paint);paint.setAlpha(255);canvas.drawRoundRect(x+ww*.12f,y+hh*.62f,x+ww*.12f+ww*.76f*.62f,y+hh*.76f,dp(4),dp(4),paint);}
+                else if("quote".equals(type)){text(canvas,"“",x+ww*.10f,y+hh*.44f,hh*.50f,color,true);text(canvas,"Stay hungry",x+ww*.24f,y+hh*.62f,Math.max(dp(8),hh*.26f),color,false);}
+                else if("music".equals(type)){text(canvas,"▶",x+ww*.12f,y+hh*.56f,hh*.42f,color,true);text(canvas,"Not Playing",x+ww*.34f,y+hh*.54f,Math.max(dp(8),hh*.26f),color,true);paint.setColor(color);paint.setAlpha(120);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.34f,y+hh*.70f,x+ww*.88f,y+hh*.76f,dp(3),dp(3),paint);paint.setAlpha(255);}
+                else if("divider".equals(type)){paint.setColor(color);paint.setAlpha(140);paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(x+ww*.06f,y+hh*.46f,x+ww*.94f,y+hh*.54f,dp(2),dp(2),paint);paint.setAlpha(255);}
                 else if("pill".equals(type)){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1));canvas.drawRoundRect(x+dp(2),y+dp(2),x+ww-dp(2),y+hh-dp(2),hh/2,hh/2,paint);paint.setStyle(Paint.Style.FILL);text(canvas,o.optString("text","快捷标签"),x+ww/2,y+hh*.65f,Math.max(dp(9),hh*.36f),color,true);}
                 else{text(canvas,o.optString("text","Your signature"),x+ww/2,y+hh*.68f,Math.max(dp(9),hh*.45f),color,false);}
                 if(i==selected){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(2));paint.setColor(0xff1a73e8);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(7),dp(7),paint);paint.setStyle(Paint.Style.FILL);}

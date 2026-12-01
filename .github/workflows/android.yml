@@ -1,4 +1,4 @@
-name: Build Water 2.4.10-Release APK
+name: Build Water 2.4.11-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.10-Release.' app/build.gradle
-          grep -q 'versionCode 81' app/build.gradle
+          grep -q 'versionName .2.4.11-Release.' app/build.gradle
+          grep -q 'versionCode 82' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -231,8 +231,32 @@ jobs:
           grep -q 'EFFECTS = new Spec(1f, 1600f)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
+          # Bouncer hiding is a user-facing switch (default on), not hardcoded.
+          grep -q 'lockscreen_hide_on_bouncer' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'safe_defaults_v31' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q '图案 / PIN 解锁页隐藏小部件' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'hideOnBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'bouncer && hideOnBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'hide-on-bouncer is user configurable' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          # Six new widget families plus expanded style sets.
+          grep -q 'ExtraTile' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '"week".equals(type)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '一周日历' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '装饰分隔线' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'case 15:' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'case 7: {' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'private static int at(int\[\]' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # Charging-bar widget: six independently adjustable colours incl. charging state.
+          grep -q 'batteryChargingBarColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'chargingBarColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'charging?chargingBarColor:barColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'batteryTrackColor' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'batteryTextColor' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '充电时进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'addColorPicker' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '#AARRGGBB' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.10-Release APK
+      - name: Build Water 2.4.11-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -251,8 +275,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.10-Release'"
-          echo "Water 2.4.10-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.11-Release'"
+          echo "Water 2.4.11-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -265,7 +289,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.10-Release-API102
+          name: Water-2.4.11-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -273,34 +297,35 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.10
-          name: Water 2.4.10-Release
+          tag_name: v2.4.11
+          name: Water 2.4.11-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.10-Release · Build 81
+            ## Water 2.4.11-Release · Build 82
 
             ### 更新日志
-            - 修好「只有开启强制显示才跟着显示，正常模式锁屏根本不显示」：两种模式原本走两条
-              完全不同的路。强制模式用上一版已验证可见的锁屏层独立窗口，正常模式却仍把图层
-              注入 SystemUI 的 `NotificationShadeWindowView` 视图树，在该 ROM 上依旧被 keyguard
-              窗口整个盖住。
-            - 现在两种模式共用同一个 `TYPE_KEYGUARD_DIALOG` + `FLAG_SHOW_WHEN_LOCKED` 窗口，
-              正常模式不再依赖扫描 `KeyguardStatusView`、寻找 shade 宿主、解锁闩锁那一整套链路。
-            - 加入 500ms 的 `KeyguardManager.isKeyguardLocked()` 轮询：锁屏显示、解锁隐藏，
-              不再依赖息屏 / 亮屏广播、keyguard 可见回调或 `Application.attach` 钩子是否赶上时机；
-              重新锁屏也能立刻恢复，且解锁后不会在控制中心 / 通知中心里重新出现。
-            - 判定记录新增 `heartbeat: keyguard locked=…` 状态变化行，锁屏 / 解锁时间点一目了然。
-            - 窗口签名包含布局与诊断模式，切换开关会即时重画，不会残留旧红框或旧控件。
-            - 新增独立的「运行日志」板块：首页直接进，完整记录、每 1.5 秒自动刷新、
-              一键复制全部、一键分享（微信 / QQ / 备忘录等）、清空后单独截取一次复现过程。
-            - 导出的日志自带版本号、导出时间、功能开关、诊断模式、控件数与通道状态，
-              反馈问题时不用再补说明。
-            - 包名、版本名、tag 统一为 2.4.10-Release / Build 81。
+            - **图案解锁页隐藏改成开关**：新增「锁屏编辑器 → 图案 / PIN 解锁页隐藏小部件」，
+              默认开启。关闭后小部件在图案、PIN、密码解锁页也照常显示，照顾想在解锁页也看到
+              小部件的用户；返回锁屏时钟页的行为不受影响。默认由 `safe_defaults_v31` 只补缺失键
+              写入，不会覆盖老用户已有配置。心跳日志新增 `hideOnBouncer=` 字段便于核对。
+            - **新增 6 类锁屏小部件**：一周日历、时段问候语、今日进度条、引言卡片、音乐卡片、
+              装饰分隔线，全部为纯本地绘制，各自带多套独立样式，预览画布同步支持。
+            - **样式大幅扩充**：数字时钟 10 → 16 套（描边海报、双色分块、纵向叠字、霓虹空心、
+              环形刻度、极简日期）；电量条 3 → 8 套（横向、磨砂卡、极简百分比、竖向、环形、
+              分段刻度、胶囊、双线仪表）；日期、文字、胶囊、圆环也各加新样式，样式上限放宽到 16，
+              所有按样式取值的数组都做了安全索引。
+            - **充电条小部件逐项调色**：进度条颜色、充电时进度条颜色、闪电图标颜色、轨道底色、
+              百分比文字颜色、背景色共 6 项，每项提供 16 色色板 + 自定义 `#AARRGGBB` 输入。
+            - **新增「充电时进度条颜色」**：充电状态下进度条单独换成指定颜色（`chargingBarColor`），
+              未充电时仍用普通进度条颜色，一眼分辨是否在充电；8 种电量样式都统一走这条规则。
+            - 通用颜色选择器：所有控件的文字色与背景色都能用色板或自定义 HEX 精确调节。
+            - 日志导出新增「图案页隐藏」开关状态。
+            - 包名、版本名、tag 统一为 2.4.11-Release / Build 82。
 
             ### 说明
-            正常模式现在应该直接显示，无需开启诊断模式。若仍有问题：
-            首页 →「运行日志」→「分享日志」把完整记录发回即可。
+            图案页隐藏开关在「锁屏编辑器」；充电条颜色在「可视化预览 → 点选电量条 → 编辑」。
+            若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
 
           files: app/build/outputs/apk/debug/*.apk

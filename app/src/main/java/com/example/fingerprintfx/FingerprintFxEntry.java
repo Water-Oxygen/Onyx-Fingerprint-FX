@@ -380,29 +380,57 @@ public class FingerprintFxEntry extends XposedModule {
             log(Log.WARN, TAG, "Keyguard monitor visibility hook unavailable", error);
         }
 
-        // Bouncer visibility changes do not necessarily change keyguard visibility.
-        // Re-scan on both transitions so the widget is hidden on PIN/pattern entry
-        // and restored when returning to the lock-screen clock page.
-        try {
-            Class<?> monitor = loader.loadClass("com.android.keyguard.KeyguardUpdateMonitor");
-            Method bouncerMethod = monitor.getDeclaredMethod("sendKeyguardBouncerChanged", boolean.class);
-            bouncerMethod.setAccessible(true);
-            hook(bouncerMethod).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        boolean showing = Boolean.TRUE.equals(chain.getArg(0));
-                        Handler handler = mainHandler;
-                        if (handler != null) handler.post(() -> {
-                            // The bouncer-hidden callback alone does not prove the clock
-                            // page is active; the confirmed keyguard signal is retained.
-                            scheduleLockscreenWidgetRecovery(showing ? "bouncer-shown" : "bouncer-hidden");
-                        });
-                        Log.i(TAG, "Keyguard bouncer changed: showing=" + showing);
-                        return result;
-                    });
-            Log.i(TAG, "KeyguardUpdateMonitor.sendKeyguardBouncerChanged hooked");
-        } catch (Throwable error) {
-            log(Log.WARN, TAG, "Keyguard bouncer transition hook unavailable", error);
+        // Pattern / PIN / password entry does not change keyguard visibility, so it
+        // needs its own signal: hide the widget window while the security screen is
+        // up, restore it when the user goes back to the lockscreen clock page.
+        // AOSP and OEM builds name this differently, so try several methods and
+        // also the callback base class; reflection in the composer is the last resort.
+        String[] bouncerMethods = {
+                "sendKeyguardBouncerChanged", "onKeyguardBouncerChanged",
+                "setBouncerShowing", "onBouncerVisibilityChanged",
+                "reportBouncerShown", "handleBouncerShown"
+        };
+        String[] bouncerClasses = {
+                "com.android.keyguard.KeyguardUpdateMonitor",
+                "com.android.keyguard.KeyguardUpdateMonitorCallback"
+        };
+        int bouncerHooks = 0;
+        for (String className : bouncerClasses) {
+            try {
+                Class<?> target = loader.loadClass(className);
+                for (String name : bouncerMethods) {
+                    try {
+                        Method method = target.getDeclaredMethod(name, boolean.class);
+                        method.setAccessible(true);
+                        final String label = className + "." + name;
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    Object result = chain.proceed();
+                                    boolean showing = Boolean.TRUE.equals(chain.getArg(0));
+                                    Handler handler = mainHandler;
+                                    if (handler != null) handler.post(() -> {
+                                        LockscreenWidgetComposer.onBouncerVisibilityChanged(showing);
+                                        // The bouncer-hidden callback alone does not prove
+                                        // the clock page is active; keep the recovery scan.
+                                        scheduleLockscreenWidgetRecovery(
+                                                showing ? "bouncer-shown" : "bouncer-hidden");
+                                    });
+                                    Log.i(TAG, "Keyguard bouncer changed via " + label
+                                            + ": showing=" + showing);
+                                    return result;
+                                });
+                        bouncerHooks++;
+                        installedHooks++;
+                        Log.i(TAG, label + " hooked for bouncer transitions");
+                    } catch (Throwable ignored) { }
+                }
+            } catch (Throwable error) {
+                log(Log.WARN, TAG, "Bouncer class unavailable: " + className, error);
+            }
+        }
+        if (bouncerHooks == 0) {
+            LockscreenDiag.record(remotePrefs,
+                    "hook: no bouncer transition method; reflection fallback only");
         }
     }
     /**
