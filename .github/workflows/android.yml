@@ -368,6 +368,8 @@ jobs:
           grep -q 'netspeed' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '音量条伪液态玻璃' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'originalVolumePanelBackgrounds.isEmpty()' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'for (View panel : panels) restoreVolumeGlass(panel)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
 
       - name: Build Water 2.4.17-Release APK
         run: gradle --no-daemon :app:assembleDebug

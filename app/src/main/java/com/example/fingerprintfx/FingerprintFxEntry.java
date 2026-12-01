@@ -127,6 +127,15 @@ public class FingerprintFxEntry extends XposedModule {
                             // Flipping diagnostic mode must mount/remove the keyguard-layer
                             // window immediately, without waiting for a lock/unlock cycle.
                             LockscreenWidgetComposer.onSystemUiReady(appContext, remotePrefs);
+                            // Turning the volume glass off must restore the original
+                            // panel background right away, even when every other
+                            // customisation is disabled (the early-return guard above).
+                            if ("volume_glass_enabled".equals(key)
+                                    && !remotePrefs.getBoolean("volume_glass_enabled", false)) {
+                                ArrayList<View> panels = new ArrayList<>(
+                                        originalVolumePanelBackgrounds.keySet());
+                                for (View panel : panels) restoreVolumeGlass(panel);
+                            }
                             ArrayList<View> roots;
                             synchronized (observedSystemUiRoots) {
                                 roots = new ArrayList<>(observedSystemUiRoots.keySet());
@@ -1803,7 +1812,8 @@ public class FingerprintFxEntry extends XposedModule {
                 || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
-                && originalNotificationOutlineProviders.isEmpty()) return;
+                && originalNotificationOutlineProviders.isEmpty()
+                && originalVolumePanelBackgrounds.isEmpty()) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
