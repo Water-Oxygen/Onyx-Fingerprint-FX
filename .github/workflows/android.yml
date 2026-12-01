@@ -1,4 +1,4 @@
-name: Build Water 2.2.18-Release APK
+name: Build Water 2.3-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.2.18-Release.' app/build.gradle
-          grep -q 'versionCode 69' app/build.gradle
+          grep -q 'versionName .2.3-Release.' app/build.gradle
+          grep -q 'versionCode 70' app/build.gradle
           grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -135,7 +135,7 @@ jobs:
           grep -q 'LockscreenWidgetComposer.onScreenOff' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'PRIMARY=0xff1a73e8' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.2.18-Release APK
+      - name: Build Water 2.3-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -154,8 +154,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.2.18-Release'"
-          echo "Water 2.2.18-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.3-Release'"
+          echo "Water 2.3-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -168,7 +168,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.2.18-Release-API102
+          name: Water-2.3-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -176,12 +176,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.2.18
-          name: Water 2.2.18-Release
+          tag_name: v2.3
+          name: Water 2.3-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.2.18-Release · Build 69
+            ## Water 2.3-Release · Build 70
 
             ### 更新日志
             - 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。

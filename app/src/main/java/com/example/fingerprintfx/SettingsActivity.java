@@ -57,13 +57,13 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.2.18 更新内容：\n\n"
+            "Water 2.3 更新内容：\n\n"
             + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
             + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
             + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
             + "• 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。\n"
             + "• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。\n"
-            + "• 版本号 2.2.18（Build 69）。\n\n"
+            + "• 版本号 2.3-Release（Build 70）。\n\n"
             + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
 
     @Override protected void onResume() {
