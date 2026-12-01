@@ -1,4 +1,4 @@
-name: Build Water 2.4.13-Release APK
+name: Build Water 2.4.14-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.13-Release.' app/build.gradle
-          grep -q 'versionCode 84' app/build.gradle
+          grep -q 'versionName .2.4.14-Release.' app/build.gradle
+          grep -q 'versionCode 85' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -315,8 +315,18 @@ jobs:
           grep -q 'o.optDouble("x", 8)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '方向键 · 精细位置微调' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '锁屏小部件淡入淡出' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.14: optional "no dark panel" mode for lockscreen widgets.
+          grep -q 'lockscreen_widget_no_background' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'lockscreen_widget_no_background' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'NO_WIDGET_BG' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'stripDarkBackground' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'isDarkPanel' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '|nobg=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '隐藏小部件黑色底板' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '新增「无黑色底板」选项' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'safe_defaults_v33' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
 
-      - name: Build Water 2.4.13-Release APK
+      - name: Build Water 2.4.14-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -335,8 +345,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.13-Release'"
-          echo "Water 2.4.13-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.14-Release'"
+          echo "Water 2.4.14-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -349,7 +359,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.13-Release-API102
+          name: Water-2.4.14-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -357,12 +367,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.13
-          name: Water 2.4.13-Release
+          tag_name: v2.4.14
+          name: Water 2.4.14-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.13-Release · Build 84
+            ## Water 2.4.14-Release · Build 85
 
             ### 更新日志
             - **重点修好「左右内边距只要调低就跟没调一样」**：这与下限无关，是渲染层
@@ -396,11 +406,21 @@ jobs:
               预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、
               日期 / 文字 / 胶囊各 10 套、其余每类 6 套）、图标吸附间距下限 -300 dp、
               极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。
-            - 包名、版本名、tag 统一为 2.4.13-Release / Build 84。
+            - **新增「无黑色底板」开关**：`lockscreen_widget_no_background` 默认关闭，
+              开启后所有小部件都不再绘制默认半透明深灰底板
+              （`0x55333333` / `0x44222222`），也不绘制样式预设自带的深色底板，
+              文字与图形直接透明叠在锁屏壁纸上；已单独设置成蓝色 / 红色 / 白色等
+              彩色背景的控件会保留原样（`stripDarkBackground()` 只过滤中性深色、
+              保留彩色）。窗口签名与重绘签名都纳入该开关（`|nobg=`），
+              切换后立即重建生效；日历「今天」高亮数字用的黑色对比色不受影响，
+              可视化预览也同步遵守该开关，编辑所见即锁屏所得。
+            - **保留 2.4.13 的全部改进**：左右 / 上下内边距真实生效、负值全程可见、
+              Dock 滑块即时刷新、锁屏小部件淡入淡出、方向键 0.5% 精细微调等。
+            - 包名、版本名、tag 统一为 2.4.14-Release / Build 85。
 
             ### 说明
-            左右 / 上下内边距与宽度模式都在「Dock 底座」设置里；淡入淡出开关、
-            时长与方向键在「锁屏编辑器」里；样式在
+            「无黑色底板」开关、淡入淡出开关、时长与方向键都在「锁屏编辑器」里；
+            左右 / 上下内边距与宽度模式在「Dock 底座」设置里；样式在
             「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。
             若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。

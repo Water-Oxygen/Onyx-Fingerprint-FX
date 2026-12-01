@@ -127,6 +127,13 @@ final class WaterPreferences {
             absentInt(editor, prefs, "lockscreen_fade_duration", 280);
             editor.putBoolean("safe_defaults_v32", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v33", false)) {
+            // "No dark panel" is OFF by default so upgrading never changes the
+            // existing look; only fill the key when it is absent.
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "lockscreen_widget_no_background", false);
+            editor.putBoolean("safe_defaults_v33", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

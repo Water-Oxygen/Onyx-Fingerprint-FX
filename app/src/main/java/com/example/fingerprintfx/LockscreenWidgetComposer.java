@@ -464,7 +464,9 @@ final class LockscreenWidgetComposer {
     /** Force toggles the debug frame, so it must invalidate the cached window. */
     private static String windowSignature(String raw, SharedPreferences prefs) {
         return raw + "|force=" + (prefs != null
-                && prefs.getBoolean("lockscreen_force_draw", false));
+                && prefs.getBoolean("lockscreen_force_draw", false))
+                + "|nobg=" + (prefs != null
+                && prefs.getBoolean("lockscreen_widget_no_background", false));
     }
 
     /**
@@ -1046,9 +1048,10 @@ final class LockscreenWidgetComposer {
             return;
         }
         int rootW = host.getWidth(), rootH = host.getHeight();
-        String renderSignature = "water_lockscreen_widget_layer|v3|" + raw + "|"
+        String renderSignature = "water_lockscreen_widget_layer|v4|" + raw + "|"
                 + rootW + "x" + rootH + "|force="
-                + prefs.getBoolean("lockscreen_force_draw", false);
+                + prefs.getBoolean("lockscreen_force_draw", false)
+                + "|nobg=" + prefs.getBoolean("lockscreen_widget_no_background", false);
         // Keep the existing widget views when the data and host geometry are unchanged.
         // Clearing before this check made every subsequent apply() erase the whole layer.
         if (renderSignature.equals(layer.getTag())) return;
@@ -1083,6 +1086,11 @@ final class LockscreenWidgetComposer {
             int w = clamp(o.optInt("w", 84), 4, 100), h = clamp(o.optInt("h", 16), 4, 100);
             int color = color(o.optString("color", "#FFFFFFFF"), Color.WHITE);
             int bg = color(o.optString("background", "#00000000"), Color.TRANSPARENT);
+            // Global "no dark panel" switch: normalise the plate colour once here so
+            // every downstream onDraw() fallback automatically draws nothing.
+            if (prefs != null && prefs.getBoolean("lockscreen_widget_no_background", false)) {
+                bg = stripDarkBackground(bg);
+            }
             int size = clamp(o.optInt("size", 28), 8, 120);
             int alpha = clamp(o.optInt("alpha", 100), 0, 100);
             int radius = clamp(o.optInt("radius", 18), 0, 80);
@@ -1767,7 +1775,7 @@ final class LockscreenWidgetComposer {
                 for(int d=1;d<=days;d++){
                     int col=(first+d-1)%7,row=(first+d-1)/7;
                     float dx=cell*(col+.5f),dy=h*.38f+row*h*.11f;
-                    if(d==day){p.setAlpha(a);canvas.drawCircle(dx,dy-h*.03f,Math.min(cell*.36f,h*.055f),p);p.setColor(bg==Color.TRANSPARENT?Color.BLACK:bg);}
+                    if(d==day){p.setAlpha(a);canvas.drawCircle(dx,dy-h*.03f,Math.min(cell*.36f,h*.055f),p);p.setColor(bg==Color.TRANSPARENT||bg==NO_WIDGET_BG?Color.BLACK:bg);}
                     else p.setAlpha(Math.round(a*.75f));
                     canvas.drawText(String.valueOf(d),dx,dy,p);
                     if(d==day)p.setColor(color);
@@ -1785,7 +1793,7 @@ final class LockscreenWidgetComposer {
             }else if(st==4){
                 float badge=Math.min(w,h)*.38f;float bx=w*.26f,by=h*.50f;
                 p.setAlpha(Math.round(a*.85f));canvas.drawCircle(bx,by,badge,p);
-                p.setColor(bg==Color.TRANSPARENT?Color.BLACK:bg);p.setAlpha(a);
+                p.setColor(bg==Color.TRANSPARENT||bg==NO_WIDGET_BG?Color.BLACK:bg);p.setAlpha(a);
                 p.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));p.setTextSize(badge*.85f);
                 canvas.drawText(String.valueOf(day),bx,by+badge*.30f,p);
                 p.setColor(color);p.setTextAlign(Paint.Align.LEFT);p.setTextSize(Math.max(dp(this,9),h*.20f));
@@ -1902,6 +1910,22 @@ final class LockscreenWidgetComposer {
             if(st==1||st==6)canvas.drawCircle(x,y,Math.max(1,r*.06f),p);
         }
     }
+    /** Fully transparent but NOT Color.TRANSPARENT: downstream `bg != TRANSPARENT`
+     *  branches keep their padding while drawing nothing. */
+    private static final int NO_WIDGET_BG = 0x00FFFFFF;
+
+    /** With the "no dark panel" switch on, drop the default translucent charcoal
+     *  plate (and near-black neutral plates written by style presets), but keep
+     *  explicit coloured backgrounds (blue / red / white / ...) intact. */
+    private static int stripDarkBackground(int bg) {
+        if (bg == Color.TRANSPARENT || Color.alpha(bg) == 0) return NO_WIDGET_BG;
+        int r = Color.red(bg), g = Color.green(bg), b = Color.blue(bg);
+        boolean neutral = Math.abs(r - g) <= 26 && Math.abs(g - b) <= 26
+                && Math.abs(r - b) <= 26;
+        boolean dark = Math.max(r, Math.max(g, b)) <= 110;
+        return neutral && dark ? NO_WIDGET_BG : bg;
+    }
+
     private static int color(String s,int fallback){try{return Color.parseColor(s);}catch(Throwable e){return fallback;}}
     private static int clamp(int n,int a,int b){return Math.max(a,Math.min(b,n));}
     private static int dp(View v,int n){return Math.round(n*v.getResources().getDisplayMetrics().density);}
