@@ -1,4 +1,4 @@
-name: Build Water 2.4.3-Release APK
+name: Build Water 2.4.5-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.3-Release.' app/build.gradle
-          grep -q 'versionCode 74' app/build.gradle
+          grep -q 'versionName .2.4.5-Release.' app/build.gradle
+          grep -q 'versionCode 76' app/build.gradle
           grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -134,21 +134,40 @@ jobs:
           grep -q 'Intent.ACTION_USER_PRESENT' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'LockscreenWidgetComposer.onScreenOff' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'PRIMARY=0xff1a73e8' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'big_folder_enabled' app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
-          grep -q 'big_folder_direct_open' app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
-          grep -q 'BigFolderOverlay' app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
-          grep -q '"spanX"' app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
+          ! test -e app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
+          ! grep -rq 'big_folder' app/src/main/java/com/example/fingerprintfx/
+          grep -q 'dock_glass_offset_x' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dock_glass_width_mode' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dock_glass_icon_offset_y' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dock_glass_stroke_width' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'markPivot' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'flashRow' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'overridePendingTransition' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          test -e app/src/main/res/anim/m3_page_in.xml
+          test -e app/src/main/res/anim/m3_page_out.xml
           grep -q '#E6FFFFFF' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'safe_defaults_v29' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'private static void absent(' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'roundOutlined' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'M3_SPRING' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'M3DialogBuilder' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'animateNavSelection' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'pageTransitionToken' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'BG=0xfff7f9ff' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # M3 Expressive motion is spring based, not bezier based: tokens, transition
+          # families and the analytic solver all have to be present.
+          grep -q 'fadeThrough' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'sharedAxisX' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'staggerIn' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'M3Motion.SPATIAL' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'M3Motion.BOUNCY' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'pressable(' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'PathInterpolator' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'SPATIAL = new Spec(0.8f, 380f)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
+          grep -q 'EFFECTS = new Spec(1f, 1600f)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
+          grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
+          grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
 
-      - name: Build Water 2.4.3-Release APK
+      - name: Build Water 2.4.5-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -167,8 +186,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.3-Release'"
-          echo "Water 2.4.3-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.5-Release'"
+          echo "Water 2.4.5-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -181,7 +200,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.3-Release-API102
+          name: Water-2.4.5-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -189,30 +208,29 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.3
-          name: Water 2.4.3-Release
+          tag_name: v2.4.5
+          name: Water 2.4.5-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.3-Release · Build 74
+            ## Water 2.4.5-Release · Build 76
 
             ### 更新日志
-            - 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。
-            - 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。
-            - 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。
-            - 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。
-            - 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。
-            - 应用内更新日志统一为同一份文案，启动弹窗与「关于 → 查看更新日志」保持一致。
-            - 新增大文件夹：桌面文件夹可放大为 2 × 2 / 3 × 3 / 4 × 4，图标直接铺在圆角底板上。
-            - 大文件夹改为「图标 + 文件夹格」布局：点图标直接启动对应应用，末尾文件夹格点击进入系统文件夹。
-            - 设置界面加入 Material 3 Expressive 动效：弹窗淡入 + 缩放 + 上浮，带轻微弹性回弹；
-              切换底部功能板块时内容交叉淡出、沿轴向滑入并轻微缩放；导航胶囊颜色补间 + 弹性缩放。
-            - 迁移逻辑改为只补缺失的键，不再覆盖用户已设置的功能开关。
-            - 设置界面恢复 Material 3 分层：卡片纯白浮在浅蓝底上并带发丝描边，不再是纯白叠纯白。
-            - 包名、版本名、tag 统一为 2.4.3-Release / Build 74。
-            - Dock 底座默认改为白色半透明，仍可自定义颜色与透明度。
+            - 移除大文件夹功能：相关代码、设置项、默认值全部删除，桌面文件夹回到系统原生行为。
+            - Dock 底座新增可调项：宽度模式（贴合图标 / 固定宽度 / 屏幕比例）、宽度占屏比例、左右位置、
+              图标上下偏移、描边粗细、顶部渐变量。
+            - Dock 位置与间距支持负值：左右 ±600 dp、上下 ±800 dp、图标间距 -40 dp 起，内外边距也可为负，
+              可以把底座推出屏幕边缘。
+            - 底栏高度上限 400 dp，宽度上限 1200 dp，圆角上限 200 dp，透明度最低 0%。
+            - 描边颜色改为跟随底座颜色，不再是固定白色。
+            - 板块切换各有各的动画：功能板块从 94% 放大进入，「关于」额外从下方 30 dp 弹起。
+            - 从功能卡片进入子板块时，新页面从被点击的卡片位置缩放展开。
+            - 开关切换带开关回弹与整行泛光，拖动滑块时数值文本弹动，整行可点击切换开关。
+            - 打开设置界面本身也使用同一套放大淡入转场。
+            - 包名、版本名、tag 统一为 2.4.5-Release / Build 76。
 
             ### 说明
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
+            Dock 底座的所有位置类参数都支持负值，调到超出屏幕范围属于预期行为。
             锁屏视图结构因 ROM 而异，构建成功不代表所有设备功能均已验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。
           files: app/build/outputs/apk/debug/*.apk

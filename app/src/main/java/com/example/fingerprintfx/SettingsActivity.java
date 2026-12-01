@@ -35,24 +35,24 @@ import android.content.SharedPreferences;
 import android.content.Intent;
 import android.widget.Toast;
 import android.content.res.ColorStateList;
-import android.animation.ArgbEvaluator;
-import android.animation.ValueAnimator;
-import android.view.animation.PathInterpolator;
+import android.view.MotionEvent;
 
 
 public class SettingsActivity extends Activity {
 
     // ---------------------------------------------------------------- M3E motion
-    /** M3 emphasized decelerate: fast start, long soft landing. */
-    private static final PathInterpolator M3_STANDARD = new PathInterpolator(0.2f, 0f, 0f, 1f);
-    /** Expressive spring: a small overshoot is what makes the motion feel alive. */
-    private static final PathInterpolator M3_SPRING = new PathInterpolator(0.18f, 1.16f, 0.34f, 1f);
-    /** Short exit used before the next page lands. */
-    private static final PathInterpolator M3_EXIT = new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
-
+    // All motion is spring based (Material 3 Expressive): stiffness plus damping ratio,
+    // ending when the spring rests instead of after a fixed duration.
     private boolean firstPageDrawn;
+    private boolean firstResume = true;
+    private final float[] pendingPivot = new float[2];
+    private boolean hasPendingPivot;
     private int pageTransitionToken;
-    private final java.util.IdentityHashMap<View, Integer> navTints = new java.util.IdentityHashMap<>();
+    private final java.util.ArrayList<M3Motion.Animator> transitions = new java.util.ArrayList<>(6);
+    private final java.util.WeakHashMap<View, M3Motion.Animator> pressAnimations = new java.util.WeakHashMap<>();
+    private final java.util.ArrayList<View> navPills = new java.util.ArrayList<>(3);
+    private final java.util.ArrayList<IconView> navIcons = new java.util.ArrayList<>(3);
+    private final java.util.ArrayList<TextView> navLabels = new java.util.ArrayList<>(3);
 
     private int BG, SURFACE, SURFACE_LOW, SURFACE_HIGH, PRIMARY, PRIMARY_CONTAINER, ON_PRIMARY_CONTAINER, ON_SURFACE, MUTED, OUTLINE;
     private void applyPalette() {
@@ -73,27 +73,25 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.3 更新内容：\n\n"
-            + "• 锁屏时钟恢复 2.1 的 KeyguardManager 判定：锁屏入场即可绘制，不再依赖可能缺失的可见性回调。\n"
-            + "• 新增解锁闩锁（unlock latch）：一旦检测到解锁，打开通知中心或控制中心都不会重新绘制小部件。\n"
-            + "• 新增 ACTION_USER_PRESENT 作为第二个解锁信号，适配不回调 KeyguardViewMediator 的 ROM。\n"
-            + "• 熄屏重亮时按真实锁屏状态重新判定，上锁后自动解除闩锁并恢复小部件。\n"
-            + "• 设置界面改为白 + 蓝配色，深色模式同步换成深蓝主色；锁屏预览画布同步调整。\n"
-            + "• 新增桌面大文件夹：文件夹可放大为 2 × 2 / 3 × 3 / 4 × 4，图标铺在可调颜色与圆角的底板上。\n"
-            + "• Dock 底座默认改为白色半透明。\n"
-            + "• 大文件夹改为「图标 + 文件夹格」布局：点图标直接启动应用，最后一格点开系统文件夹。\n"
-            + "• 大文件夹图标直开：点网格图标直接启动应用，末尾文件夹格点击进入系统文件夹。\n"
-            + "• 文件夹格改为紧随最后一个图标，图标较少时不再留空洞。\n"
-            + "• 设置界面加入 M3 Expressive 动效：弹窗淡入 + 缩放 + 上浮，带轻微弹性回弹。\n"
-            + "• 切换底部功能板块时，内容交叉淡出并沿轴向滑入，带轻微缩放。\n"
-            + "• 导航胶囊颜色补间 + 弹性缩放，不再是硬切。\n"
-            + "• 设置界面恢复 M3 分层：白色卡片浮在浅蓝底上并带发丝描边。\n"
-            + "• 安全默认值迁移改为只补缺失的键，不再覆盖已设置的功能开关。\n"
-            + "• 版本号 2.4.3-Release（Build 74）。\n\n"
+            "Water 2.4.5 更新内容：\n\n"
+            + "• 移除大文件夹功能：代码、设置项与默认值全部删除，桌面文件夹恢复系统原生行为。\n"
+            + "• Dock 底座新增可调项：宽度模式（贴合图标 / 固定宽度 / 屏幕比例）、宽度占屏比例、左右位置、图标上下偏移、描边粗细、顶部渐变量。\n"
+            + "• Dock 位置与间距支持负值：左右 ±600 dp、上下 ±800 dp、图标间距 -40 dp 起、内外边距也可以是负值，可以把底座推出屏幕边缘。\n"
+            + "• 底栏高度、宽度、圆角的上限同步放宽，圆角最大 200 dp，高度最大 400 dp。\n"
+            + "• 描边颜色改为跟随底座颜色，不再是固定白色。\n"
+            + "• 板块切换动画各自不同：功能板块从 94% 放大进入，「关于」额外从下方 30 dp 弹起。\n"
+            + "• 从功能卡片进入子板块时，新页面从被点击的卡片位置缩放展开，形成容器变换的感觉。\n"
+            + "• 开关切换：开关本体回弹 + 整行背景泛光闪一下。\n"
+            + "• 拖动滑块时数值文本弹动，松手再弹一次。\n"
+            + "• 整行可点区域支持点击切换开关，并带按压缩放反馈。\n"
+            + "• 打开设置界面本身也使用同一套放大淡入转场。\n"
+            + "• 版本号 2.4.5-Release（Build 76）。\n\n"
             + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
 
     @Override protected void onResume() {
         super.onResume();
+        // onCreate already painted page 0; only later resumes need a rebuild.
+        if (firstResume) { firstResume = false; return; }
         if (page == 0 && content != null) showPage(0);
     }
 
@@ -108,6 +106,8 @@ public class SettingsActivity extends Activity {
         applySafeDefaults();
         setContentView(buildShell());
         showPage(0);
+        // The screen itself enters with the same grow-and-fade language as the tabs.
+        try { overridePendingTransition(R.anim.m3_page_in, R.anim.m3_page_out); } catch (Throwable ignored) { }
         showStartupSafetyWarning();
     }
 
@@ -162,14 +162,40 @@ public class SettingsActivity extends Activity {
         brand.addView(top); brand.addView(subtitle); appBar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         root.addView(appBar);
         ScrollView scroll = new ScrollView(this); scroll.setClipToPadding(false); content = new LinearLayout(this); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(16),dp(4),dp(16),dp(20)); scroll.addView(content); root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(8),dp(8),dp(8)); nav.setBackgroundColor(SURFACE);
+        LinearLayout nav = new LinearLayout(this); navigationBar=nav; nav.setGravity(Gravity.CENTER); nav.setPadding(dp(8),dp(6),dp(8),dp(6)); nav.setBackgroundColor(SURFACE);
         String[] labels={"状态","功能","关于"}; String[] symbols={"status","tune","info"};
-        for(int i=0;i<3;i++){ final int index=i; LinearLayout item=new LinearLayout(this); item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER); item.setPadding(dp(8),dp(5),dp(8),dp(5));
-            IconView icon=new IconView(this,symbols[i],PRIMARY); item.addView(icon,new LinearLayout.LayoutParams(dp(24),dp(24)));
-            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD); label.setTextColor(ON_SURFACE); label.setGravity(Gravity.CENTER); label.setIncludeFontPadding(false); item.addView(label,new LinearLayout.LayoutParams(-1,-2));
-            nav.addView(item,new LinearLayout.LayoutParams(0,dp(58),1)); item.setOnClickListener(v->showPage(index)); }
+        navPills.clear(); navIcons.clear(); navLabels.clear();
+        for(int i=0;i<3;i++){ final int index=i;
+            // M3 navigation bar: a 56x28 indicator pill sits behind the icon and expands
+            // out of the icon when the item becomes active, rather than the whole cell
+            // being tinted. A FrameLayout lets the pill keep its own size and transform.
+            FrameLayout item=new FrameLayout(this);
+            View pill=new View(this); GradientDrawable pillBg=round(PRIMARY_CONTAINER,14); pill.setBackground(pillBg);
+            FrameLayout.LayoutParams pillLp=new FrameLayout.LayoutParams(dp(58),dp(30));
+            pillLp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL; pillLp.topMargin=dp(5);
+            item.addView(pill,pillLp);
+            IconView icon=new IconView(this,symbols[i],OUTLINE);
+            FrameLayout.LayoutParams iconLp=new FrameLayout.LayoutParams(dp(24),dp(24));
+            iconLp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL; iconLp.topMargin=dp(8);
+            item.addView(icon,iconLp);
+            TextView label=new TextView(this); label.setText(labels[i]); label.setTextSize(12); label.setTypeface(null,Typeface.BOLD);
+            label.setTextColor(MUTED); label.setGravity(Gravity.CENTER); label.setIncludeFontPadding(false);
+            FrameLayout.LayoutParams labelLp=new FrameLayout.LayoutParams(-2,-2);
+            labelLp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL; labelLp.bottomMargin=dp(6);
+            item.addView(label,labelLp);
+            navPills.add(pill); navIcons.add(icon); navLabels.add(label);
+            nav.addView(item,new LinearLayout.LayoutParams(0,dp(62),1));
+            item.setOnClickListener(v->showPage(index)); pressable(item); }
         root.addView(nav); return root;
     }
+
+    /**
+     * M3 Expressive page change. Two different transitions are used, matching the spec:
+     *   - top level tabs use fade through: no direction, outgoing shrinks and fades fast,
+     *     incoming grows from 92% and fades in;
+     *   - entering or leaving a settings sub page uses shared axis X, where the two
+     *     screens travel along the horizontal axis together.
+     */
     private void showPage(int selected) {
         if (!firstPageDrawn) {
             // The first frame must not animate: it would look like the screen is sliding in.
@@ -179,41 +205,128 @@ public class SettingsActivity extends Activity {
             animateNavSelection(selected, false);
             return;
         }
-        if (selected == page) {
-            // Re-entering the same tab still rebuilds: a settings sub-page returns through
-            // this path, and skipping the rebuild would leave the caller's sub-page on screen.
-            animateNavSelection(selected, true);
-            buildPageContent(page);
-            content.setAlpha(0f);
-            content.animate().alpha(1f).setDuration(200).setInterpolator(M3_STANDARD).start();
-            return;
-        }
-        final int target = selected;
-        final int direction = target > page ? 1 : -1;
-        page = target;
-        animateNavSelection(target, true);
-        // Cancelling a ViewPropertyAnimator runs its end action, so a token is needed to tell
-        // a superseded transition from the one that is still current.
         final int token = ++pageTransitionToken;
-        content.animate().cancel();
-        content.animate().alpha(0f).translationX(-dp(14) * direction)
-                .setDuration(110).setInterpolator(M3_EXIT)
-                .withEndAction(() -> {
-                    if (token != pageTransitionToken) return;
-                    buildPageContent(target);
-                    content.setTranslationX(dp(26) * direction);
-                    content.setAlpha(0f);
-                    content.setScaleX(0.985f);
-                    content.setScaleY(0.985f);
-                    content.animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f)
-                            .setDuration(320).setInterpolator(M3_SPRING).start();
-                }).start();
+        cancelTransitions();
+        if (selected != page) {
+            fadeThrough(selected, token);
+        } else {
+            // Same tab means a sub page was pushed or popped; the section decides direction.
+            sharedAxisX(selected, settingsSection >= 0 ? 1 : -1, token);
+        }
+        page = selected;
+        animateNavSelection(selected, true);
+    }
+
+    private void track(M3Motion.Animator animator) {
+        animator.start();
+        transitions.add(animator);
+    }
+
+    private void cancelTransitions() {
+        for (int i = 0; i < transitions.size(); i++) transitions.get(i).cancel();
+        transitions.clear();
+    }
+
+    /**
+     * Fade through for top level tabs. Each tab keeps its own flavour so switching between
+     * them never looks like the same animation twice: the feature grid grows in further
+     * than the others, and the about tab also rises from the bottom.
+     */
+    private void fadeThrough(final int target, final int token) {
+        final View view = content;
+        final float exitScale = target == 1 ? 0.94f : 0.92f;
+        track(M3Motion.alpha(view, 0f, M3Motion.EFFECTS_FAST));
+        track(M3Motion.scale(view, exitScale, M3Motion.SPATIAL_FAST));
+        view.postDelayed(() -> {
+            if (token != pageTransitionToken) return;
+            buildPageContent(target);
+            float enterScale = target == 1 ? 0.94f : 0.90f;
+            view.setAlpha(0f);
+            view.setScaleX(enterScale); view.setScaleY(enterScale);
+            // The about tab additionally slides up a little, so it reads as its own gesture.
+            if (target == 2) view.setTranslationY(dp(30));
+            track(M3Motion.alpha(view, 1f, M3Motion.EFFECTS));
+            track(M3Motion.scale(view, 1f, M3Motion.SPATIAL));
+            if (target == 2) track(M3Motion.translationY(view, 0f, M3Motion.SPATIAL));
+            staggerIn(70);
+        }, 80);
+    }
+
+    /**
+     * Shared axis X for sub pages: both screens travel horizontally. When the caller came
+     * from a category tile, the incoming page scales out of that tile instead of the centre,
+     * which gives the container transform feel without reparenting any view.
+     */
+    private void sharedAxisX(final int target, final int direction, final int token) {
+        final View view = content;
+        final float travel = dp(28) * direction;
+        track(M3Motion.alpha(view, 0f, M3Motion.EFFECTS_FAST));
+        track(M3Motion.translationX(view, -travel, M3Motion.SPATIAL_FAST));
+        view.postDelayed(() -> {
+            if (token != pageTransitionToken) return;
+            buildPageContent(target);
+            view.setAlpha(0f);
+            view.setTranslationX(travel);
+            float enterScale = 1f;
+            if (hasPendingPivot) {
+                view.setPivotX(pendingPivot[0]);
+                view.setPivotY(pendingPivot[1]);
+                enterScale = 0.86f;
+                hasPendingPivot = false;
+            }
+            if (enterScale < 1f) {
+                view.setScaleX(enterScale);
+                view.setScaleY(enterScale);
+                track(M3Motion.alpha(view, 1f, M3Motion.EFFECTS));
+                track(M3Motion.translationX(view, 0f, M3Motion.SPATIAL));
+                track(M3Motion.scale(view, 1f, M3Motion.SPATIAL));
+            } else {
+                track(M3Motion.alpha(view, 1f, M3Motion.EFFECTS));
+                track(M3Motion.translationX(view, 0f, M3Motion.SPATIAL));
+            }
+            staggerIn(55);
+        }, 55);
+    }
+
+    /** Remembers where the tapped tile sits so the next page can grow out of it. */
+    private void markPivot(View source) {
+        try {
+            if (source == null || content == null) return;
+            int[] tile = new int[2];
+            int[] base = new int[2];
+            source.getLocationOnScreen(tile);
+            content.getLocationOnScreen(base);
+            pendingPivot[0] = tile[0] + source.getWidth() / 2f - base[0];
+            pendingPivot[1] = tile[1] + source.getHeight() / 2f - base[1];
+            hasPendingPivot = true;
+        } catch (Throwable ignored) { }
+    }
+
+    /**
+     * M3E list entrance: the cards settle one after another instead of arriving as a block.
+     * Only the first few are staggered, otherwise a long settings page would take too long.
+     */
+    private void staggerIn(int baseDelayMs) {
+        if (content == null) return;
+        final int count = Math.min(content.getChildCount(), 7);
+        for (int i = 0; i < count; i++) {
+            final View child = content.getChildAt(i);
+            child.setAlpha(0f);
+            child.setTranslationY(dp(14));
+            child.postDelayed(() -> {
+                M3Motion.alpha(child, 1f, M3Motion.EFFECTS).start();
+                M3Motion.translationY(child, 0f, M3Motion.SPATIAL).start();
+            }, baseDelayMs + i * 26);
+        }
     }
 
     /** Clears and refills the scrolling page body, always from a neutral transform state. */
     private void buildPageContent(int which) {
         content.removeAllViews();
+        content.setPivotX(content.getWidth() / 2f);
+        content.setPivotY(content.getHeight() / 2f);
         content.setTranslationX(0f);
+        content.setTranslationY(0f);
         content.setAlpha(1f);
         content.setScaleX(1f);
         content.setScaleY(1f);
@@ -223,43 +336,40 @@ public class SettingsActivity extends Activity {
     }
 
     /**
-     * Pills the selected navigation item with a tweened tint plus a spring scale, instead of
-     * swapping the background drawable in one frame.
+     * M3 navigation bar behaviour: the indicator pill expands out of the icon, the icon
+     * tint and the label colour are crossfaded with an effects spring, and the icon takes
+     * a small bounce. No cell background is swapped, so nothing snaps.
      */
     private void animateNavSelection(int selected, boolean animated) {
-        if (navigationBar == null) return;
-        for (int i = 0; i < navigationBar.getChildCount(); i++) {
-            final View item = navigationBar.getChildAt(i);
-            GradientDrawable bg;
-            android.graphics.drawable.Drawable current = item.getBackground();
-            if (current instanceof GradientDrawable) {
-                bg = (GradientDrawable) current;
-            } else {
-                bg = round(Color.TRANSPARENT, 50);
-                item.setBackground(bg);
-            }
-            boolean on = i == selected;
-            int to = on ? PRIMARY_CONTAINER : Color.TRANSPARENT;
-            Integer stored = navTints.get(item);
-            int from = stored == null ? Color.TRANSPARENT : stored;
-            navTints.put(item, to);
+        if (navPills.isEmpty()) return;
+        for (int i = 0; i < navPills.size(); i++) {
+            final View pill = navPills.get(i);
+            final IconView icon = navIcons.get(i);
+            final TextView label = navLabels.get(i);
+            final boolean on = i == selected;
             if (!animated) {
-                bg.setColor(to);
-                item.setScaleX(1f);
-                item.setScaleY(1f);
+                pill.setAlpha(on ? 1f : 0f);
+                pill.setScaleX(on ? 1f : 0.34f);
+                pill.setScaleY(1f);
+                icon.setTint(on ? PRIMARY : OUTLINE);
+                label.setTextColor(on ? ON_SURFACE : MUTED);
+                icon.setScaleX(1f); icon.setScaleY(1f);
                 continue;
             }
-            ValueAnimator tint = ValueAnimator.ofObject(new ArgbEvaluator(), from, to);
-            tint.setDuration(on ? 280 : 200);
-            tint.setInterpolator(on ? M3_SPRING : M3_STANDARD);
-            tint.addUpdateListener(animation -> bg.setColor((Integer) animation.getAnimatedValue()));
-            tint.start();
+            M3Motion.alpha(pill, on ? 1f : 0f, on ? M3Motion.EFFECTS : M3Motion.EFFECTS_FAST).start();
+            M3Motion.scaleX(pill, on ? 1f : 0.34f, on ? M3Motion.BOUNCY : M3Motion.SPATIAL_FAST).start();
+            final int iconFrom = icon.tint();
+            final int iconTo = on ? PRIMARY : OUTLINE;
+            final int labelFrom = label.getCurrentTextColor();
+            final int labelTo = on ? ON_SURFACE : MUTED;
+            M3Motion.animate(0f, 1f, on ? M3Motion.EFFECTS : M3Motion.EFFECTS_FAST, progress -> {
+                icon.setTint(M3Motion.mixColor(progress, iconFrom, iconTo));
+                label.setTextColor(M3Motion.mixColor(progress, labelFrom, labelTo));
+            }).start();
             if (on) {
-                item.animate().cancel();
-                item.setScaleX(0.92f);
-                item.setScaleY(0.92f);
-                item.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(340).setInterpolator(M3_SPRING).start();
+                // The icon springs up slightly after the pill so the two read as one gesture.
+                icon.setScaleX(0.86f); icon.setScaleY(0.86f);
+                M3Motion.scale(icon, 1f, M3Motion.BOUNCY).start();
             }
         }
     }
@@ -274,20 +384,80 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    /** Volume-up style entrance: fade from 90% with a slight upward drift and a spring ease. */
+    /**
+     * M3 dialog entrance: the container grows from 80%, the scrim comes up with it, and the
+     * whole thing lands on a spatial spring. No vertical drift - M3 dialogs scale in place.
+     */
     private void animateDialogIn(AlertDialog dialog) {
         try {
             if (dialog == null) return;
             android.view.Window window = dialog.getWindow();
             if (window == null) return;
-            View decor = window.getDecorView();
+            final View decor = window.getDecorView();
             decor.setAlpha(0f);
-            decor.setScaleX(0.9f);
-            decor.setScaleY(0.9f);
-            decor.setTranslationY(dp(18));
-            decor.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setDuration(320).setInterpolator(M3_SPRING).start();
+            decor.setScaleX(0.8f);
+            decor.setScaleY(0.8f);
+            M3Motion.alpha(decor, 1f, M3Motion.EFFECTS).start();
+            M3Motion.scale(decor, 1f, M3Motion.SPATIAL).start();
         } catch (Throwable ignored) { }
+    }
+
+    /**
+     * Expressive press feedback: the surface dips to 96% immediately and springs back with a
+     * bounce on release. Returning false keeps the normal click handling and ripple intact.
+     */
+    private void pressable(final View view) {
+        view.setClickable(true);
+        view.setOnTouchListener((target, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    springPress(target, 0.96f, M3Motion.PRESS_DOWN);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    springPress(target, 1f, M3Motion.BOUNCY);
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
+    }
+
+    /** A quick pop used for value labels and switches. */
+    private void pulse(View view) {
+        try {
+            view.setScaleX(0.9f);
+            view.setScaleY(0.9f);
+            M3Motion.scale(view, 1f, M3Motion.BOUNCY).start();
+        } catch (Throwable ignored) { }
+    }
+
+    /** Brief tonal flash on the row that owns the changed control. */
+    private void flashRow(View row) {
+        try {
+            android.graphics.drawable.Drawable background = row.getBackground();
+            if (!(background instanceof GradientDrawable)) return;
+            final GradientDrawable gradient = (GradientDrawable) background;
+            M3Motion.mix(1f, 0f, M3Motion.EFFECTS_SLOW, SURFACE, SURFACE_HIGH,
+                    gradient::setColor).start();
+        } catch (Throwable ignored) { }
+    }
+
+    private void springPress(final View view, float target, M3Motion.Spec spec) {
+        M3Motion.Animator running = pressAnimations.get(view);
+        float from = view.getScaleX();
+        float velocity = 0f;
+        if (running != null) {
+            if (running.isRunning()) velocity = running.velocity();
+            running.cancel();
+        }
+        M3Motion.Animator animator = M3Motion.animate(from, target, spec, velocity, value -> {
+            view.setScaleX(value);
+            view.setScaleY(value);
+        });
+        pressAnimations.put(view, animator);
+        animator.start();
     }
 
     private boolean isScopeActive(String prefix) {
@@ -401,6 +571,7 @@ public class SettingsActivity extends Activity {
         backButton.setTextColor(PRIMARY);
         backButton.setPadding(dp(4), dp(8), dp(8), dp(14));
         backButton.setOnClickListener(v -> { settingsSection = -1; showPage(1); });
+        pressable(backButton);
         back.addView(backButton);
         content.addView(back);
         switch (settingsSection) {
@@ -488,7 +659,8 @@ public class SettingsActivity extends Activity {
         lp.height = tileSize;
         lp.setMargins(dp(5), dp(5), dp(5), dp(7));
         grid.addView(box, lp);
-        box.setOnClickListener(v -> { settingsSection = section; showPage(1); });
+        box.setOnClickListener(v -> { settingsSection = section; markPivot(box); showPage(1); });
+        pressable(box);
     }
 
     private void bottomFingerprintSettings() {
@@ -589,6 +761,7 @@ public class SettingsActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(heading);
         box.addView(value);
+        pressable(box);
         box.setOnClickListener(v -> {
             EditText input = new EditText(this);
             input.setSingleLine(false);
@@ -815,34 +988,30 @@ public class SettingsActivity extends Activity {
         card("动画说明", "仅在解锁后对 Launcher3 已布局的桌面图标与 Dock 图标播放飞入动画。默认关闭，打开后生效；不会重新启用已砍掉的应用切换或其他桌面动画。");
 
         title("底部 Dock 底座");
-        toggle("启用半透明 Dock 底座", "仅在四个可见图标周围绘制紧凑悬浮胶囊，不铺满整个底部区域；图标仍然独立可点击", "dock_glass_enabled", false);
+        toggle("启用半透明 Dock 底座", "在 Dock 图标周围绘制悬浮胶囊；图标仍然独立可点击", "dock_glass_enabled", false);
         colorSetting("底座颜色", "dock_glass_color", "#E6FFFFFF");
-        seek("底座透明度", "dock_glass_alpha", 10, 100, 68, "%");
-        seek("底栏宽度", "dock_glass_width", 1, 800, 180, " dp");
-        seek("底栏高度", "dock_glass_height", 1, 240, 64, " dp");
-        seek("图标吸附间距", "dock_glass_icon_gap", 0, 80, 8, " dp");
-        seek("底栏上下位置", "dock_glass_offset_y", -200, 200, -10, " dp");
-        seek("底座圆角", "dock_glass_radius", 0, 100, 32, " dp");
-        seek("左右内边距", "dock_glass_padding_h", 0, 96, 8, " dp");
-        seek("上下内边距", "dock_glass_padding_v", 0, 80, 8, " dp");
+        choice("宽度模式", "dock_glass_width_mode",
+                new String[]{"贴合图标（自动收紧）", "固定宽度", "按屏幕比例"}, 0);
+        seek("底栏宽度", "dock_glass_width", 1, 1200, 180, " dp");
+        seek("宽度占屏比例", "dock_glass_width_percent", 20, 100, 78, "%");
+        seek("底栏高度", "dock_glass_height", 1, 400, 64, " dp");
+        seek("底座圆角", "dock_glass_radius", 0, 200, 32, " dp");
+        seek("底座透明度", "dock_glass_alpha", 0, 100, 68, "%");
+        seek("左右位置", "dock_glass_offset_x", -600, 600, 0, " dp");
+        seek("上下位置", "dock_glass_offset_y", -800, 800, -10, " dp");
+        seek("图标吸附间距", "dock_glass_icon_gap", -40, 120, 8, " dp");
+        seek("图标上下偏移", "dock_glass_icon_offset_y", -200, 200, 0, " dp");
+        seek("左右内边距", "dock_glass_padding_h", -80, 200, 8, " dp");
+        seek("上下内边距", "dock_glass_padding_v", -80, 160, 8, " dp");
         seek("边缘高光", "dock_glass_stroke_alpha", 0, 100, 34, "%");
+        seek("描边粗细", "dock_glass_stroke_width", 0, 8, 1, " dp");
+        seek("顶部渐变量", "dock_glass_shade", 0, 60, 8, "%");
         title("桌面图标");
         toggle("启用 Dock 图标微调", "只调整底部 Dock 中识别到的应用图标，不改动桌面网格与应用点击区域", "desktop_icon_tuning_enabled", false);
         seek("Dock 图标大小", "desktop_icon_scale", 1, 180, 100, "%");
         seek("Dock 图标透明度", "desktop_icon_alpha", 0, 100, 100, "%");
 
-        title("大文件夹");
-        toggle("启用大文件夹", "把桌面上的文件夹放大成 2 × 2 / 3 × 3 / 4 × 4，图标直接铺在圆角底板上；关闭后恢复系统原样", "big_folder_enabled", false);
-        choice("网格尺寸", "big_folder_grid", new String[]{"2 × 2（3 个图标 + 文件夹格）", "3 × 3（8 个图标 + 文件夹格）", "4 × 4（15 个图标 + 文件夹格）"}, 0);
-        toggle("点图标直接打开应用", "点网格里的图标直接启动对应应用；最后一格是文件夹格，点击打开系统文件夹。关闭后整块恢复成点击打开文件夹，并保留桌面拖拽", "big_folder_direct_open", true);
-        colorSetting("底板颜色", "big_folder_color", "#FFFFFFFF");
-        seek("底板圆角", "big_folder_radius", 0, 64, 28, " dp");
-        seek("底板内边距", "big_folder_padding", 0, 40, 8, " dp");
-        seek("图标大小", "big_folder_icon_scale", 40, 100, 78, "%");
-        seek("底板不透明度", "big_folder_alpha", 10, 100, 100, "%");
-        card("大文件夹说明", "只改文件夹图标的占位与外观，不动桌面数据库、不改文件夹内容。文件夹本身仍然可点击、可拖拽，点开还是系统原生文件夹。放大后需要周围有空格，否则会盖住相邻图标；出现异常请关闭本项或拖回原位。");
-        card("图片背景", "自定义图片底座将在下一阶段接入文件选择与跨进程安全读取；当前先完成稳定的纯色半透明底座。");
-        card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于四个 Dock 图标下方；启用时会把四个图标吸附到一起并上移到胶囊上。可单独调节底栏宽度、高度、图标间距和垂直位置。关闭后恢复图标原始位置与大小。");
+        card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于 Dock 图标下方；启用时会把图标吸附到一起并移到胶囊上。宽度、高度、圆角、内外边距、水平与垂直位置都可以单独调，垂直位置支持负值，可以一直拖到屏幕外。关闭后恢复图标原始位置与大小。");
     }
 
     private void colorSetting(String heading, String key, String fallback) {
@@ -855,6 +1024,7 @@ public class SettingsActivity extends Activity {
         try { swatch.setBackground(round(Color.parseColor(prefs.getString(key, fallback)), 12)); }
         catch (Throwable ignored) { swatch.setBackground(round(Color.GRAY, 12)); }
         box.addView(swatch, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        pressable(box);
         box.setOnClickListener(v -> {
             EditText input = new EditText(this); input.setSingleLine(true); input.setHint("#AARRGGBB");
             input.setText(prefs.getString(key, fallback));
@@ -1048,9 +1218,19 @@ public class SettingsActivity extends Activity {
         sw.setThumbTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY,OUTLINE}));
         sw.setTrackTintList(new ColorStateList(new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},new int[]{PRIMARY_CONTAINER,SURFACE_HIGH}));
         sw.setChecked(prefs.getBoolean(key,def));
-        sw.setOnCheckedChangeListener((button, checked)->save(key,checked));
+        sw.setOnCheckedChangeListener((button, checked) -> {
+            save(key, checked);
+            // The switch itself pops and the whole row flashes, so a toggle reads as an
+            // event rather than a silent preference write.
+            button.setScaleX(0.82f);
+            button.setScaleY(0.82f);
+            M3Motion.scale(button, 1f, M3Motion.BOUNCY).start();
+            flashRow(box);
+        });
         box.addView(text,new LinearLayout.LayoutParams(0,-2,1)); box.addView(sw);
         addBox(box);
+        box.setOnClickListener(v -> sw.toggle());
+        pressable(box);
     }
 
     private void actionCard(String heading, String summary, Runnable action) {
@@ -1059,7 +1239,7 @@ public class SettingsActivity extends Activity {
         TextView h = new TextView(this); h.setText(heading); h.setTextColor(PRIMARY); h.setTextSize(15); h.setTypeface(null, Typeface.BOLD);
         TextView s = new TextView(this); s.setText(summary); s.setTextColor(MUTED); s.setTextSize(12);
         text.addView(h); text.addView(s); box.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        box.setOnClickListener(v -> action.run()); addBox(box);
+        box.setOnClickListener(v -> action.run()); addBox(box); pressable(box);
     }
 
     private void seek(String heading, String key, int min, int max, int def, String suffix) {
@@ -1077,9 +1257,13 @@ public class SettingsActivity extends Activity {
         bar.setPadding(dp(2),dp(8),dp(2),dp(8));
         bar.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(68)));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int p,boolean user){int v=p+min;value.setText(v+suffix);if(user)save(key,v);}
-            public void onStartTrackingTouch(SeekBar b){}
-            public void onStopTrackingTouch(SeekBar b){}
+            public void onProgressChanged(SeekBar b,int p,boolean user){
+                int v=p+min;
+                value.setText(v+suffix);
+                if(user){ save(key,v); pulse(value); }
+            }
+            public void onStartTrackingTouch(SeekBar b){ flashRow(box); }
+            public void onStopTrackingTouch(SeekBar b){ pulse(value); }
         });
         box.addView(h); box.addView(value); box.addView(bar);
         addBox(box);
@@ -1105,8 +1289,10 @@ public class SettingsActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 
     private final class IconView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final String kind; private final int tint;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG); private final String kind; private int tint;
         IconView(android.content.Context context,String kind,int tint){super(context);this.kind=kind;this.tint=tint;setContentDescription(kind.equals("shield")?"安全保护":kind);}
+        int tint(){return tint;}
+        void setTint(int color){ if(tint!=color){tint=color;invalidate();} }
         @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float s=Math.min(getWidth(),getHeight())*0.84f;canvas.save();canvas.translate((getWidth()-s)/2f,(getHeight()-s)/2f);canvas.scale(s/48f,s/48f);
             paint.setColor(tint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);Path p=new Path();
             if(kind.equals("shield")){p.moveTo(24,3);p.lineTo(41,9);p.lineTo(39,27);p.cubicTo(38,36,31,42,24,45);p.cubicTo(17,42,10,36,9,27);p.lineTo(7,9);p.close();canvas.drawPath(p,paint);p.reset();p.moveTo(16,24);p.lineTo(22,30);p.lineTo(33,18);canvas.drawPath(p,paint);}

@@ -93,18 +93,9 @@ final class WaterPreferences {
                     .commit();
         }
         if (!prefs.getBoolean("safe_defaults_v29", false)) {
-            // Large folders change the cell footprint of a live workspace item, so they stay
-            // opt-in. The white dock capsule is the new visual default, but an explicitly
-            // chosen user colour is never overwritten.
+            // The white dock capsule is the new visual default, but an explicitly chosen
+            // user colour is never overwritten.
             SharedPreferences.Editor editor = prefs.edit();
-            absent(editor, prefs, "big_folder_enabled", false);
-            absent(editor, prefs, "big_folder_direct_open", true);
-            absentInt(editor, prefs, "big_folder_grid", 0);
-            absentInt(editor, prefs, "big_folder_radius", 28);
-            absentInt(editor, prefs, "big_folder_padding", 8);
-            absentInt(editor, prefs, "big_folder_icon_scale", 78);
-            absentInt(editor, prefs, "big_folder_alpha", 100);
-            absentString(editor, prefs, "big_folder_color", "#FFFFFFFF");
             absentString(editor, prefs, "dock_glass_color", "#E6FFFFFF");
             editor.putBoolean("safe_defaults_v29", true).commit();
         }

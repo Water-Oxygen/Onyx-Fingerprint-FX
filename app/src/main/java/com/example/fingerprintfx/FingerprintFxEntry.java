@@ -2217,38 +2217,57 @@ public class FingerprintFxEntry extends XposedModule {
             }
             groupCenterY /= icons.size();
 
-            int gapDp = Math.max(0, Math.min(80,
+            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+            // Every geometry value is signed: a negative offset moves the capsule up or to
+            // the left, and may take it past the screen edge on purpose.
+            int gapDp = Math.max(-40, Math.min(120,
                     prefs.getInt("dock_glass_icon_gap", 8)));
             int gapPx = Math.round(gapDp * density);
-            int groupWidth = totalIconWidth + gapPx * Math.max(0, icons.size() - 1);
-            int paddingH = Math.max(0, Math.min(96,
+            int groupWidth = Math.max(0, totalIconWidth) + gapPx * Math.max(0, icons.size() - 1);
+            int paddingH = Math.max(-80, Math.min(200,
                     prefs.getInt("dock_glass_padding_h", 8)));
-            int paddingV = Math.max(0, Math.min(80,
+            int paddingV = Math.max(-80, Math.min(160,
                     prefs.getInt("dock_glass_padding_v", 8)));
-            int customWidth = Math.max(1, Math.min(800,
+            int customWidth = Math.max(1, Math.min(1200,
                     prefs.getInt("dock_glass_width", 180)));
-            int customHeight = Math.max(1, Math.min(240,
+            int customHeight = Math.max(1, Math.min(400,
                     prefs.getInt("dock_glass_height", 64)));
-            int offsetY = Math.max(-200, Math.min(200,
+            int offsetX = Math.max(-600, Math.min(600,
+                    prefs.getInt("dock_glass_offset_x", 0)));
+            int offsetY = Math.max(-800, Math.min(800,
                     prefs.getInt("dock_glass_offset_y", -10)));
-            // Keep the capsule tightly fitted around the clustered icons by default.
-            // A user-selected width may enlarge it, but never force a screen-wide bar.
-            int desiredWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
-                    Math.round(customWidth * density));
-            int maxUsefulWidth = Math.max(groupWidth + Math.round(2 * paddingH * density),
-                    Math.round(activity.getResources().getDisplayMetrics().widthPixels * 0.78f));
-            int barWidth = Math.min(desiredWidth, maxUsefulWidth);
-            int barHeight = Math.max(Math.round(customHeight * density),
-                    icons.get(0).getHeight() + Math.round(2 * paddingV * density));
-            float targetCenterY = groupCenterY + offsetY * density;
+            int iconOffsetY = Math.max(-200, Math.min(200,
+                    prefs.getInt("dock_glass_icon_offset_y", 0)));
+            int widthMode = Math.max(0, Math.min(2,
+                    prefs.getInt("dock_glass_width_mode", 0)));
+            int widthPercent = Math.max(20, Math.min(100,
+                    prefs.getInt("dock_glass_width_percent", 78)));
+            int fitWidth = Math.max(1, groupWidth + Math.round(2 * paddingH * density));
+            int barWidth;
+            if (widthMode == 2) {
+                barWidth = Math.max(1, Math.round(screenWidth * widthPercent / 100f));
+            } else if (widthMode == 1) {
+                barWidth = Math.max(1, Math.min(Math.round(customWidth * density), screenWidth));
+            } else {
+                // Fitted: the capsule hugs the icons and the width slider only sets a floor.
+                barWidth = Math.min(Math.max(fitWidth, Math.round(customWidth * density)), screenWidth);
+            }
+            int barHeight = Math.max(1, Math.max(Math.round(customHeight * density),
+                    icons.get(0).getHeight() + Math.round(2 * paddingV * density)));
+            float capsuleCenterY = groupCenterY + offsetY * density;
+            float targetCenterY = capsuleCenterY + iconOffsetY * density;
             StringBuilder signatureBuilder = new StringBuilder();
             signatureBuilder.append(floating).append('|').append(tuneIcons).append('|')
                     .append(customWidth).append('|').append(customHeight).append('|')
                     .append(gapDp).append('|').append(offsetY).append('|')
+                    .append(offsetX).append('|').append(iconOffsetY).append('|')
+                    .append(widthMode).append('|').append(widthPercent).append('|')
                     .append(paddingH).append('|').append(paddingV).append('|')
                     .append(prefs.getInt("dock_glass_radius", 32)).append('|')
                     .append(prefs.getInt("dock_glass_alpha", 68)).append('|')
                     .append(prefs.getInt("dock_glass_stroke_alpha", 34)).append('|')
+                    .append(prefs.getInt("dock_glass_stroke_width", 1)).append('|')
+                    .append(prefs.getInt("dock_glass_shade", 8)).append('|')
                     .append(hotseat.getWidth()).append('x').append(hotseat.getHeight())
                     .append('@').append(hotseat.getLeft()).append(',').append(hotseat.getTop());
             for (View icon : icons) {
@@ -2261,7 +2280,7 @@ public class FingerprintFxEntry extends XposedModule {
             dockLayoutSignature = signature;
 
             // Actually pull the four app views together and lift them onto the capsule.
-            float targetLeft = hotseatCenterX - groupWidth / 2f;
+            float targetLeft = hotseatCenterX + offsetX * density - groupWidth / 2f;
             int cursor = 0;
             for (int i = 0; i < icons.size(); i++) {
                 View icon = icons.get(i);
@@ -2307,22 +2326,29 @@ public class FingerprintFxEntry extends XposedModule {
             }
             int[] dragLocation = new int[2];
             dragLayer.getLocationOnScreen(dragLocation);
-            int left = Math.round(hotseatCenterX - barWidth / 2f - dragLocation[0]);
-            int top = Math.round(targetCenterY - barHeight / 2f - dragLocation[1]);
+            int left = Math.round(hotseatCenterX + offsetX * density - barWidth / 2f - dragLocation[0]);
+            int top = Math.round(capsuleCenterY - barHeight / 2f - dragLocation[1]);
 
             int base = android.graphics.Color.parseColor(
                     prefs.getString("dock_glass_color", "#E6FFFFFF"));
-            int alpha = Math.max(10, Math.min(100, prefs.getInt("dock_glass_alpha", 68)));
-            int fill = (base & 0x00ffffff) | (Math.round(255f * alpha / 100f) << 24);
+            int rgb = base & 0x00ffffff;
+            int alpha = Math.max(0, Math.min(100, prefs.getInt("dock_glass_alpha", 68)));
+            int fillAlpha = Math.round(255f * alpha / 100f);
+            int shade = Math.max(0, Math.min(60, prefs.getInt("dock_glass_shade", 8)));
+            int topAlpha = Math.min(255, fillAlpha + Math.round(255f * shade / 100f));
             GradientDrawable capsule = new GradientDrawable(
                     GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{fill | 0x10000000, fill});
-            capsule.setCornerRadius(Math.max(4, Math.min(100,
+                    new int[]{(topAlpha << 24) | rgb, (fillAlpha << 24) | rgb});
+            capsule.setCornerRadius(Math.max(0, Math.min(200,
                     prefs.getInt("dock_glass_radius", 32))) * density);
-            capsule.setStroke(Math.max(1, Math.round(density)),
-                    (Math.max(0, Math.min(100,
-                            prefs.getInt("dock_glass_stroke_alpha", 34))) * 255 / 100 << 24)
-                            | 0x00ffffff);
+            int strokeWidth = Math.max(0, Math.min(8,
+                    prefs.getInt("dock_glass_stroke_width", 1)));
+            if (strokeWidth > 0) {
+                int strokeAlpha = Math.max(0, Math.min(100,
+                        prefs.getInt("dock_glass_stroke_alpha", 34)));
+                capsule.setStroke(Math.max(1, Math.round(strokeWidth * density)),
+                        (strokeAlpha * 255 / 100 << 24) | rgb);
+            }
 
             if (dockCapsuleView == null || dockCapsuleParent != dragLayer) {
                 removeDockCapsule();
@@ -2379,11 +2405,7 @@ public class FingerprintFxEntry extends XposedModule {
         if (decor == null) return;
         decor.post(() -> {
             applyDockGlass(activity);
-            LauncherFolderStyler.apply(activity, launcherPrefs);
-            decor.post(() -> {
-                applyDockGlass(activity);
-                LauncherFolderStyler.apply(activity, launcherPrefs);
-            });
+            decor.post(() -> applyDockGlass(activity));
         });
     }
 
@@ -2437,8 +2459,12 @@ public class FingerprintFxEntry extends XposedModule {
                         launcherActivity = new WeakReference<>((Activity) owner);
                         applyDockGlass((Activity) owner);
                         // Returning from an app or from Keyguard does not always re-enter
-                        // onResume, so the folder pass is refreshed on focus as well.
-                        LauncherFolderStyler.apply((Activity) owner, launcherPrefs);
+                        // onResume, so the dock pass is refreshed on focus as well.
+                        View focusDecor = ((Activity) owner).getWindow() == null
+                                ? null : ((Activity) owner).getWindow().getDecorView();
+                        if (focusDecor != null) {
+                            focusDecor.post(() -> applyDockGlass((Activity) owner));
+                        }
                     }
                     return result;
                 });
