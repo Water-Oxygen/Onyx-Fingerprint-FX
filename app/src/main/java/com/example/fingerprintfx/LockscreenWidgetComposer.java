@@ -614,7 +614,10 @@ final class LockscreenWidgetComposer {
      */
     private static volatile boolean heartbeatRunning;
     private static volatile Boolean lastHeartbeatLocked;
-    private static final long HEARTBEAT_MS = 250L;
+    // Must stay longer than fadeDuration() (280 ms by default): every
+    // fadeIn()/fadeOut() cancels the running animator, so a faster tick would
+    // restart the fade forever and leave the layer half transparent.
+    private static final long HEARTBEAT_MS = 500L;
     /** Explicit signal from the SystemUI bouncer transition hook. */
     private static volatile boolean bouncerSignal;
     private static volatile long bouncerSignalUptime;
@@ -700,6 +703,9 @@ final class LockscreenWidgetComposer {
                 window.setAlpha(0f);
                 window.setVisibility(View.INVISIBLE);
             }
+            // 2.4.18: this path also proves the credential page is gone.
+            bouncerSignal = false;
+            bouncerHideLatchUntil = 0L;
             return;
         }
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
@@ -1030,6 +1036,13 @@ final class LockscreenWidgetComposer {
         unlockLatched = true;
         relockArmed = false;
         keyguardVisibleSignal = false;
+        // 2.4.18: never let a bouncer "shown" signal survive an unlock, or the
+        // next lock screen is mistaken for the credential page and widgets stay
+        // hidden until the 60s signal TTL expires.
+        bouncerSignal = false;
+        bouncerHiddenUptime = android.os.SystemClock.uptimeMillis();
+        bouncerHideLatchUntil = 0L;
+        lastBouncerActive = Boolean.FALSE;
         lastUnlockUptime = android.os.SystemClock.uptimeMillis();
         LockscreenDiag.record(null, "unlock: latch set, widgets removed for this session");
         removeDiagnosticWindow(null);

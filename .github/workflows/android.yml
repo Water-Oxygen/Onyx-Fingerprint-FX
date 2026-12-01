@@ -374,6 +374,7 @@ jobs:
           grep -q 'setKeyguardBouncerShowing' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'onBouncerVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '两套渲染层' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'never let a bouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'class DataTile' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'getNextAlarmClock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'TrafficStats' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -468,8 +469,9 @@ jobs:
               `apply()` 的 render pass 在 bouncer 期间改为淡出；解锁页期间不再调度
               recovery scan；`onBouncerVisibilityChanged()` 收到回调立即刷新并带
               1.5s 粘性隐藏（`bouncerHideLatchUntil`），信号在滑动过渡中抖动也不会闪回；
-              心跳缩到 250ms，hook 按方法名匹配并取第一个 boolean 参数，兼容
-              OEM 的 `(boolean, boolean)` 等重载。
+              心跳维持 500ms（必须长于 280ms 淡入淡出，否则每次 fade 都会
+              `animate().cancel()` 而永远淡不完），hook 按方法名匹配并取第一个
+              boolean 参数，兼容 OEM 的 `(boolean, boolean)` 等重载。
             - **保留 2.4.17 的全部改进**：三个实时数据小部件（`DataTile` 的
               `nextalarm` / `countdown` / `netspeed`）及各自 6 套样式预设。
             - **保留 2.4.16 的全部改进**：电量条按电量动态变色、实时充电信息卡、
