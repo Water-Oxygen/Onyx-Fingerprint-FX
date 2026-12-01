@@ -1,4 +1,4 @@
-name: Build Water 2.4.12-Release APK
+name: Build Water 2.4.13-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.12-Release.' app/build.gradle
-          grep -q 'versionCode 83' app/build.gradle
+          grep -q 'versionName .2.4.13-Release.' app/build.gradle
+          grep -q 'versionCode 84' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -275,8 +275,48 @@ jobs:
           grep -q 'installDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'clearDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'dockIconTargets' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          # 2.4.13: horizontal/vertical padding is an independent, always-effective
+          # delta applied to EVERY width mode and EVERY value, including the whole
+          # -300..0 range. The old hard floor swallowed low padding ("no change").
+          grep -q 'ALWAYS-EFFECTIVE delta' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'barWidth = Math.min(Math.max(fitWidth' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'final float PAD_NEGATIVE_SPAN = 300f' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'final float MAX_NEGATIVE_SHRINK = 0.90f' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'int padPxH = paddingH >= 0' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'int padPxV = paddingV >= 0' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'baseWidth + padPxH' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'baseHeight + padPxV' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'int baseHeight = Math.max' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          # Live refresh: a launcher-side preference listener redraws the dock
+          # immediately when a slider moves, instead of only on resume/focus.
+          grep -q 'launcherPrefsListener' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'registerOnSharedPreferenceChangeListener(launcherPrefsListener)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'dock_glass_padding_h", -300, 200' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'dock_glass_padding_v", -300, 160' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '任意数值（含 -300 到 0 的整个负值区间）' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '重点修好「左右内边距只要调低就跟没调一样」' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.13: lockscreen widget fade in/out (instant hide on unlock is mandatory).
+          grep -q 'private static void fadeIn(View layer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'private static void fadeOut(View layer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'lockscreen_fade_enabled' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'lockscreen_fade_duration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'fadeTokens' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'window.setAlpha(0f);' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'windowLayer.setAlpha(0f)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'fadeIn(target, prefs)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'safe_defaults_v32' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'lockscreen_fade_duration", 60, 1600, 280' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.13: D-pad fine positioning with fractional (0.5%) coordinates.
+          grep -q 'private void addNudgePad' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'bindNudge(up, array, target' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'refreshNudgeReadout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'selectForNudge' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'final double\[\] values = {0.5, 1.0, 2.0, 5.0}' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'o.optDouble("x", 8)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q '方向键 · 精细位置微调' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '锁屏小部件淡入淡出' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.12-Release APK
+      - name: Build Water 2.4.13-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -295,8 +335,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.12-Release'"
-          echo "Water 2.4.12-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.13-Release'"
+          echo "Water 2.4.13-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -309,7 +349,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.12-Release-API102
+          name: Water-2.4.13-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -317,40 +357,52 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.12
-          name: Water 2.4.12-Release
+          tag_name: v2.4.13
+          name: Water 2.4.13-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.12-Release · Build 83
+            ## Water 2.4.13-Release · Build 84
 
             ### 更新日志
-            - **修好「切换样式预设没反应」**：模拟时钟、日历卡片、天气卡片的 `onDraw()` 之前
-              完全没有读取样式值，装饰圆环只认前 5 套，所以怎么切换都还是老样子。
-              现在这些控件都按样式真正画出不同布局（刻度、罗马数字、月历网格、圆形徽章、
-              温度大字、双圈、点阵环等）。
-            - **修好「新加的小部件不显示」**：可渲染类型白名单漏掉了周历、问候语、今日进度、
-              引言卡、音乐卡、分隔线 6 类，会被渲染循环直接跳过。现已补齐，添加后正常绘制。
-            - **预览画布按样式实时区分**：以前预览里各控件都画成同一示意，切样式看不出差别；
-              现在每种样式都有明显不同的预览形态，编辑时一眼可见。
-            - **样式数量大幅扩充，尽量高度自定义**：模拟时钟 5 → 8 套、日历 5 → 8 套、
-              天气 5 → 8 套、圆环 8 → 10 套、日期与文字 7 → 10 套、胶囊 7 → 10 套、
-              周历 / 问候 / 进度 / 引言 / 音乐 / 分隔线各 4 → 6 套；文字与日期的字体、
-              字距、缩放也随样式变化。
-            - **数值下限放宽**：图标吸附间距 -40 → **-300 dp**，左右 / 上下内边距 → -300 dp，
-              图标上下偏移 → ±400 dp；设置页与渲染层两端同步，不再「调了等于没调」。
-            - **修好「数值调太低整个 Dock 失效」**：极端负间距会让图标组宽度变成负数、
-              图标倒序乱飞；现在保底正向步进，任意负值都保持布局稳定。
-            - **修好 Dock 位置莫名偏移**：图标基准原来从当前屏幕坐标反推，桌面过渡动画一改
-              位移就逐次累积漂移。改用不受 translation 影响的布局坐标（`offsetToAncestor`）。
-            - **修好「手势回桌面图标飞回旧位置」**：返回桌面时桌面动画会把图标临时放回
-              开启 Dock 前的散开位置再拉回，观感割裂。新增逐帧位置守护（`installDockGuard` +
-              `dockIconTargets`），在每帧绘制前取消该动画并固定到排好后的位置。
-            - 包名、版本名、tag 统一为 2.4.12-Release / Build 83。
+            - **重点修好「左右内边距只要调低就跟没调一样」**：这与下限无关，是渲染层
+              算式的硬下限把低值吃掉了。旧公式为
+              `barWidth = min(max(fitWidth, customWidth*density), screenWidth)`，
+              其中 `fitWidth = groupWidth + 2*paddingH*density`。只要内边距调低到让
+              `fitWidth` 小于「底栏宽度」滑块（默认 180dp ≈ 495px），胶囊宽度就被钉死，
+              后续每一档拖动都完全不变化；「固定宽度」与「按屏幕比例」两种模式甚至
+              从头到尾没有读取 `paddingH`。现在改为先算基准宽度，再把内边距作为
+              **独立、无条件下发的增量**叠加，且不再被屏幕宽度钳制：任何宽度模式、
+              任何数值都会真实改变底栏宽度。
+            - **负值内边距全程可见**：旧实现按像素直接扣减，减几格就撞到 1px 保底，
+              -100 到 -300 全部呈现同一形态。新实现把负值按比例收缩（最多收到基准
+              尺寸的 10%，`PAD_NEGATIVE_SPAN=300` / `MAX_NEGATIVE_SHRINK=0.90`），
+              从 -1 到 -300 每一档都严格单调变化，不再有死区。
+            - **上下内边距一并修好**：它此前同样被高度滑块的硬下限吞掉，现与左右
+              内边距共用同一套 `padPxV` 逻辑，低值与负值均生效。
+            - **拖动滑块即时生效**：Launcher 侧新增偏好变更监听
+              （`launcherPrefsListener`），检测到 `dock_glass_*` / 图标微调项变化就
+              立即重排 Dock，不必先切回桌面或等待 `onResume` / 窗口焦点事件。
+            - **锁屏小部件淡入淡出**：新增开关 `lockscreen_fade_enabled` 与时长
+              `lockscreen_fade_duration`（60–1600 ms，默认 280 ms）。图层挂载时初始透明，
+              出现时由 `fadeIn()` 缓入、进入图案 / PIN 解锁页或关闭功能时由 `fadeOut()`
+              缓出；用 per-view 生成令牌避免动画结束回调误隐藏刚重新显示的图层。
+              **解锁路径仍保持立即隐藏**，不会像以前那样在桌面残留半透明小部件。
+            - **方向键精细微调位置**：「锁屏编辑器 → 可视化预览」下方新增十字方向键，
+              支持 0.5% / 1% / 2% / 5% 四档步长与长按连续移动，可切换微调目标，
+              点画布控件也会自动选中该目标。x/y 坐标在渲染层与预览层统一升级为
+              `optDouble` 小数精度，0.5% 位移能真实呈现，拖拽也不再把小数抹成整数。
+            - **保留 2.4.12 的全部改进**：样式预设真实切换、新增小部件正常显示、
+              预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、
+              日期 / 文字 / 胶囊各 10 套、其余每类 6 套）、图标吸附间距下限 -300 dp、
+              极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。
+            - 包名、版本名、tag 统一为 2.4.13-Release / Build 84。
 
             ### 说明
-            间距与偏移在「Dock 底座」设置；样式在「可视化预览 → 点选控件 → 编辑 →
-            ✦ 选择外观预设」。若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
+            左右 / 上下内边距与宽度模式都在「Dock 底座」设置里；淡入淡出开关、
+            时长与方向键在「锁屏编辑器」里；样式在
+            「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。
+            若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
 
           files: app/build/outputs/apk/debug/*.apk

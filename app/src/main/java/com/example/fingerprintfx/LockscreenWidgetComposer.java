@@ -395,6 +395,72 @@ final class LockscreenWidgetComposer {
         return view.getClass().getName() + " " + view.getWidth() + "x" + view.getHeight();
     }
 
+    /**
+     * Fade-in / fade-out for the widget layer. A per-view generation token makes a
+     * pending fade-out end action harmless when a newer fade-in has already taken
+     * over the same view (bouncer left, screen relocked, ...). Unlock paths keep
+     * using an instant hide so no widget can linger on the home screen.
+     */
+    private static final java.util.Map<View, Long> fadeTokens =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<View, Long>());
+    private static final java.util.concurrent.atomic.AtomicLong fadeSequence =
+            new java.util.concurrent.atomic.AtomicLong();
+
+    private static boolean fadeEnabled(SharedPreferences prefs) {
+        return prefs == null || prefs.getBoolean("lockscreen_fade_enabled", true);
+    }
+
+    private static int fadeDuration(SharedPreferences prefs) {
+        int ms = prefs == null ? 280 : prefs.getInt("lockscreen_fade_duration", 280);
+        return Math.max(60, Math.min(1600, ms));
+    }
+
+    private static void fadeIn(View layer, SharedPreferences prefs) {
+        if (layer == null) return;
+        long token = fadeSequence.incrementAndGet();
+        fadeTokens.put(layer, token);
+        layer.animate().cancel();
+        if (!fadeEnabled(prefs)) {
+            layer.setAlpha(1f);
+            layer.setVisibility(View.VISIBLE);
+            layer.invalidate();
+            return;
+        }
+        boolean wasVisible = layer.getVisibility() == View.VISIBLE;
+        if (wasVisible && layer.getAlpha() >= 0.99f) return;
+        if (!wasVisible) {
+            layer.setAlpha(0f);
+            layer.setVisibility(View.VISIBLE);
+        }
+        layer.animate().alpha(1f).setDuration(fadeDuration(prefs))
+                .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                .start();
+        layer.invalidate();
+        LockscreenDiag.record(prefs, "fade in: duration=" + fadeDuration(prefs) + "ms");
+    }
+
+    private static void fadeOut(View layer, SharedPreferences prefs) {
+        if (layer == null) return;
+        long token = fadeSequence.incrementAndGet();
+        fadeTokens.put(layer, token);
+        layer.animate().cancel();
+        if (!fadeEnabled(prefs) || layer.getVisibility() != View.VISIBLE) {
+            layer.setAlpha(0f);
+            layer.setVisibility(View.INVISIBLE);
+            return;
+        }
+        layer.animate().alpha(0f).setDuration(fadeDuration(prefs))
+                .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                .withEndAction(() -> {
+                    Long current = fadeTokens.get(layer);
+                    if (current != null && current == token) {
+                        layer.setAlpha(0f);
+                        layer.setVisibility(View.INVISIBLE);
+                    }
+                }).start();
+        LockscreenDiag.record(prefs, "fade out: duration=" + fadeDuration(prefs) + "ms");
+    }
+
     /** Force toggles the debug frame, so it must invalidate the cached window. */
     private static String windowSignature(String raw, SharedPreferences prefs) {
         return raw + "|force=" + (prefs != null
@@ -427,6 +493,8 @@ final class LockscreenWidgetComposer {
             windowLayer.setClipToPadding(false);
             windowLayer.setClickable(false);
             windowLayer.setFocusable(false);
+            // Transparent on mount: the first fadeIn() then eases widgets in.
+            windowLayer.setAlpha(0f);
             windowLayer.setTag("water_lockscreen_widget_layer|window");
             // Root cause of "it only shows after unlocking": TYPE_APPLICATION_OVERLAY
             // sits below the keyguard window, so addView() succeeded while the layer
@@ -587,29 +655,36 @@ final class LockscreenWidgetComposer {
                     + ", mode=" + (force ? "force" : "normal"));
         }
         FrameLayout window = diagWindow;
+        // "Feature off" and "credential page" are visual transitions the user can
+        // actually watch, so both fade out instead of blinking away.
         if (!force && !enabled) {
-            if (window != null) window.setVisibility(View.INVISIBLE);
+            fadeOut(window, prefs);
             return;
         }
         // Pattern / PIN / password entry: only hide when the switch is on. Users who
         // want the widgets on the credential page can disable it and nothing hides.
         // Returning to the lockscreen clock page restores them either way.
         if (bouncer && hideOnBouncer) {
-            if (window != null) window.setVisibility(View.INVISIBLE);
+            fadeOut(window, prefs);
             return;
         }
-        // 2.1 clock rule: KeyguardManager is the only gate. In force mode the
-        // diagnostic window stays visible regardless, as before.
+        // 2.1 clock rule: KeyguardManager is the only gate. Unlock MUST hide instantly:
+        // a fade-out here would leave widgets visible on the home screen for a few
+        // hundred milliseconds after unlocking, which is the exact bug we fixed.
         if (!force && !locked) {
-            if (window != null) window.setVisibility(View.INVISIBLE);
+            if (window != null) {
+                window.animate().cancel();
+                window.setAlpha(0f);
+                window.setVisibility(View.INVISIBLE);
+            }
             return;
         }
         String raw = prefs.getString("lockscreen_widget_layout", "[]");
         ensureDiagnosticWindow(context, raw, prefs);
         FrameLayout current = diagWindow;
-        if (current != null && current.getVisibility() != View.VISIBLE) {
-            current.setVisibility(View.VISIBLE);
-            current.invalidate();
+        if (current != null && (current.getVisibility() != View.VISIBLE
+                || current.getAlpha() < 0.99f)) {
+            fadeIn(current, prefs);
         }
     }
 
@@ -807,6 +882,9 @@ final class LockscreenWidgetComposer {
                 layer.setClickable(false);
                 layer.setFocusable(false);
                 layer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                // Start transparent so fadeIn() actually animates the first frame
+                // instead of the layer blinking into existence at full opacity.
+                layer.setAlpha(0f);
                 layer.setTag("water_lockscreen_widget_layer|pending");
                 FrameLayout.LayoutParams overlayParams = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -855,8 +933,7 @@ final class LockscreenWidgetComposer {
                         LockscreenDiag.record(prefs, "render deferred: keyguard not locked");
                         return;
                     }
-                    target.setAlpha(1f);
-                    target.setVisibility(View.VISIBLE);
+                    fadeIn(target, prefs);
                     // SystemUI can add clock/bouncer/notification children after our
                     // overlay. A matching render signature must not skip z-order repair.
                     target.bringToFront();
@@ -999,7 +1076,10 @@ final class LockscreenWidgetComposer {
                 continue;
             }
             String value = o.optString("text", "Water");
-            int x = clamp(o.optInt("x", 8), 0, 100), y = clamp(o.optInt("y", 8), 0, 100);
+            // Fractional coordinates: the arrow-key nudge pad moves widgets in 0.5%
+            // steps, so x/y must be read as doubles instead of truncating to int.
+            double x = Math.max(0.0, Math.min(100.0, o.optDouble("x", 8)));
+            double y = Math.max(0.0, Math.min(100.0, o.optDouble("y", 8)));
             int w = clamp(o.optInt("w", 84), 4, 100), h = clamp(o.optInt("h", 16), 4, 100);
             int color = color(o.optString("color", "#FFFFFFFF"), Color.WHITE);
             int bg = color(o.optString("background", "#00000000"), Color.TRANSPARENT);
@@ -1027,8 +1107,10 @@ final class LockscreenWidgetComposer {
             int actualW = Math.max(1, Math.round(baseW * widgetScale));
             int actualH = Math.max(1, Math.round(baseH * widgetScale));
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(actualW, actualH);
-            lp.leftMargin = Math.round(canvasLeft + canvasW * x / 100f - (actualW-baseW)/2f);
-            lp.topMargin = Math.round(canvasTop + canvasH * y / 100f - (actualH-baseH)/2f);
+            lp.leftMargin = Math.round(canvasLeft + (float)(canvasW * x / 100.0)
+                    - (actualW-baseW)/2f);
+            lp.topMargin = Math.round(canvasTop + (float)(canvasH * y / 100.0)
+                    - (actualH-baseH)/2f);
             widget.setTag("water_widget:" + type + ":" + i);
             layer.addView(widget, lp);
             LockscreenDiag.record(prefs, "widget[" + i + "] " + type + " lp="

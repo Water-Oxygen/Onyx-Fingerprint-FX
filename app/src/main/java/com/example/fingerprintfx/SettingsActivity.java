@@ -74,17 +74,16 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.12 更新内容：\n\n"
-            + "• 修好「切换样式预设根本没变化」：模拟时钟、日历卡片、天气卡片之前完全没读取样式值，圆环只认前 5 套，所以怎么切都还是老样子。现在这些控件都按样式真正画出不同布局。\n"
-            + "• 修好「新加的小部件根本不显示」：类型白名单漏了周历、问候语、今日进度、引言卡、音乐卡、分隔线 6 类，会被直接跳过；现已补上，添加后正常渲染。\n"
-            + "• 预览画布也按样式实时区分：以前预览里所有控件都画成同一个样子，切样式看不出区别；现在每种样式在预览里都有明显不同的示意。\n"
-            + "• 样式数量大幅增加，尽量做到高度自定义：模拟时钟 5 → 8 套（罗马数字 / 双圈数字 / 粗刻度 / 无刻度 / 点阵 / 方盘 / 夜光），日历 5 → 8 套（紧凑月历 / 圆形徽章 / 竖条 / 双行 / 极简大字等），天气 5 → 8 套（信息卡 / 大图标 / 温度大字 / 描边 / 横向分栏等），圆环 8 → 10 套，日期与文字 7 → 10 套，胶囊 7 → 10 套，周历 / 问候 / 进度 / 引言 / 音乐 / 分隔线各 4 → 6 套。\n"
-            + "• 图标吸附间距下限从 -40 放宽到 -300 dp，左右 / 上下内边距到 -300 dp，图标上下偏移到 -400 dp，设置页与渲染层两端同步，不再出现「调了等于没调」。\n"
-            + "• 修好「数值调到太低整个 Dock 失效」：极端负间距会让图标组宽度变成负数、图标倒序乱飞，现在保底正向步进，怎么调都稳。\n"
-            + "• 修好 Dock 位置莫名偏移：图标基准位置原来是从当前屏幕坐标反推的，桌面动画一改位移就逐次累积漂移；现在改用不受动画影响的布局坐标，位置稳定。\n"
-            + "• 修好「手势回桌面图标飞回旧位置」：回到桌面时桌面的过渡动画会把图标临时放回开启 Dock 前的散开位置，再被拉回，看着割裂。现在逐帧把 Dock 图标固定在排好后的位置，动画不再把它们拽回去。\n"
-            + "• 版本号 2.4.12-Release（Build 83）。\n\n"
-            + "说明：图标间距与偏移在「Dock 底座」设置里；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            "Water 2.4.13 更新内容：\n\n"
+            + "• 重点修好「左右内边距只要调低就跟没调一样」：这跟下限无关，是渲染层算式有硬下限把低值吃掉了。原来底栏宽度 = min( max(图标组+2×内边距, 宽度滑块), 屏幕宽 )，只要内边距调低到让前半项小于宽度滑块的值，后半段怎么拖动胶囊宽度都被钉死，看起来完全没反应；「固定宽度」「按屏幕比例」两种模式更是从头到尾没读内边距。现在改成先算出基准宽度，再把内边距作为独立增量无条件叠加上去，任何模式、任何数值都会改变底栏宽度。\n"
+            + "• 内边距负值全程可见：以前负值按像素直接减，减几格就撞到 1px 下限，后面 -100 到 -300 全是同一个样子。现在负值按比例收缩（最收到基准的 10%），从 -1 到 -300 每一档都严格单调变化，不会再出现「调了等于没调」。\n"
+            + "• 上下内边距同样修好：它之前也被高度滑块的硬下限吃掉，现在和左右内边距用同一套逻辑，低值与负值都生效。\n"
+            + "• 拖动滑块即时生效：Launcher 之前只在回到桌面 / 窗口获得焦点时才重绘 Dock，改完参数容易误以为没生效。现在设置里一改动就实时刷新底栏，不必先切回桌面再看。\n"
+            + "• 锁屏小部件淡入淡出：新增开关与时长调节（60 ~ 1600 ms，默认 280 ms）。出现时柔和淡入、进入图案 / PIN 解锁页或关闭功能时淡出，不再瞬间闪现。解锁仍然立即隐藏，不会在桌面残留半透明小部件。\n"
+            + "• 方向键精细微调位置：「锁屏编辑器 → 可视化预览」下方新增十字方向键，支持 0.5% / 1% / 2% / 5% 四档步长，长按连续移动，选中目标可随时切换；点画布上的控件也会自动成为微调目标。坐标已升级为小数精度，0.5% 的位移在预览和锁屏上都能真实呈现，不再被取整抹掉。\n"
+            + "• 上一版的改进都保留：样式预设真实切换、新增小部件正常显示、预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、日期与文字与胶囊各 10 套）、图标间距下限 -300 dp、极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。\n"
+            + "• 版本号 2.4.13-Release（Build 84）。\n\n"
+            + "说明：左右 / 上下内边距在「Dock 底座」设置里，配合「宽度模式」使用；淡入淡出开关与方向键在「锁屏编辑器」里；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -805,16 +804,234 @@ public class SettingsActivity extends Activity {
         OxygenApplication.syncPreferences(this);
     }
 
+    /** Layout currently bound to the on-screen preview, shared with the nudge pad. */
+    private JSONArray currentWidgetLayout;
+
+    /**
+     * D-pad for fine positioning. A 0.5% step is roughly 5px on a 1080p screen, so
+     * the widget coordinates must stay fractional (optDouble) all the way through
+     * the renderer. Press-and-hold repeats every 90ms after a short delay.
+     */
+    private void addNudgePad(JSONArray array, WidgetPreviewView preview) {
+        final double[] step = {1.0};
+        final int[] target = {0};
+        LinearLayout pad = new LinearLayout(this);
+        pad.setOrientation(LinearLayout.VERTICAL);
+        pad.setPadding(dp(14), dp(10), dp(14), dp(12));
+        pad.setBackground(roundOutlined(SURFACE, 20));
+
+        TextView caption = new TextView(this);
+        caption.setText("方向键 · 精细位置微调");
+        caption.setTextColor(ON_SURFACE); caption.setTextSize(14);
+        pad.addView(caption);
+
+        TextView readout = new TextView(this);
+        readout.setTextColor(MUTED); readout.setTextSize(12);
+        readout.setPadding(0, dp(4), 0, dp(8));
+        pad.addView(readout);
+
+        // Step selector: 0.5 / 1 / 2 / 5 percent, one tap to switch.
+        LinearLayout steps = new LinearLayout(this);
+        steps.setOrientation(LinearLayout.HORIZONTAL);
+        final double[] values = {0.5, 1.0, 2.0, 5.0};
+        final TextView[] stepViews = new TextView[values.length];
+        for (int i = 0; i < values.length; i++) {
+            final double v = values[i];
+            TextView s = new TextView(this);
+            s.setText((v == 0.5 ? "0.5" : (int) v) + "%");
+            s.setTextSize(13); s.setGravity(Gravity.CENTER);
+            s.setPadding(dp(6), dp(8), dp(6), dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            steps.addView(s, lp);
+            stepViews[i] = s;
+            s.setOnClickListener(x -> {
+                step[0] = v;
+                for (int j = 0; j < stepViews.length; j++) {
+                    stepViews[j].setBackground(roundOutlined(
+                            values[j] == v ? PRIMARY : SURFACE_HIGH, 14));
+                    stepViews[j].setTextColor(values[j] == v ? Color.WHITE : ON_SURFACE);
+                }
+                refreshNudgeReadout(array, target[0], readout);
+            });
+            pressable(s);
+        }
+        steps.post(() -> {
+            stepViews[1].setBackground(roundOutlined(PRIMARY, 14));
+            stepViews[1].setTextColor(Color.WHITE);
+            for (int j = 0; j < stepViews.length; j++) {
+                if (j != 1) {
+                    stepViews[j].setBackground(roundOutlined(SURFACE_HIGH, 14));
+                    stepViews[j].setTextColor(ON_SURFACE);
+                }
+            }
+            refreshNudgeReadout(array, target[0], readout);
+        });
+        pad.addView(steps);
+
+        // Widget picker: which item the D-pad moves.
+        TextView picker = new TextView(this);
+        picker.setTextColor(PRIMARY); picker.setTextSize(13);
+        picker.setPadding(0, dp(10), 0, dp(6));
+        pad.addView(picker);
+        picker.setOnClickListener(v -> {
+            if (array.length() == 0) {
+                Toast.makeText(this, "请先添加一个控件", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] names = new String[array.length()];
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject o = array.optJSONObject(i);
+                names[i] = (i + 1) + " · " + (o == null ? "?" : o.optString("type", "?"));
+            }
+            new M3DialogBuilder().setTitle("选择要微调的控件").setItems(names, (d, w) -> {
+                target[0] = w;
+                preview.selectForNudge(w);
+                refreshNudgeReadout(array, target[0], readout);
+                refreshNudgePicker(array, target[0], picker);
+            }).show();
+        });
+        pressable(picker);
+        picker.post(() -> refreshNudgePicker(array, target[0], picker));
+        // Tapping a widget on the canvas also becomes the D-pad target.
+        preview.selectionListener = () -> {
+            int picked = preview.nudgeSelection();
+            if (picked >= 0 && picked < array.length()) {
+                target[0] = picked;
+                refreshNudgeReadout(array, target[0], readout);
+                refreshNudgePicker(array, target[0], picker);
+            }
+        };
+
+        // Cross layout: up on top, left / readout / right in the middle, down below.
+        LinearLayout upRow = new LinearLayout(this);
+        upRow.setGravity(Gravity.CENTER);
+        pad.addView(upRow);
+        LinearLayout midRow = new LinearLayout(this);
+        midRow.setGravity(Gravity.CENTER);
+        pad.addView(midRow);
+        LinearLayout downRow = new LinearLayout(this);
+        downRow.setGravity(Gravity.CENTER);
+        pad.addView(downRow);
+
+        TextView up = nudgeKey("↑", pad);
+        TextView left = nudgeKey("←", pad);
+        TextView right = nudgeKey("→", pad);
+        TextView down = nudgeKey("↓", pad);
+        upRow.addView(up, new LinearLayout.LayoutParams(dp(76), dp(52)));
+        midRow.addView(left, new LinearLayout.LayoutParams(dp(76), dp(52)));
+        TextView center = new TextView(this);
+        center.setText("·"); center.setGravity(Gravity.CENTER);
+        center.setTextColor(MUTED); center.setTextSize(20);
+        midRow.addView(center, new LinearLayout.LayoutParams(dp(76), dp(52)));
+        midRow.addView(right, new LinearLayout.LayoutParams(dp(76), dp(52)));
+        downRow.addView(down, new LinearLayout.LayoutParams(dp(76), dp(52)));
+
+        Runnable changed = () -> {
+            saveWidgetLayout(array);
+            preview.invalidate();
+            refreshNudgeReadout(array, target[0], readout);
+        };
+        bindNudge(up, array, target, 0, -1, step, changed);
+        bindNudge(down, array, target, 0, 1, step, changed);
+        bindNudge(left, array, target, -1, 0, step, changed);
+        bindNudge(right, array, target, 1, 0, step, changed);
+
+        LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(-1, -2);
+        padLp.bottomMargin = dp(12);
+        content.addView(pad, padLp);
+    }
+
+    private TextView nudgeKey(String label, View parent) {
+        TextView key = new TextView(this);
+        key.setText(label); key.setTextSize(20); key.setGravity(Gravity.CENTER);
+        key.setTextColor(PRIMARY);
+        key.setBackground(roundOutlined(SURFACE_HIGH, 14));
+        return key;
+    }
+
+    private void bindNudge(TextView key, JSONArray array, int[] target,
+                           int dx, int dy, double[] step, Runnable changed) {
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable[] repeat = new Runnable[1];
+        final boolean[] held = {false};
+        final Runnable move = () -> {
+            JSONObject o = array.optJSONObject(target[0]);
+            if (o == null) return;
+            try {
+                double w = o.optDouble("w", 84), h = o.optDouble("h", 16);
+                double nx = o.optDouble("x", 8) + dx * step[0];
+                double ny = o.optDouble("y", 8) + dy * step[0];
+                // Round to the step grid so 0.5% steps never accumulate float dust.
+                nx = Math.round(nx * 2.0) / 2.0;
+                ny = Math.round(ny * 2.0) / 2.0;
+                o.put("x", Math.max(0.0, Math.min(100.0 - w, nx)));
+                o.put("y", Math.max(0.0, Math.min(100.0 - h, ny)));
+                changed.run();
+            } catch (Throwable ignored) { }
+        };
+        repeat[0] = () -> {
+            if (!held[0]) return;
+            move.run();
+            handler.postDelayed(repeat[0], 90L);
+        };
+        key.setOnTouchListener((v, ev) -> {
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    held[0] = true;
+                    v.setAlpha(0.6f);
+                    move.run();
+                    handler.postDelayed(repeat[0], 320L);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    held[0] = false;
+                    v.setAlpha(1f);
+                    handler.removeCallbacks(repeat[0]);
+                    v.performClick();
+                    return true;
+                default: return false;
+            }
+        });
+        pressable(key);
+    }
+
+    private void refreshNudgeReadout(JSONArray array, int index, TextView readout) {
+        JSONObject o = array.optJSONObject(index);
+        if (o == null) {
+            readout.setText("当前：未选择控件");
+            return;
+        }
+        readout.setText("当前：第 " + (index + 1) + " 个 · "
+                + o.optString("type", "?") + " · X "
+                + fmtPct(o.optDouble("x", 8)) + "%  Y "
+                + fmtPct(o.optDouble("y", 8)) + "%");
+    }
+
+    private void refreshNudgePicker(JSONArray array, int index, TextView picker) {
+        JSONObject o = array.optJSONObject(index);
+        picker.setText("▸ 微调目标：" + (o == null ? "无控件"
+                : "第 " + (index + 1) + " 个 · " + o.optString("type", "?")) + "（点击切换）");
+    }
+
+    private String fmtPct(double v) {
+        if (Math.abs(v - Math.round(v)) < 0.001) return String.valueOf((long) Math.round(v));
+        return String.valueOf(Math.round(v * 10.0) / 10.0);
+    }
+
     private void customWidgetSettings() {
         title("锁屏编辑器");
         toggle("启用自定义锁屏控件", "启用后显示自定义布局", "lockscreen_widgets_enabled", false);
         toggle("隐藏系统原生锁屏时钟", "只隐藏系统时钟组件，不影响锁屏验证；关闭后恢复", "lockscreen_hide_native_clock", false);
         toggle("图案 / PIN 解锁页隐藏小部件", "开启后进入图案、PIN、密码解锁页面时自动隐藏小部件，返回锁屏时钟页恢复；关闭则在解锁页也照常显示", "lockscreen_hide_on_bouncer", true);
-        card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。预览为排版示意。控件只在锁屏界面显示；通知栏、控制中心和其他界面不会显示。");
+        toggle("锁屏小部件淡入淡出", "开启后小部件出现时柔和淡入、进入图案解锁页或关闭功能时淡出，不再瞬间闪现；解锁仍然立即隐藏，不会在桌面残留", "lockscreen_fade_enabled", true);
+        seek("淡入淡出时长", "lockscreen_fade_duration", 60, 1600, 280, " ms");
+        card("可视化预览", "在上方预览中直接拖动控件调整位置；点选控件后可编辑属性。下方方向键可按 0.5% 步长精细微调位置，长按可连续移动。预览为排版示意。控件只在锁屏界面显示；通知栏、控制中心和其他界面不会显示。");
         JSONArray array=readWidgetLayout();
         WidgetPreviewView preview=new WidgetPreviewView(this,array);
-        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,-2); previewLp.bottomMargin=dp(12);
+        currentWidgetLayout=array;
+        LinearLayout.LayoutParams previewLp=new LinearLayout.LayoutParams(-1,-2); previewLp.bottomMargin=dp(8);
         content.addView(preview,previewLp);
+        addNudgePad(array, preview);
         actionCard("＋ 添加控件", "数字/模拟时钟、日期、日历、天气、电量条、圆环、胶囊、周历、问候语、今日进度、引言、音乐卡、分隔线，每类都有多套样式", () -> {
             String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条",
                     "文字 / 签名","胶囊 / 标签","装饰圆环","一周日历","时段问候语","今日进度条",
@@ -844,7 +1061,7 @@ public class SettingsActivity extends Activity {
         for(int i=0;i<array.length();i++){
             JSONObject item=array.optJSONObject(i); if(item==null)continue; final int index=i; final JSONObject selected=item;
             String type=item.optString("type","text");
-            actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"% · 点击编辑",()->editWidget(index,selected));
+            actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+fmtPct(item.optDouble("x",0))+"% / "+fmtPct(item.optDouble("y",0))+"% · 点击编辑",()->editWidget(index,selected));
         }
         card("控件说明", "预设优先使用 Android 系统自带字体族与字重组合，搭配不同排版；不直接搬运其他 ROM 的专有资源。胶囊是视觉控件，不会执行锁屏快捷操作。");
         lockscreenSelfCheck();
@@ -931,7 +1148,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.12 锁屏诊断\n功能开关="
+            String full = "Water 2.4.13 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1035,7 +1252,7 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.12-Release (Build 83) 运行日志\n"
+        return "Water 2.4.13-Release (Build 84) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
@@ -1066,7 +1283,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.12 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.13 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1299,7 +1516,7 @@ public class SettingsActivity extends Activity {
         seek("Dock 图标大小", "desktop_icon_scale", 1, 180, 100, "%");
         seek("Dock 图标透明度", "desktop_icon_alpha", 0, 100, 100, "%");
 
-        card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于 Dock 图标下方；启用时会把图标吸附到一起并移到胶囊上。宽度、高度、圆角、内外边距、水平与垂直位置都可以单独调，垂直位置支持负值，可以一直拖到屏幕外。关闭后恢复图标原始位置与大小。");
+        card("悬浮底栏说明", "底栏是独立添加到 Launcher3 DragLayer 的圆角胶囊视图，位于 Dock 图标下方；启用时会把图标吸附到一起并移到胶囊上。宽度、高度、圆角、内外边距、水平与垂直位置都可以单独调，垂直位置支持负值，可以一直拖到屏幕外。左右 / 上下内边距已修好：任意数值（含 -300 到 0 的整个负值区间）都会实时改变底栏尺寸，不会再出现「调低了跟没调一样」；拖动滑块即时生效，无需先切回桌面。关闭后恢复图标原始位置与大小。");
     }
 
     private void colorSetting(String heading, String key, String fallback) {
@@ -1605,7 +1822,11 @@ public class SettingsActivity extends Activity {
         private int selected=-1;
         private float lastX,lastY;
         private boolean dragged=false;
+        Runnable selectionListener;
         WidgetPreviewView(android.content.Context c,JSONArray data){super(c);items=data;setClickable(true);}
+        /** Highlight the widget the D-pad is currently moving (no callback, avoids a loop). */
+        void selectForNudge(int index){ if(index>=0&&index<items.length()){selected=index;invalidate();} }
+        int nudgeSelection(){ return selected; }
         @Override protected void onMeasure(int widthMeasureSpec,int heightMeasureSpec){
             int width=MeasureSpec.getSize(widthMeasureSpec);
             if(MeasureSpec.getMode(widthMeasureSpec)!=MeasureSpec.EXACTLY)width=dp(408);
@@ -1615,7 +1836,7 @@ public class SettingsActivity extends Activity {
         }
         private boolean hit(float x,float y,int i){
             JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))return false;
-            float ox=getWidth()*o.optInt("x",8)/100f,oy=getHeight()*o.optInt("y",8)/100f;
+            float ox=(float)(getWidth()*o.optDouble("x",8)/100.0),oy=(float)(getHeight()*o.optDouble("y",8)/100.0);
             float ow=getWidth()*o.optInt("w",84)/100f,oh=getHeight()*o.optInt("h",18)/100f;
             return x>=ox&&x<=ox+ow&&y>=oy&&y<=oy+oh;
         }
@@ -1631,7 +1852,7 @@ public class SettingsActivity extends Activity {
             text(canvas,"点控件选择 · 拖动调整位置",w/2,h*.18f,dp(11),0xffa8bad2,false);
             for(int i=0;i<items.length();i++){
                 JSONObject o=items.optJSONObject(i);if(o==null||!o.optBoolean("enabled",true))continue;
-                float x=w*o.optInt("x",8)/100f,y=h*o.optInt("y",8)/100f,ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
+                float x=(float)(w*o.optDouble("x",8)/100.0),y=(float)(h*o.optDouble("y",8)/100.0),ww=w*o.optInt("w",84)/100f,hh=h*o.optInt("h",18)/100f;
                 String type=o.optString("type","text");int color;try{color=Color.parseColor(o.optString("color","#FFFFFFFF"));}catch(Throwable e){color=Color.WHITE;}
                 int bg;try{bg=Color.parseColor(o.optString("background","#00000000"));}catch(Throwable e){bg=Color.TRANSPARENT;}
                 if(bg!=Color.TRANSPARENT){paint.setStyle(Paint.Style.FILL);paint.setColor(bg);canvas.drawRoundRect(x,y,x+ww,y+hh,dp(9),dp(9),paint);}
@@ -1776,11 +1997,11 @@ public class SettingsActivity extends Activity {
             switch(event.getActionMasked()){
                 case android.view.MotionEvent.ACTION_DOWN:
                     selected=-1;for(int i=items.length()-1;i>=0;i--)if(hit(x,y,i)){selected=i;break;}
-                    if(selected<0){invalidate();return false;}lastX=x;lastY=y;dragged=false;getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
+                    if(selected<0){invalidate();return false;}lastX=x;lastY=y;dragged=false;getParent().requestDisallowInterceptTouchEvent(true);invalidate();if(selectionListener!=null)selectionListener.run();return true;
                 case android.view.MotionEvent.ACTION_MOVE:
                     if(selected<0)return false;getParent().requestDisallowInterceptTouchEvent(true);
                     if(Math.abs(x-lastX)+Math.abs(y-lastY)>dp(2))dragged=true;
-                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0,Math.min(100-o.optInt("w",84),o.optInt("x",8)+dx)));o.put("y",Math.max(0,Math.min(100-o.optInt("h",18),o.optInt("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
+                    if(dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)try{int dx=Math.round((x-lastX)*100f/Math.max(1,getWidth()));int dy=Math.round((y-lastY)*100f/Math.max(1,getHeight()));o.put("x",Math.max(0.0,Math.min(100.0-o.optDouble("w",84),o.optDouble("x",8)+dx)));o.put("y",Math.max(0.0,Math.min(100.0-o.optDouble("h",18),o.optDouble("y",8)+dy)));}catch(Throwable ignored){}lastX=x;lastY=y;invalidate();}return true;
                 case android.view.MotionEvent.ACTION_UP:
                     if(selected>=0){getParent().requestDisallowInterceptTouchEvent(false);saveWidgetLayout(items);if(!dragged){JSONObject o=items.optJSONObject(selected);if(o!=null)editWidget(selected,o);}else Toast.makeText(SettingsActivity.this,"位置已保存",Toast.LENGTH_SHORT).show();performClick();return true;}return false;
                 case android.view.MotionEvent.ACTION_CANCEL:getParent().requestDisallowInterceptTouchEvent(false);selected=-1;invalidate();return true;

@@ -69,6 +69,7 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile long widgetRecoveryGeneration;
     private static volatile boolean diagnosticsBootstrapped;
     private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener remotePrefsListener;
+    private static volatile android.content.SharedPreferences.OnSharedPreferenceChangeListener launcherPrefsListener;
     private static final java.util.Map<View, String> styledSystemUiViews =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     // Preserve original view properties so opt-in styling can be safely reverted.
@@ -162,6 +163,24 @@ public class FingerprintFxEntry extends XposedModule {
             try {
                 launcherPrefs = getRemotePreferences("fingerprint_fx");
                 WaterPreferences.ensureSafeDefaults(launcherPrefs);
+                // Live-refresh the dock as soon as a slider moves in the settings app.
+                // Without this the capsule only updates on the next resume/focus event,
+                // which reads as "I changed the padding and nothing happened".
+                if (launcherPrefsListener == null) {
+                    launcherPrefsListener = (shared, key) -> {
+                        if (key != null && !key.startsWith("dock_glass_")
+                                && !"desktop_icon_tuning_enabled".equals(key)
+                                && !"desktop_icon_scale".equals(key)
+                                && !"desktop_icon_alpha".equals(key)) return;
+                        Handler handler = mainHandler;
+                        if (handler == null) return;
+                        handler.post(() -> {
+                            Activity live = launcherActivity.get();
+                            if (live != null && !live.isFinishing()) scheduleDockGlass(live);
+                        });
+                    };
+                    launcherPrefs.registerOnSharedPreferenceChangeListener(launcherPrefsListener);
+                }
             } catch (Throwable error) { log(Log.WARN, TAG, "Launcher3 remote preferences unavailable", error); }
             hookApplicationAttach(loader, targetPackage);
             hookLauncherResume(loader);
@@ -2443,18 +2462,45 @@ public class FingerprintFxEntry extends XposedModule {
                     prefs.getInt("dock_glass_width_mode", 0)));
             int widthPercent = Math.max(20, Math.min(100,
                     prefs.getInt("dock_glass_width_percent", 78)));
-            int fitWidth = Math.max(1, groupWidth + Math.round(2 * paddingH * density));
-            int barWidth;
+            // Base capsule size is decided by the width/height mode and NEVER depends on
+            // padding. Padding is then applied as an INDEPENDENT, ALWAYS-EFFECTIVE delta
+            // in every mode and at every value, including the whole -300..0 range.
+            // The old formula hid the delta behind a hard floor/ceiling:
+            //   min(max(fitWidth, customWidth*density), screenWidth)
+            // so as soon as a low/negative padding pushed fitWidth below the width-slider
+            // floor, the capsule froze and every further notch looked like "no change at
+            // all". Fixed-width and screen-percent modes ignored padding entirely. Both
+            // are fixed here: no floor or screen clamp can swallow the padding delta.
+            int baseWidth;
             if (widthMode == 2) {
-                barWidth = Math.max(1, Math.round(screenWidth * widthPercent / 100f));
+                baseWidth = Math.max(1, Math.round(screenWidth * widthPercent / 100f));
             } else if (widthMode == 1) {
-                barWidth = Math.max(1, Math.min(Math.round(customWidth * density), screenWidth));
+                baseWidth = Math.max(1, Math.round(customWidth * density));
             } else {
-                // Fitted: the capsule hugs the icons and the width slider only sets a floor.
-                barWidth = Math.min(Math.max(fitWidth, Math.round(customWidth * density)), screenWidth);
+                // Fitted: hug the icon group, but still honour the width slider as a floor.
+                baseWidth = Math.max(groupWidth, Math.round(customWidth * density));
             }
-            int barHeight = Math.max(1, Math.max(Math.round(customHeight * density),
-                    icons.get(0).getHeight() + Math.round(2 * paddingV * density)));
+            int baseHeight = Math.max(1, Math.max(icons.get(0).getHeight(),
+                    Math.round(customHeight * density)));
+            // Positive padding widens the capsule linearly (2 * dp on both sides).
+            // Negative padding shrinks it PROPORTIONALLY instead of subtracting raw
+            // pixels: -300dp removes at most 90% of the base size, so every notch from
+            // -1 down to -300 still gives a visible, strictly monotonic change and
+            // never collapses into the minimum-width clamp after a few steps.
+            final float PAD_NEGATIVE_SPAN = 300f;
+            final float MAX_NEGATIVE_SHRINK = 0.90f;
+            int padPxH = paddingH >= 0
+                    ? Math.round(2 * paddingH * density)
+                    : -Math.round(baseWidth * MAX_NEGATIVE_SHRINK
+                            * ((-paddingH) / PAD_NEGATIVE_SPAN));
+            int padPxV = paddingV >= 0
+                    ? Math.round(2 * paddingV * density)
+                    : -Math.round(baseHeight * MAX_NEGATIVE_SHRINK
+                            * ((-paddingV) / PAD_NEGATIVE_SPAN));
+            int minBar = Math.max(1, Math.round(2 * density));
+            int maxBar = Math.max(minBar, screenWidth * 3);
+            int barWidth = Math.max(minBar, Math.min(maxBar, baseWidth + padPxH));
+            int barHeight = Math.max(minBar, baseHeight + padPxV);
             float capsuleCenterY = groupCenterY + offsetY * density;
             float targetCenterY = capsuleCenterY + iconOffsetY * density;
             StringBuilder signatureBuilder = new StringBuilder();

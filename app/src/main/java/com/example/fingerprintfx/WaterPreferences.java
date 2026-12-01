@@ -119,6 +119,14 @@ final class WaterPreferences {
             absent(editor, prefs, "lockscreen_hide_on_bouncer", true);
             editor.putBoolean("safe_defaults_v31", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v32", false)) {
+            // Fade is on by default so widgets ease in instead of blinking; both keys
+            // are only filled when absent so an explicit user choice is never reset.
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "lockscreen_fade_enabled", true);
+            absentInt(editor, prefs, "lockscreen_fade_duration", 280);
+            editor.putBoolean("safe_defaults_v32", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);
