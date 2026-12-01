@@ -366,6 +366,9 @@ public class FingerprintFxEntry extends XposedModule {
                             .intercept(chain -> {
                                 Object result = chain.proceed();
                                 LockscreenWidgetComposer.dismissForUnlock();
+                                // Unlock latches the composer; make sure the native clock
+                                // is visible again for the next lock cycle.
+                                restoreHiddenNativeClocks();
                                 Log.i(TAG, "Keyguard completion observed via "
                                         + chain.getExecutable().getDeclaringClass().getName()
                                         + "." + chain.getExecutable().getName());
