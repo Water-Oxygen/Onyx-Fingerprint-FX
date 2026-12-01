@@ -112,11 +112,14 @@ final class HyperOsClockStyler {
                 }
 
                 boolean primary = i == 0;
-                boolean dateText = i > 0;
+                // Only a genuine date row may be hidden by "show date". Treating every
+                // secondary TextView as a date hid minute/label views on ROMs whose clock
+                // is split across several TextViews, which made the clock look broken.
+                boolean dateText = i > 0 && looksLikeDate(text);
                 if (dateText && !prefs.getBoolean("hyper_clock_show_date", true)) {
                     text.setVisibility(View.GONE);
                     continue;
-                } else if (dateText) {
+                } else if (i > 0) {
                     text.setVisibility(old.visibility);
                 }
                 float factor = scale / 100f;
@@ -308,6 +311,18 @@ final class HyperOsClockStyler {
         if (watcher != null) {
             text.removeTextChangedListener(watcher);
             text.setText(text.getText().toString());
+        }
+    }
+
+    private static boolean looksLikeDate(TextView text) {
+        try {
+            int id = text.getId();
+            if (id == View.NO_ID) return false;
+            String name = text.getResources().getResourceEntryName(id)
+                    .toLowerCase(java.util.Locale.ROOT);
+            return name.contains("date") || name.contains("day");
+        } catch (Throwable ignored) {
+            return false;
         }
     }
 

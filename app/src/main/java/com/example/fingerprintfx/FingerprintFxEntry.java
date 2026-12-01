@@ -77,6 +77,10 @@ public class FingerprintFxEntry extends XposedModule {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<TextView, android.content.res.ColorStateList> originalLockscreenClockColors =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    // Native keyguard clock views this module set to GONE. Tracked explicitly so the
+    // restore path never has to guess whether SystemUI itself wanted the clock hidden.
+    private static final java.util.Map<View, Boolean> hiddenNativeClockViews =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Map<View, float[]> originalDockIconTransforms =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static volatile SidebarOverlay sidebarOverlay;
@@ -1783,28 +1787,38 @@ public class FingerprintFxEntry extends XposedModule {
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature", "") : "")
                     + "|" + (lockscreenClock ? prefs.getString("hyper_clock_signature_color", "#CCFFFFFF") : "")
                     + "|" + (lockscreenClock ? prefs.getInt("hyper_clock_signature_position", 4) : 4)
-                    + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_hide_native_clock", false) : false);
+                    + "|" + (lockscreenClock ? prefs.getBoolean("lockscreen_hide_native_clock", false) : false)
+                    // Render state belongs in the signature, otherwise the cache hides the
+                    // transition "no custom clock -> custom clock rendered" from this method.
+                    + "|" + (lockscreenClock ? hasRenderedCustomClock() : false);
             String previous = styledSystemUiViews.get(view);
             if (signature.equals(previous)) return;
-            if (lockscreenClock) {
+            if (hasViewType(view, "KeyguardClockSwitch")) {
+                // Hiding the native clock while no replacement clock is on screen is the
+                // reason a lockscreen can end up with no clock at all. Couple both sides:
+                // only hide when a custom clock is actually rendered, otherwise restore.
                 boolean hideNative = prefs.getBoolean("lockscreen_hide_native_clock", false)
-                        && hasViewType(view, "KeyguardClockSwitch");
+                        && hasRenderedCustomClock();
                 if (hideNative) {
+                    hiddenNativeClockViews.put(view, Boolean.TRUE);
                     view.setVisibility(View.GONE);
                     styledSystemUiViews.put(view, signature);
                     return;
-                } else if (hasViewType(view, "KeyguardClockSwitch") && view.getVisibility() == View.GONE) {
+                }
+                if (Boolean.TRUE.equals(hiddenNativeClockViews.remove(view))) {
                     view.setVisibility(View.VISIBLE);
+                    view.setAlpha(1f);
+                    Log.i(TAG, "Native keyguard clock restored; no custom clock is rendered");
                 }
             }
             if (!enabled) {
-                if (previous != null) {
-                    view.animate().cancel();
-                    view.setAlpha(1f);
-                    view.setScaleX(1f);
-                    view.setScaleY(1f);
-                    view.setTranslationY(0f);
-                }
+                view.animate().cancel();
+                // Restore unconditionally: a cancelled entrance animation can leave the
+                // clock at alpha 0, which shows up as "the clock is gone".
+                view.setAlpha(1f);
+                view.setScaleX(1f);
+                view.setScaleY(1f);
+                view.setTranslationY(0f);
                 styledSystemUiViews.put(view, signature);
                 return;
             }
@@ -1825,6 +1839,7 @@ public class FingerprintFxEntry extends XposedModule {
                 view.animate().alpha(targetAlpha).scaleX(targetScale).scaleY(targetScale)
                         .translationY(0f).setDuration(duration)
                         .setInterpolator(new DecelerateInterpolator(1.4f)).start();
+                snapClockAlphaIfStuck(view, targetAlpha, targetScale, duration);
             }
             if (lockscreenClock) applyLockscreenClockStyle(view, prefs, enabled);
             styledSystemUiViews.put(view, signature);
@@ -1908,6 +1923,72 @@ public class FingerprintFxEntry extends XposedModule {
             }
         } catch (Throwable error) {
             Log.w(TAG, "Lockscreen clock styling skipped", error);
+        }
+    }
+
+    /** True only when the widget composer currently has a custom clock on screen. */
+    private static boolean hasRenderedCustomClock() {
+        try {
+            return LockscreenWidgetComposer.hasRenderedClock();
+        } catch (Throwable error) {
+            return false;
+        }
+    }
+
+    /**
+     * Entrance animations get cancelled whenever SystemUI re-binds or detaches the
+     * keyguard hierarchy, and a cancelled animation leaves the view at alpha 0.
+     * Snap to the target instead of leaving an invisible clock behind.
+     */
+    private static void snapClockAlphaIfStuck(View view, float targetAlpha,
+                                              float targetScale, int duration) {
+        view.postDelayed(() -> {
+            try {
+                if (view == null || !view.isAttachedToWindow()) return;
+                if (view.getAlpha() > 0.05f) return;
+                view.animate().cancel();
+                view.setAlpha(targetAlpha);
+                view.setScaleX(targetScale);
+                view.setScaleY(targetScale);
+                view.setTranslationY(0f);
+                Log.w(TAG, "Keyguard entrance animation did not finish; alpha snapped to target");
+            } catch (Throwable ignored) { }
+        }, Math.max(200L, duration + 140L));
+    }
+
+    /** Called by the widget composer whenever a custom clock appears or disappears. */
+    static void onLockscreenClockRenderStateChanged() {
+        Handler handler = mainHandler;
+        if (handler == null) return;
+        handler.post(FingerprintFxEntry::refreshObservedSystemUiRoots);
+    }
+
+    private static void refreshObservedSystemUiRoots() {
+        ArrayList<View> roots;
+        synchronized (observedSystemUiRoots) {
+            roots = new ArrayList<>(observedSystemUiRoots.keySet());
+        }
+        for (View root : roots) {
+            if (root == null) continue;
+            View actual = root.getRootView();
+            if (actual != null && actual.isAttachedToWindow()) {
+                applySystemUiCustomizationTree(actual);
+            }
+        }
+    }
+
+    /** Unlock/teardown path: never leave the system clock hidden behind a removed layer. */
+    static void restoreHiddenNativeClocks() {
+        java.util.ArrayList<View> views;
+        synchronized (hiddenNativeClockViews) {
+            views = new java.util.ArrayList<>(hiddenNativeClockViews.keySet());
+            hiddenNativeClockViews.clear();
+        }
+        for (final View view : views) {
+            if (view == null) continue;
+            Runnable restore = () -> view.setVisibility(View.VISIBLE);
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) restore.run();
+            else view.post(restore);
         }
     }
 

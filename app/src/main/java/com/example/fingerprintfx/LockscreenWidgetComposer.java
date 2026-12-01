@@ -235,6 +235,33 @@ final class LockscreenWidgetComposer {
     }
 
     /**
+     * True when an attached, visible layer currently contains a rendered clock widget.
+     * The native keyguard clock may only be hidden while this is true, otherwise the
+     * lockscreen ends up showing no clock at all.
+     */
+    static boolean hasRenderedClock() {
+        synchronized (LAYERS) {
+            for (WeakReference<FrameLayout> ref : LAYERS.values()) {
+                FrameLayout layer = ref == null ? null : ref.get();
+                if (layer == null || layer.getParent() == null) continue;
+                if (layer.getVisibility() != View.VISIBLE) continue;
+                if (findClockChild(layer) != null) return true;
+            }
+        }
+        return false;
+    }
+
+    private static View findClockChild(ViewGroup layer) {
+        for (int i = 0; i < layer.getChildCount(); i++) {
+            View child = layer.getChildAt(i);
+            if (child instanceof ClockStyleView) return child;
+            Object tag = child.getTag();
+            if (tag instanceof String && ((String) tag).startsWith("water_widget:clock:")) return child;
+        }
+        return null;
+    }
+
+    /**
      * The KeyguardStatusView is only the discovery anchor, not an overlay host:
      * it participates in the lockscreen's vertical layout and is often only as
      * tall as the clock block. Attach the transparent widget layer to the full-screen
@@ -400,6 +427,8 @@ final class LockscreenWidgetComposer {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) remove.run();
             else root.post(remove);
         }
+        // Belt and braces: restore the system clock even if a layer removal was skipped.
+        FingerprintFxEntry.restoreHiddenNativeClocks();
         android.util.Log.i(TAG, "Unlock detected: all lockscreen widget layers and retries removed");
     }
 
@@ -429,6 +458,8 @@ final class LockscreenWidgetComposer {
                     ((ViewGroup) old.getParent()).removeView(old);
                 }
             } catch (Throwable ignored) {}
+            // A removed layer must never keep the native clock hidden.
+            FingerprintFxEntry.onLockscreenClockRenderStateChanged();
         }
     }
 
@@ -497,6 +528,8 @@ final class LockscreenWidgetComposer {
         layer.bringToFront();
         // Do not cache an empty render: transient SystemUI state must be retried.
         layer.setTag(rendered > 0 ? renderSignature : "water_lockscreen_widget_layer|pending");
+        // Let the entry decide whether the native clock should be hidden or restored.
+        FingerprintFxEntry.onLockscreenClockRenderStateChanged();
         android.util.Log.i(TAG, "Widget rebuild complete: rendered=" + rendered
                 + ", canvas=" + Math.round(canvasW) + "x" + Math.round(canvasH)
                 + ", host=" + rootW + "x" + rootH);
