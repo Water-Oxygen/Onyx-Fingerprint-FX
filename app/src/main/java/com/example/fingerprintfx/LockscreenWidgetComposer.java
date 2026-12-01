@@ -1270,7 +1270,17 @@ final class LockscreenWidgetComposer {
                     color(o.optString("batteryBoltColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), Color.WHITE),
                     color(o.optString("batteryChargingBarColor", o.optString("batteryBarColor", o.optString("color","#FFFFFFFF"))), bar),
                     color(o.optString("batteryTrackColor", "#66FFFFFF"), 0x66ffffff),
-                    color(o.optString("batteryTextColor", o.optString("color","#FFFFFFFF")), Color.WHITE));
+                    color(o.optString("batteryTextColor", o.optString("color","#FFFFFFFF")), Color.WHITE),
+                    o.optBoolean("batteryDynamic",false),
+                    o.optBoolean("batteryDynSmooth",false),
+                    color(o.optString("batteryDynLow","#FFEF5350"),0xFFEF5350),
+                    color(o.optString("batteryDynMid","#FFFFD180"),0xFFFFD180),
+                    color(o.optString("batteryDynHigh","#FF69F0AE"),0xFF69F0AE),
+                    clamp(o.optInt("batteryDynLowAt",20),1,99),
+                    clamp(o.optInt("batteryDynHighAt",60),2,100),
+                    o.optBoolean("batteryDynTextFollows",false),
+                    o.optBoolean("batteryDynChargeFollows",false),
+                    o.optBoolean("batteryRealtime",false));
         }
         if ("calendar".equals(type)) return new CalendarTile(host.getContext(),color,bg,alpha,style);
         if ("weather".equals(type)) return new WeatherTile(host.getContext(),color,bg,alpha,style,value);
@@ -1448,13 +1458,17 @@ final class LockscreenWidgetComposer {
     private static final class BatteryTile extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int color,bg,alpha,style,barColor,boltColor,chargingBarColor,trackColor,textColor;
+        final boolean dynEnabled,dynSmooth,dynTextFollows,dynChargeFollows,realtime;
+        final int dynLow,dynMid,dynHigh,dynLowAt,dynHighAt;
         int level=50;
         boolean charging=false;
+        int tempC=0,currentMa=0,chargeMin=-1,voltageMv=0;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable poll=new Runnable(){public void run(){
             try{android.os.BatteryManager bm=(android.os.BatteryManager)getContext().getSystemService(android.content.Context.BATTERY_SERVICE);
                 if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100&&q!=level){level=q;invalidate();}}
             }catch(Throwable ignored){}
+            if(realtime){readRealtime(getContext());invalidate();}
             if(isAttachedToWindow())handler.postDelayed(this,2000L);
         }};
         final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
@@ -1463,20 +1477,45 @@ final class LockscreenWidgetComposer {
             }
         };
         BatteryTile(android.content.Context c,int color,int bg,int alpha,int style,int barColor,
-                int boltColor,int chargingBarColor,int trackColor,int textColor){
+                int boltColor,int chargingBarColor,int trackColor,int textColor,
+                boolean dynEnabled,boolean dynSmooth,int dynLow,int dynMid,int dynHigh,
+                int dynLowAt,int dynHighAt,boolean dynTextFollows,boolean dynChargeFollows,
+                boolean realtime){
             super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;
             this.barColor=barColor;this.boltColor=boltColor;this.chargingBarColor=chargingBarColor;
             this.trackColor=trackColor;this.textColor=textColor;
+            this.dynEnabled=dynEnabled;this.dynSmooth=dynSmooth;
+            this.dynLow=dynLow;this.dynMid=dynMid;this.dynHigh=dynHigh;
+            this.dynLowAt=dynLowAt;this.dynHighAt=dynHighAt;
+            this.dynTextFollows=dynTextFollows;this.dynChargeFollows=dynChargeFollows;
+            this.realtime=realtime;
             try {
                 android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);
                 if(bm!=null){int q=bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);if(q>=0&&q<=100)level=q;}
             } catch(Throwable ignored){}
+            readRealtime(c);
+        }
+        private void readRealtime(android.content.Context c){
+            if(!realtime)return;
+            try{
+                android.os.BatteryManager bm=(android.os.BatteryManager)c.getSystemService(android.content.Context.BATTERY_SERVICE);
+                if(bm==null)return;
+                long ua=bm.getLongProperty(android.os.BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+                if(ua!=Long.MIN_VALUE)currentMa=(int)(ua/1000L);
+                try{long ms=bm.computeChargeTimeRemaining();chargeMin=ms>0?(int)(ms/60000L):-1;}
+                catch(Throwable ignored){chargeMin=-1;}
+            }catch(Throwable ignored){}
         }
         private void updateBattery(android.content.Intent intent) {
-            level=Math.max(0,Math.min(100,intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,level)));
+            int scale=intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,100);
+            int raw=intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,level);
+            level=Math.max(0,Math.min(100,scale>0?Math.round(raw*100f/scale):raw));
             int status=intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS,android.os.BatteryManager.BATTERY_STATUS_UNKNOWN);
             charging=status==android.os.BatteryManager.BATTERY_STATUS_CHARGING
                     || status==android.os.BatteryManager.BATTERY_STATUS_FULL;
+            tempC=Math.round(intent.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE,tempC*10)/10f);
+            voltageMv=intent.getIntExtra(android.os.BatteryManager.EXTRA_VOLTAGE,voltageMv);
+            readRealtime(getContext());
             invalidate();
         }
         @Override protected void onAttachedToWindow(){
@@ -1493,7 +1532,47 @@ final class LockscreenWidgetComposer {
         }
         private int a(){return Math.round(alpha*2.55f);}
         private int a(float k){return Math.round(alpha*2.55f*k);}
-        private int fill(){return charging?chargingBarColor:barColor;}
+        private int fill(){return dynColor();}
+        private int ink(){return dynTextFollows&&dynEnabled?dynColor():textColor;}
+        private int dynColor(){
+            if(!dynEnabled)return charging?chargingBarColor:barColor;
+            if(charging&&!dynChargeFollows)return chargingBarColor;
+            if(!dynSmooth)return level<=dynLowAt?dynLow:(level<dynHighAt?dynMid:dynHigh);
+            // Smooth mode still honours both thresholds: their midpoint decides where
+            // the middle colour sits, so every 1% step stays visible (no dead zone
+            // below/above the thresholds) and moving a slider always changes the ramp.
+            float mid=Math.max(1f,Math.min(99f,(dynLowAt+dynHighAt)/2f));
+            float t=level<=mid?(level/Math.max(1f,mid))*.5f
+                    :.5f+((level-mid)/Math.max(1f,100f-mid))*.5f;
+            t=Math.max(0f,Math.min(1f,t));
+            return t<=.5f?lerpColor(dynLow,dynMid,t*2f):lerpColor(dynMid,dynHigh,(t-.5f)*2f);
+        }
+        /** HSV interpolation keeps saturated colours instead of turning muddy grey. */
+        private static int lerpColor(int a,int b,float t){
+            float[] ha=new float[3],hb=new float[3];
+            Color.colorToHSV(a,ha);Color.colorToHSV(b,hb);
+            float dh=hb[0]-ha[0];
+            if(dh>180f)dh-=360f;else if(dh<-180f)dh+=360f;
+            float h=(ha[0]+dh*t)%360f;if(h<0)h+=360f;
+            float[] hsv={h,ha[1]+(hb[1]-ha[1])*t,ha[2]+(hb[2]-ha[2])*t};
+            int rgb=Color.HSVToColor(hsv);
+            int aa=Math.round(((a>>>24)&0xFF)+(((b>>>24)&0xFF)-((a>>>24)&0xFF))*t);
+            return (aa<<24)|(rgb&0x00FFFFFF);
+        }
+        private String realtimeLine(){
+            StringBuilder s=new StringBuilder();
+            if(charging){
+                float watts=Math.abs(currentMa)/1000f*Math.max(1,voltageMv)/1000f;
+                if(watts>0.05f)s.append(String.format(java.util.Locale.getDefault(),"⚡ %.1fW",watts));
+                else if(currentMa!=0)s.append("⚡ ").append(Math.abs(currentMa)).append("mA");
+                else s.append("⚡ 充电中");
+            }else{
+                s.append(currentMa!=0?Math.abs(currentMa)+"mA":"放电中");
+            }
+            s.append(" · ").append(tempC).append("℃");
+            if(charging&&chargeMin>=0)s.append(" · 约").append(chargeMin).append("分充满");
+            return s.toString();
+        }
         private void panel(Canvas c,float w,float h,float radius){
             p.setAlpha(a());p.setColor(bg==Color.TRANSPARENT?0x55333333:bg);
             p.setStyle(Paint.Style.FILL);c.drawRoundRect(0,0,w,h,dp(this,radius),dp(this,radius),p);
@@ -1513,7 +1592,7 @@ final class LockscreenWidgetComposer {
             switch(style){
                 case 1: { // Frosted card: larger radius, big number, slim bar at the bottom.
                     panel(canvas,w,h,18);
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.44f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.44f));
                     p.setTypeface(Typeface.create("sans-serif-light",0));p.setTextAlign(Paint.Align.LEFT);
                     canvas.drawText(level+"%",pad,h*.55f,p);
                     float t=h*.72f,b=h*.80f,l=pad,r=w-pad;
@@ -1523,7 +1602,7 @@ final class LockscreenWidgetComposer {
                     break;
                 }
                 case 2: { // Minimal percentage only, no track.
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,16),h*.62f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,16),h*.62f));
                     p.setTypeface(Typeface.create("sans-serif-thin",0));p.setTextAlign(Paint.Align.CENTER);
                     canvas.drawText(level+"%",w/2f,h*.62f,p);
                     p.setTextSize(Math.max(dp(this,9),h*.16f));p.setAlpha(a(.7f));
@@ -1532,7 +1611,7 @@ final class LockscreenWidgetComposer {
                 }
                 case 3: { // Vertical bar on the right with a big number on the left.
                     panel(canvas,w,h,14);
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.40f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,14),h*.40f));
                     p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
                     canvas.drawText(level+"%",pad,h*.60f,p);
                     float l=w-dp(this,18),r=w-dp(this,10),t=pad,b=h-pad;
@@ -1546,7 +1625,7 @@ final class LockscreenWidgetComposer {
                     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(dp(this,3),r*.16f));
                     p.setColor(trackColor);p.setAlpha(a(.45f));canvas.drawCircle(cx,cy,r,p);
                     p.setColor(fill());p.setAlpha(a());canvas.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360f*level/100f,false,p);
-                    p.setStyle(Paint.Style.FILL);p.setColor(textColor);p.setAlpha(a());
+                    p.setStyle(Paint.Style.FILL);p.setColor(ink());p.setAlpha(a());
                     p.setTextSize(r*.9f);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);
                     canvas.drawText(String.valueOf(level),cx,cy+r*.30f,p);
                     if(charging){p.setColor(boltColor);p.setAlpha(a());p.setTextSize(r*.42f);canvas.drawText("ϟ",cx,cy-r*.62f,p);}
@@ -1554,7 +1633,7 @@ final class LockscreenWidgetComposer {
                 }
                 case 5: { // Segmented ticks.
                     panel(canvas,w,h,12);
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,11),h*.30f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,11),h*.30f));
                     p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextAlign(Paint.Align.LEFT);
                     canvas.drawText(level+"%",pad,h*.40f,p);
                     int segs=10;float gap=dp(this,3),sw=(w-pad*2-gap*(segs-1))/segs,t=h*.62f,b=h*.80f;
@@ -1572,13 +1651,13 @@ final class LockscreenWidgetComposer {
                     p.setColor(trackColor);p.setAlpha(a(.5f));canvas.drawRoundRect(0,t,w,b,h/2f,h/2f,p);
                     float fw=w*level/100f;
                     p.setColor(fill());p.setAlpha(a());canvas.drawRoundRect(0,t,Math.max(h,fw),b,h/2f,h/2f,p);
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.44f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.44f));
                     p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.CENTER);
                     canvas.drawText(level+"%",w/2f,h*.66f,p);
                     break;
                 }
                 case 7: { // Thin double-line gauge with a charging pulse dot.
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
                     p.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
                     canvas.drawText(level+"%",pad,h*.44f,p);
                     float t=h*.68f,l=pad,r=w-pad;
@@ -1589,9 +1668,28 @@ final class LockscreenWidgetComposer {
                     if(charging){p.setColor(boltColor);canvas.drawCircle(l+(r-l)*level/100f,t+dp(this,1.5f),dp(this,3),p);}
                     break;
                 }
+                case 8: { // Realtime charging dashboard: level, live power/temp/ETA, bar.
+                    panel(canvas,w,h,16);
+                    p.setColor(ink());p.setAlpha(a());p.setTextAlign(Paint.Align.LEFT);
+                    p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+                    p.setTextSize(Math.max(dp(this,13),h*.40f));
+                    canvas.drawText(level+"%",pad,h*.48f,p);
+                    float t=h*.72f,b=h*.82f,l=pad,r=w-pad;
+                    p.setColor(trackColor);p.setAlpha(a(.5f));p.setStyle(Paint.Style.FILL);
+                    canvas.drawRoundRect(l,t,r,b,dp(this,4),dp(this,4),p);
+                    p.setColor(fill());p.setAlpha(a());
+                    canvas.drawRoundRect(l,t,l+(r-l)*level/100f,b,dp(this,4),dp(this,4),p);
+                    p.setTypeface(Typeface.create("sans-serif",0));
+                    p.setTextSize(Math.max(dp(this,8),h*.15f));p.setTextAlign(Paint.Align.RIGHT);
+                    p.setColor(ink());p.setAlpha(a(.85f));
+                    String line=realtimeLine();
+                    if(line.length()>34)line=line.substring(0,33)+"…";
+                    canvas.drawText(line,w-pad,h*.60f,p);
+                    break;
+                }
                 default: { // Classic horizontal bar (style 0).
                     panel(canvas,w,h,12);
-                    p.setColor(textColor);p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
+                    p.setColor(ink());p.setAlpha(a());p.setTextSize(Math.max(dp(this,12),h*.34f));
                     p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextAlign(Paint.Align.LEFT);
                     canvas.drawText(level+"%",pad,h*.43f,p);
                     float left=pad,top=h*.62f,right=w-pad,bottom=h*.78f;

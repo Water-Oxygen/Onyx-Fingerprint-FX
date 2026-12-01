@@ -1,4 +1,4 @@
-name: Build Water 2.4.15-Release APK
+name: Build Water 2.4.16-Release APK
 
 on:
   push:
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.15-Release.' app/build.gradle
-          grep -q 'versionCode 86' app/build.gradle
+          grep -q 'versionName .2.4.16-Release.' app/build.gradle
+          grep -q 'versionCode 87' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -336,8 +336,21 @@ jobs:
           grep -q '小部件白色高光描边' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '白色高光可以调值' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'safe_defaults_v34' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          # 2.4.16: battery bar dynamic colour + realtime charging info + layout tools.
+          grep -q 'batteryDynamic' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'dynColor()' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'lerpColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'realtimeLine' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'computeChargeTimeRemaining' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'batteryDynChargeFollows' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'addThresholdSlider' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '一键等距分布' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '对齐到网格' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '按电量动态改变进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '实时信息卡' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '电量条按电量动态改变颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.15-Release APK
+      - name: Build Water 2.4.16-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -356,8 +369,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.15-Release'"
-          echo "Water 2.4.15-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.16-Release'"
+          echo "Water 2.4.16-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -370,7 +383,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.15-Release-API102
+          name: Water-2.4.16-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -378,14 +391,32 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.15
-          name: Water 2.4.15-Release
+          tag_name: v2.4.16
+          name: Water 2.4.16-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.15-Release · Build 86
+            ## Water 2.4.16-Release · Build 87
 
             ### 更新日志
+            - **电量条按电量动态变色**：新增 `batteryDynamic` 开关，进度条颜色随实时电量
+              变化（低 / 中 / 高三档颜色可自定义），由电池广播与 2 秒轮询共同驱动，
+              插拔充电器或掉电立即更新。`batteryDynSmooth` 在 HSV 空间插值（`lerpColor`）
+              实现平滑渐变，关闭时为三段跳变；              `batteryDynLowAt` / `batteryDynHighAt`
+              两个阈值滑块在分段模式决定分界点、在平滑模式决定渐变重心，
+              两种模式都有效且 0–100% 全程单调无死区；`batteryDynTextFollows` 让百分比文字跟随，
+              `batteryDynChargeFollows` 决定充电时是否仍按电量变色（关闭则用充电专属色）。
+            - **实时充电信息卡**：电量条新增第 9 套预设「实时信息卡」（`case 8`），
+              显示实时充电功率（W）/ 电流（mA）、电池温度与系统估算的充满剩余时间，
+              数据来自 `BatteryManager`（`BATTERY_PROPERTY_CURRENT_NOW`、
+              `computeChargeTimeRemaining()`、`EXTRA_TEMPERATURE / VOLTAGE`），
+              无需联网或额外权限；`realtimeLine()` 组装文案，`readRealtime()` 每次广播刷新。
+            - **四个排版便捷操作**：锁屏编辑器新增「复制当前微调目标」「居中到画布中央」
+              「一键等距分布」「对齐到网格」，复用方向键的选中目标，配合 0.5% 微调快速排版。
+            - **可视化预览同步**：开启动态变色后预览显示对应电量的示意颜色，
+              实时信息卡也有对应示意，编辑所见即锁屏所得。
+            - **保留 2.4.15 的全部改进**：白色高光描边、无黑色底板、淡入淡出、
+              方向键 0.5% 微调、内边距修复、Dock 位置稳定、样式预设真实切换等。
             - **重点修好「左右内边距只要调低就跟没调一样」**：这与下限无关，是渲染层
               算式的硬下限把低值吃掉了。旧公式为
               `barWidth = min(max(fitWidth, customWidth*density), screenWidth)`，
@@ -437,9 +468,11 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.15-Release / Build 86。
+            - 包名、版本名、tag 统一为 2.4.16-Release / Build 87。
 
             ### 说明
+            电量条动态变色与三档颜色 / 阈值在「点选电量条 → 编辑」里，
+            实时信息卡在「✦ 选择外观预设」第 9 套，四个排版工具在控件列表上方；
             白色高光描边开关与两个数值滑块、「无黑色底板」开关、淡入淡出开关、
             时长与方向键都在「锁屏编辑器」里；
             左右 / 上下内边距与宽度模式在「Dock 底座」设置里；样式在

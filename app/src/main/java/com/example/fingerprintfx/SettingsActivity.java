@@ -74,25 +74,16 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.15 更新内容：\n\n"
-            + "• 新增「白色高光描边」：给锁屏小部件加一圈白色高光边，专门配合「隐藏小部件黑色底板」使用——去掉深色底板后控件直接叠在壁纸上容易看不清，描边能让它们依然清晰、又保持通透；也可以单独开启。\n"
-            + "• 双层高光质感：描边不是一根硬线，而是「外圈柔光 + 内圈亮线」两层叠加，边缘有淡淡的发光感，和桌面 Dock 底座的边缘高光风格一致。\n"
-            + "• 白色高光可以调值：新增「高光强度」（0 ~ 100%，默认 70%，调的是白色高光的透明度）与「描边粗细」（1 ~ 12 dp，默认 2 dp）两个滑块，两个值都逐档可见，不会调到某一段就没反应。\n"
-            + "• 描边不会被底板盖住：描边画在控件的最上层（foreground），所以无论控件自己画不画底板、底板是什么颜色，白边都稳定可见；可视化预览也画同样的双层描边，编辑时看到的就是锁屏上的效果。\n"
-            + "• 调值即时生效：开关与两个数值都写进了窗口 / 重绘签名，拖动滑块立即重建，不用重启或反复锁屏。\n"
-            + "• 新增「无黑色底板」选项：开启后锁屏小部件不再绘制默认的半透明深灰 / 黑色底板（包括各套样式预设自带的深色底板），文字与图形直接透明叠在锁屏壁纸上，观感更干净。\n"
-            + "• 只去掉黑色、不误伤自定义：已经单独设置成蓝色、红色、白色等彩色背景的控件会完整保留，不会被开关一起抹掉；想恢复原来的底板关掉开关即可，默认关闭、不影响升级前的外观。\n"
-            + "• 切换后立刻生效：窗口签名与重绘签名都把这个开关算进去了，切换后立即重绘，不用重启或反复锁屏；可视化预览也同步跟随，编辑时看到的就是锁屏上的效果。\n"
-            + "• 细节不破相：日历「今天」高亮圆点上的数字仍用黑色对比色，圆环与胶囊的描边、留白都保留，去掉的只是那层深色底板。\n"
-            + "• 重点修好「左右内边距只要调低就跟没调一样」：这跟下限无关，是渲染层算式有硬下限把低值吃掉了。原来底栏宽度 = min( max(图标组+2×内边距, 宽度滑块), 屏幕宽 )，只要内边距调低到让前半项小于宽度滑块的值，后半段怎么拖动胶囊宽度都被钉死，看起来完全没反应；「固定宽度」「按屏幕比例」两种模式更是从头到尾没读内边距。现在改成先算出基准宽度，再把内边距作为独立增量无条件叠加上去，任何模式、任何数值都会改变底栏宽度。\n"
-            + "• 内边距负值全程可见：以前负值按像素直接减，减几格就撞到 1px 下限，后面 -100 到 -300 全是同一个样子。现在负值按比例收缩（最收到基准的 10%），从 -1 到 -300 每一档都严格单调变化，不会再出现「调了等于没调」。\n"
-            + "• 上下内边距同样修好：它之前也被高度滑块的硬下限吃掉，现在和左右内边距用同一套逻辑，低值与负值都生效。\n"
-            + "• 拖动滑块即时生效：Launcher 之前只在回到桌面 / 窗口获得焦点时才重绘 Dock，改完参数容易误以为没生效。现在设置里一改动就实时刷新底栏，不必先切回桌面再看。\n"
-            + "• 锁屏小部件淡入淡出：新增开关与时长调节（60 ~ 1600 ms，默认 280 ms）。出现时柔和淡入、进入图案 / PIN 解锁页或关闭功能时淡出，不再瞬间闪现。解锁仍然立即隐藏，不会在桌面残留半透明小部件。\n"
-            + "• 方向键精细微调位置：「锁屏编辑器 → 可视化预览」下方新增十字方向键，支持 0.5% / 1% / 2% / 5% 四档步长，长按连续移动，选中目标可随时切换；点画布上的控件也会自动成为微调目标。坐标已升级为小数精度，0.5% 的位移在预览和锁屏上都能真实呈现，不再被取整抹掉。\n"
-            + "• 更早版本的改进全部保留：样式预设真实切换、新增小部件正常显示、预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、日期与文字与胶囊各 10 套）、图标间距下限 -300 dp、极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。\n"
-            + "• 版本号 2.4.15-Release（Build 86）。\n\n"
-            + "说明：白色高光描边开关与两个数值滑块、「无黑色底板」开关、淡入淡出开关、方向键都在「锁屏编辑器」里；左右 / 上下内边距在「Dock 底座」设置里，配合「宽度模式」使用；样式在「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            "Water 2.4.16 更新内容：\n\n"
+            + "• 电量条按电量动态改变颜色：给电量条控件新增「按电量动态改变进度条颜色」开关。开启后进度条不再是一个固定色，而是随当前电量实时变化——低电量、中等电量、高电量三档颜色都能自己挑。电量变化由电池广播与 2 秒轮询共同驱动，插拔充电器、掉电都会立即更新，不用重启或反复锁屏。\n"
+            + "• 两种变色方式：「三段跳变」按低 / 中 / 高三档直接切换；「平滑渐变」在 HSV 色彩空间里插值，颜色过渡连续、不会中途发灰。两个阈值滑块（低电量阈值、高电量阈值，1% ~ 100%）在分段模式决定分界点、在平滑模式决定渐变重心，两种模式下拖动都有效；从 0% 到 100% 每 1% 都有可见变化，不会出现阈值区间外「调了跟没调一样」的死区。\n"
+            + "• 文字与充电状态也能跟随：可勾选「百分比文字跟随进度条颜色」，以及「充电时也按电量变色」；后者关闭时，充电仍然使用你单独设置的充电专属颜色，两套设置互不干扰。\n"
+            + "• 新增「实时信息卡」样式：电量条第 9 套预设，直接显示实时充电功率（W）/ 电流（mA）、电池温度，以及系统估算的充满剩余时间。数据来自 BatteryManager，不需要联网或额外权限。\n"
+            + "• 排版更省事：锁屏编辑器新增「复制当前微调目标」「居中到画布中央」「一键等距分布」「对齐到网格」四个便捷操作，配合方向键可以很快把一堆控件排整齐，不用一个个手动拖。\n"
+            + "• 可视化预览同步：开启动态变色后，预览里的进度条会显示对应电量的示意颜色；实时信息卡也有对应示意，编辑时看到的就是锁屏上的效果。\n"
+            + "• 更早版本的改进全部保留：白色高光可以调值（白色高光描边与强度 / 粗细调节）、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 精细微调、内边距低值修复、Dock 位置稳定、样式预设真实切换等。\n"
+            + "• 版本号 2.4.16-Release（Build 87）。\n\n"
+            + "说明：动态变色开关、三档颜色、两个阈值与四项跟随开关都在「可视化预览 → 点选电量条 → 编辑」里；第 9 套「实时信息卡」在「✦ 选择外观预设」里；四个排版便捷操作在控件列表上方。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -1080,6 +1071,42 @@ public class SettingsActivity extends Activity {
                 } catch(Throwable error){Toast.makeText(this,"创建控件失败",Toast.LENGTH_SHORT).show();}
             }).show();
         });
+        actionCard("⧉ 复制当前微调目标", "把方向键当前选中的控件复制一份并排在下方", () -> {
+            int sel=preview.nudgeSelection();
+            if(sel<0||sel>=array.length()){Toast.makeText(this,"请先在预览中点选一个控件",Toast.LENGTH_SHORT).show();return;}
+            try{
+                JSONObject copy=new JSONObject(array.optJSONObject(sel).toString());
+                copy.put("y",(double)Math.min(100-copy.optDouble("h",16),copy.optDouble("y",8)+copy.optDouble("h",16)+2));
+                array.put(copy);saveWidgetLayout(array);showPage(1);
+            }catch(Throwable e){Toast.makeText(this,"复制失败",Toast.LENGTH_SHORT).show();}
+        });
+        actionCard("↔↕ 居中到画布中央", "把当前选中的控件在水平与垂直方向同时居中", () -> {
+            int sel=preview.nudgeSelection();
+            if(sel<0||sel>=array.length()){Toast.makeText(this,"请先在预览中点选一个控件",Toast.LENGTH_SHORT).show();return;}
+            try{
+                JSONObject o=array.optJSONObject(sel);
+                o.put("x",(double)Math.max(0,(100-o.optDouble("w",84))/2));
+                o.put("y",(double)Math.max(0,(100-o.optDouble("h",16))/2));
+                saveWidgetLayout(array);showPage(1);
+            }catch(Throwable e){Toast.makeText(this,"居中失败",Toast.LENGTH_SHORT).show();}
+        });
+        actionCard("▤ 一键等距分布", "把所有控件按数量在垂直方向等距排开", () -> {
+            try{
+                int n=array.length();if(n==0){Toast.makeText(this,"还没有控件",Toast.LENGTH_SHORT).show();return;}
+                double step=100.0/Math.max(1,n);
+                for(int k=0;k<n;k++){JSONObject o=array.optJSONObject(k);if(o!=null)
+                    o.put("y",(double)Math.max(0,Math.min(100-o.optDouble("h",16),k*step)));}
+                saveWidgetLayout(array);showPage(1);
+            }catch(Throwable e){Toast.makeText(this,"分布失败",Toast.LENGTH_SHORT).show();}
+        });
+        actionCard("⌗ 对齐到网格", "把所有控件的位置吸附到 2% 网格，快速对齐", () -> {
+            try{
+                for(int k=0;k<array.length();k++){JSONObject o=array.optJSONObject(k);if(o==null)continue;
+                    o.put("x",(double)(Math.round(o.optDouble("x",8)/2)*2));
+                    o.put("y",(double)(Math.round(o.optDouble("y",8)/2)*2));}
+                saveWidgetLayout(array);showPage(1);
+            }catch(Throwable e){Toast.makeText(this,"对齐失败",Toast.LENGTH_SHORT).show();}
+        });
         for(int i=0;i<array.length();i++){
             JSONObject item=array.optJSONObject(i); if(item==null)continue; final int index=i; final JSONObject selected=item;
             String type=item.optString("type","text");
@@ -1170,7 +1197,7 @@ public class SettingsActivity extends Activity {
             if (text == null || text.trim().isEmpty()) {
                 text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
             }
-            String full = "Water 2.4.15 锁屏诊断\n功能开关="
+            String full = "Water 2.4.16 锁屏诊断\n功能开关="
                     + prefs.getBoolean("lockscreen_widgets_enabled", false)
                     + " · 诊断模式=" + prefs.getBoolean("lockscreen_force_draw", false)
                     + " · 控件数=" + readWidgetLayout().length() + "\n\n"
@@ -1274,7 +1301,7 @@ public class SettingsActivity extends Activity {
         String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss",
                 java.util.Locale.CHINA).format(new java.util.Date());
         int lines = text.trim().isEmpty() ? 0 : text.split("\n").length;
-        return "Water 2.4.15-Release (Build 86) 运行日志\n"
+        return "Water 2.4.16-Release (Build 87) 运行日志\n"
                 + "导出时间：" + stamp + "\n"
                 + "锁屏小部件：" + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关")
                 + " · 诊断模式：" + (prefs.getBoolean("lockscreen_force_draw", false) ? "开" : "关")
@@ -1309,7 +1336,7 @@ public class SettingsActivity extends Activity {
             android.content.Intent send = new android.content.Intent(
                     android.content.Intent.ACTION_SEND);
             send.setType("text/plain");
-            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.15 运行日志");
+            send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Water 2.4.16 运行日志");
             send.putExtra(android.content.Intent.EXTRA_TEXT, full);
             startActivity(android.content.Intent.createChooser(send, "分享运行日志"));
         } catch (Throwable error) {
@@ -1325,7 +1352,7 @@ public class SettingsActivity extends Activity {
         else if("analog".equals(type)) names=new String[]{"极简刻度","经典罗马","双圈数字","粗刻度","无刻度极简","点阵表盘","方形表盘","夜光罗马"};
         else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑月历","月份强调","描边卡","圆形徽章","竖条日历","双行信息","极简数字"};
         else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气","大图标","双行信息","温度大字","描边无底","横向分栏"};
-        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比","竖向电量条","环形电量","分段刻度","胶囊电量","双线仪表"};
+        else if("battery".equals(type)) names=new String[]{"横向电量条","磨砂电量卡","极简百分比","竖向电量条","环形电量","分段刻度","胶囊电量","双线仪表","实时信息卡"};
         else if("date".equals(type)) names=new String[]{"星期 · 月份","短日期","数字日期","细字星期","大写月份","带点日期","等宽数字","星期缩写","完整日期","斜体星期"};
         else if("text".equals(type)) names=new String[]{"极简签名","轻盈细体","粗体标题","杂志衬线","等宽科技","超细描边","宽字距","衬线斜体","黑体斜体","细斜体"};
         else if("pill".equals(type)||"button".equals(type)) names=new String[]{"浮层玻璃胶囊","实色圆角标签","轻描边胶囊","柔雾磨砂块","紧凑微标签","大圆胶囊","细描边","衬线标签","等宽标签","宽字距胶囊"};
@@ -1344,7 +1371,7 @@ public class SettingsActivity extends Activity {
                 else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
                 else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",at(new String[]{"#55333333","#66333333","#55333333","#00333333","#55444444","#55333333","#44333333","#00000000"},n));}
                 else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",at(new String[]{"#55333333","#66333333","#44333333","#55444444","#66333333","#55333333","#00333333","#44333333"},n));}
-                else if("battery".equals(type)){item.put("w",n==4?26:(n==3?36:48));item.put("h",n==4?26:(n==3?24:14));item.put("background","#55333333");}
+                else if("battery".equals(type)){item.put("w",n==4?26:(n==3?36:(n==8?68:48)));item.put("h",n==4?26:(n==3?24:(n==8?20:14)));item.put("background","#55333333");if(n==8)item.put("batteryRealtime",true);}
                 else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333","#FF2196F3","#00333333","#55444444","#FF3F51B5","#66333333"}; item.put("background",at(bg,n)); item.put("radius",at(new int[]{28,16,28,22,12,30,20,18,14,26},n)); item.put("stroke",n==2||n==6); item.put("strokeColor","#99FFFFFF"); item.put("size",at(new int[]{15,16,15,16,13,17,14,15,14,16},n)); item.put("h",12);}
                 else if("week".equals(type)||"greeting".equals(type)||"dayprogress".equals(type)
                         ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h",18);}
@@ -1369,6 +1396,26 @@ public class SettingsActivity extends Activity {
         final String[] chosenBg={original.optString("background","#00000000")};
         addColorPicker(panel,"文字 / 主色",chosenColor,colors);
         final boolean batteryWidget="battery".equals(original.optString("type",""));
+        final android.widget.CheckBox dynEnable=new android.widget.CheckBox(this);
+        dynEnable.setText("按电量动态改变进度条颜色");dynEnable.setTextColor(ON_SURFACE);dynEnable.setTextSize(14);
+        dynEnable.setChecked(original.optBoolean("batteryDynamic",false));
+        final android.widget.CheckBox dynSmooth=new android.widget.CheckBox(this);
+        dynSmooth.setText("平滑渐变（关闭为低 / 中 / 高三段跳变）");dynSmooth.setTextColor(ON_SURFACE);dynSmooth.setTextSize(14);
+        dynSmooth.setChecked(original.optBoolean("batteryDynSmooth",false));
+        final android.widget.CheckBox dynTextFollow=new android.widget.CheckBox(this);
+        dynTextFollow.setText("百分比文字跟随进度条颜色");dynTextFollow.setTextColor(ON_SURFACE);dynTextFollow.setTextSize(14);
+        dynTextFollow.setChecked(original.optBoolean("batteryDynTextFollows",false));
+        final android.widget.CheckBox dynChargeFollow=new android.widget.CheckBox(this);
+        dynChargeFollow.setText("充电时也按电量变色（关闭则用充电专属色）");dynChargeFollow.setTextColor(ON_SURFACE);dynChargeFollow.setTextSize(14);
+        dynChargeFollow.setChecked(original.optBoolean("batteryDynChargeFollows",false));
+        final android.widget.CheckBox realtimeBox=new android.widget.CheckBox(this);
+        realtimeBox.setText("显示实时充电信息（功率 / 温度 / 充满时间）");realtimeBox.setTextColor(ON_SURFACE);realtimeBox.setTextSize(14);
+        realtimeBox.setChecked(original.optBoolean("batteryRealtime",false));
+        final String[] dynLowColor={original.optString("batteryDynLow","#FFEF5350")};
+        final String[] dynMidColor={original.optString("batteryDynMid","#FFFFD180")};
+        final String[] dynHighColor={original.optString("batteryDynHigh","#FF69F0AE")};
+        final int[] dynLowAt={original.optInt("batteryDynLowAt",20)};
+        final int[] dynHighAt={original.optInt("batteryDynHighAt",60)};
         final String[] chosenBatteryBarColor={original.optString("batteryBarColor",original.optString("color","#FFFFFFFF"))};
         final String[] chosenBatteryBoltColor={original.optString("batteryBoltColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
         final String[] chosenBatteryChargingBarColor={original.optString("batteryChargingBarColor",original.optString("batteryBarColor",original.optString("color","#FFFFFFFF")))};
@@ -1380,6 +1427,13 @@ public class SettingsActivity extends Activity {
             addColorPicker(panel,"充电闪电图标颜色",chosenBatteryBoltColor,colors);
             addColorPicker(panel,"进度条轨道底色",chosenBatteryTrackColor,colors);
             addColorPicker(panel,"百分比文字颜色",chosenBatteryTextColor,colors);
+            panel.addView(dynEnable);panel.addView(dynSmooth);
+            addColorPicker(panel,"低电量颜色（≤ 低阈值）",dynLowColor,colors);
+            addColorPicker(panel,"中电量颜色",dynMidColor,colors);
+            addColorPicker(panel,"高电量颜色（≥ 高阈值）",dynHighColor,colors);
+            addThresholdSlider(panel,"低电量阈值",dynLowAt,1,50," %");
+            addThresholdSlider(panel,"高电量阈值",dynHighAt,30,100," %");
+            panel.addView(dynTextFollow);panel.addView(dynChargeFollow);panel.addView(realtimeBox);
         }
         addColorPicker(panel,"背景 / 底板颜色",chosenBg,backgrounds);
         java.util.LinkedHashMap<String,SeekBar> sliders=new java.util.LinkedHashMap<>();
@@ -1414,6 +1468,16 @@ public class SettingsActivity extends Activity {
                         updated.put("batteryChargingBarColor",chosenBatteryChargingBarColor[0]);
                         updated.put("batteryTrackColor",chosenBatteryTrackColor[0]);
                         updated.put("batteryTextColor",chosenBatteryTextColor[0]);
+                        updated.put("batteryDynamic",dynEnable.isChecked());
+                        updated.put("batteryDynSmooth",dynSmooth.isChecked());
+                        updated.put("batteryDynTextFollows",dynTextFollow.isChecked());
+                        updated.put("batteryDynChargeFollows",dynChargeFollow.isChecked());
+                        updated.put("batteryRealtime",realtimeBox.isChecked());
+                        updated.put("batteryDynLow",dynLowColor[0]);
+                        updated.put("batteryDynMid",dynMidColor[0]);
+                        updated.put("batteryDynHigh",dynHighColor[0]);
+                        updated.put("batteryDynLowAt",dynLowAt[0]);
+                        updated.put("batteryDynHighAt",dynHighAt[0]);
                     }
                     JSONArray current=readWidgetLayout(),next=new JSONArray();for(int n=0;n<current.length();n++)next.put(n==index?updated:current.opt(n));
                     saveWidgetLayout(next);showPage(1);
@@ -1421,6 +1485,21 @@ public class SettingsActivity extends Activity {
             }).show();
     }
     private String defsLabel(String key){if("size".equals(key))return "字号";if("w".equals(key))return "控件宽度";if("h".equals(key))return "控件高度";return "透明度";}
+
+    /** Small integer slider used by the per-widget battery thresholds. */
+    private void addThresholdSlider(LinearLayout panel,String title,int[] holder,int min,int max,String suffix){
+        TextView label=new TextView(this);label.setText(title+" · "+holder[0]+suffix);
+        label.setTextColor(ON_SURFACE);label.setTextSize(14);label.setPadding(0,dp(10),0,dp(2));panel.addView(label);
+        SeekBar seek=new SeekBar(this);seek.setMax(max-min);
+        seek.setProgress(Math.max(0,Math.min(max-min,holder[0]-min)));panel.addView(seek);
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
+                holder[0]=progress+min;label.setText(title+" · "+holder[0]+suffix);
+            }
+            public void onStartTrackingTouch(SeekBar bar){}
+            public void onStopTrackingTouch(SeekBar bar){}
+        });
+    }
 
     /** Reusable colour picker: a swatch palette plus a free-form #AARRGGBB input. */
     private void addColorPicker(LinearLayout panel,String title,String[] chosen,String[] palette){
@@ -1909,7 +1988,17 @@ public class SettingsActivity extends Activity {
                     paint.setStyle(Paint.Style.FILL);
                 }else if("battery".equals(type)){
                     int barColor;try{barColor=Color.parseColor(o.optString("batteryBarColor",o.optString("color","#FFFFFFFF")));}catch(Throwable ignored){barColor=color;}
-                    if(st==4){
+                    int inkColor=color;
+                    if(o.optBoolean("batteryDynamic",false)){
+                        try{barColor=Color.parseColor(o.optString("batteryDynHigh","#FF69F0AE"));}catch(Throwable ignored){}
+                        if(o.optBoolean("batteryDynTextFollows",false))inkColor=barColor;
+                    }
+                    if(st==8){
+                        text(canvas,"82%",x+ww*.24f,y+hh*.46f,Math.max(dp(10),hh*.34f),inkColor,true);
+                        text(canvas,"18.5W · 27℃",x+ww*.70f,y+hh*.44f,Math.max(dp(7),hh*.16f),inkColor,false);
+                        paint.setColor(barColor&0x55ffffff);canvas.drawRoundRect(x+dp(6),y+hh*.68f,x+ww-dp(6),y+hh*.82f,dp(3),dp(3),paint);
+                        paint.setColor(barColor);canvas.drawRoundRect(x+dp(6),y+hh*.68f,x+dp(6)+(ww-dp(12))*.82f,y+hh*.82f,dp(3),dp(3),paint);
+                    }else if(st==4){
                         float cx=x+ww/2,cy=y+hh/2,rr=Math.min(ww,hh)*.36f;
                         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(3));paint.setColor(barColor);canvas.drawArc(cx-rr,cy-rr,cx+rr,cy+rr,-90,295,false,paint);paint.setStyle(Paint.Style.FILL);
                         text(canvas,"82%",cx,cy+hh*.07f,Math.max(dp(9),hh*.26f),color,true);
