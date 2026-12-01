@@ -36,6 +36,28 @@ public class OxygenApplication extends Application implements XposedServiceHelpe
         if (current != null) syncAll(context, current);
     }
 
+    /**
+     * Reads a value that the injected SystemUI process wrote through the remote
+     * preferences bridge. Falls back to the local file so the settings screen still
+     * shows something when the module is not attached yet.
+     */
+    public static String readRemoteText(Context context, String key, String fallback) {
+        XposedService current = service;
+        if (current != null) {
+            try {
+                SharedPreferences remote = current.getRemotePreferences(PREFS);
+                String value = remote == null ? null : remote.getString(key, null);
+                if (value != null) return value;
+            } catch (Throwable ignored) { }
+        }
+        try {
+            return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(key, fallback);
+        } catch (Throwable error) {
+            return fallback;
+        }
+    }
+
     private static void syncAll(Context context, XposedService target) {
         try {
             SharedPreferences local = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);

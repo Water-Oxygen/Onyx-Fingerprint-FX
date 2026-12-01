@@ -1,4 +1,4 @@
-name: Build Water 2.4.5-Release APK
+name: Build Water 2.4.6-Release APK
 
 on:
   push:
@@ -95,14 +95,14 @@ jobs:
           grep -q 'onKeyguardVisibilityChanged(visible)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'Widget render deferred; keyguard not locked; retry retained' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'render deferred: keyguard not locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'target.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'FrameLayout.LayoutParams overlayParams' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'cancelKeyguardRetry' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'rendered > 0 ? renderSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Widget add deferred until keyguard is locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'apply deferred: isKeyguardLocked=false' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'refreshObservedLockscreenWidgetRoots' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'scheduleLockscreenWidgetRecovery' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'registerSystemUiScreenReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -111,8 +111,8 @@ jobs:
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.5-Release.' app/build.gradle
-          grep -q 'versionCode 76' app/build.gradle
+          grep -q 'versionName .2.4.6-Release.' app/build.gradle
+          grep -q 'versionCode 77' app/build.gradle
           grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -121,7 +121,7 @@ jobs:
           grep -q 'setIndicatorFillCircleSize' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'bottom_fill_circle_size' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'NotificationShadeWindowView detached; stale widget layer discarded' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Keyguard visibility false ignored; awaiting unlock completion' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'keyguard visible=false ignored (not an unlock)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'bottom_fill_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q '原生 Android 指纹' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'unlockGeneration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -129,7 +129,18 @@ jobs:
           grep -q 'scheduleSystemUiCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'unlockLatched' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'isUnlockBlocking' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Lockscreen re-shown after screen-off; unlock latch cleared' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'relock accepted (visible+locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'boolean newSession = keyguardVisibleSignal || relockArmed' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'looksLikeKeyguardAnchor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'shade host missing; falling back to window root' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'lockscreen_force_draw' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          test -e app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
+          grep -q 'keyguardStatusViews=' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'no KeyguardStatusView under this root' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'LockscreenDiag.flush' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'lockscreenSelfCheck' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'readRemoteText' app/src/main/java/com/example/fingerprintfx/OxygenApplication.java
+          grep -q 'lockscreen_diag' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'isKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'Intent.ACTION_USER_PRESENT' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'LockscreenWidgetComposer.onScreenOff' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -167,7 +178,7 @@ jobs:
           grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
           grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
 
-      - name: Build Water 2.4.5-Release APK
+      - name: Build Water 2.4.6-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -186,8 +197,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.5-Release'"
-          echo "Water 2.4.5-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.6-Release'"
+          echo "Water 2.4.6-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -200,7 +211,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.5-Release-API102
+          name: Water-2.4.6-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -208,29 +219,30 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.5
-          name: Water 2.4.5-Release
+          tag_name: v2.4.6
+          name: Water 2.4.6-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.5-Release · Build 76
+            ## Water 2.4.6-Release · Build 77
 
             ### 更新日志
-            - 移除大文件夹功能：相关代码、设置项、默认值全部删除，桌面文件夹回到系统原生行为。
-            - Dock 底座新增可调项：宽度模式（贴合图标 / 固定宽度 / 屏幕比例）、宽度占屏比例、左右位置、
-              图标上下偏移、描边粗细、顶部渐变量。
-            - Dock 位置与间距支持负值：左右 ±600 dp、上下 ±800 dp、图标间距 -40 dp 起，内外边距也可为负，
-              可以把底座推出屏幕边缘。
-            - 底栏高度上限 400 dp，宽度上限 1200 dp，圆角上限 200 dp，透明度最低 0%。
-            - 描边颜色改为跟随底座颜色，不再是固定白色。
-            - 板块切换各有各的动画：功能板块从 94% 放大进入，「关于」额外从下方 30 dp 弹起。
-            - 从功能卡片进入子板块时，新页面从被点击的卡片位置缩放展开。
-            - 开关切换带开关回弹与整行泛光，拖动滑块时数值文本弹动，整行可点击切换开关。
-            - 打开设置界面本身也使用同一套放大淡入转场。
-            - 包名、版本名、tag 统一为 2.4.5-Release / Build 76。
+            - 新增「锁屏自检」：设置在锁屏编辑器底部，直接显示模块在 SystemUI 里每一步的判定结果。
+            - 修复解锁闩锁可能永久锁死：此前必须收到息屏广播才允许重新绘制，收不到就永远不显示；
+              现在「可见回调」或「息屏」任一出现即可恢复。
+            - 新增诊断模式开关：忽略锁屏判定强行绘制，用于区分「判定挡住」和「绘制失败」。
+            - 找不到 NotificationShadeWindowView 时不再放弃，改为挂到窗口根节点，兼容改名或改结构的 ROM。
+            - 锁屏锚点类名放宽：除 KeyguardStatusView 外，也识别 KeyguardRootView、KeyguardClockSwitch。
+            - 首次扫描记录 ROM 内所有 Keyguard / Shade / Bouncer 类名，便于定位命名差异。
+            - 包名、版本名、tag 统一为 2.4.6-Release / Build 77。
+
+            ### 锁屏仍然不显示怎么办
+            打开设置 → 锁屏编辑器 → 底部「锁屏自检」，点「刷新自检」，把「最近判定记录」截图即可。
+            记录会直接写出停在哪一步：功能开关、布局为空、闩锁未释放、KeyguardManager 报未锁定、
+            找不到宿主、或者 ROM 里没有可识别的锁屏锚点类名。
 
             ### 说明
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
-            Dock 底座的所有位置类参数都支持负值，调到超出屏幕范围属于预期行为。
-            锁屏视图结构因 ROM 而异，构建成功不代表所有设备功能均已验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。
+            锁屏视图结构因 ROM 而异，构建成功不代表所有设备功能均已验证。
+
           files: app/build/outputs/apk/debug/*.apk

@@ -74,20 +74,15 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.5 更新内容：\n\n"
-            + "• 移除大文件夹功能：代码、设置项与默认值全部删除，桌面文件夹恢复系统原生行为。\n"
-            + "• Dock 底座新增可调项：宽度模式（贴合图标 / 固定宽度 / 屏幕比例）、宽度占屏比例、左右位置、图标上下偏移、描边粗细、顶部渐变量。\n"
-            + "• Dock 位置与间距支持负值：左右 ±600 dp、上下 ±800 dp、图标间距 -40 dp 起、内外边距也可以是负值，可以把底座推出屏幕边缘。\n"
-            + "• 底栏高度、宽度、圆角的上限同步放宽，圆角最大 200 dp，高度最大 400 dp。\n"
-            + "• 描边颜色改为跟随底座颜色，不再是固定白色。\n"
-            + "• 板块切换动画各自不同：功能板块从 94% 放大进入，「关于」额外从下方 30 dp 弹起。\n"
-            + "• 从功能卡片进入子板块时，新页面从被点击的卡片位置缩放展开，形成容器变换的感觉。\n"
-            + "• 开关切换：开关本体回弹 + 整行背景泛光闪一下。\n"
-            + "• 拖动滑块时数值文本弹动，松手再弹一次。\n"
-            + "• 整行可点区域支持点击切换开关，并带按压缩放反馈。\n"
-            + "• 打开设置界面本身也使用同一套放大淡入转场。\n"
-            + "• 版本号 2.4.5-Release（Build 76）。\n\n"
-            + "注意：锁屏视图结构因 ROM 而异，实际效果仍需在设备上验证；若锁屏时钟未出现，请抓取 WaterWidget / WaterClock 日志。";
+            "Water 2.4.6 更新内容：\n\n"
+            + "• 新增「锁屏自检」：设置在锁屏编辑器底部，直接显示模块在 SystemUI 里每一步的判定结果，不用连电脑抓日志。\n"
+            + "• 修复解锁闩锁可能永久锁死的问题：此前必须收到息屏广播才允许重新绘制，收不到就一直不显示；现在「可见回调」或「息屏」任一出现即可恢复。\n"
+            + "• 新增诊断模式开关：忽略锁屏判定强行绘制，用来区分「判定挡住了」和「绘制失败」。\n"
+            + "• 找不到 NotificationShadeWindowView 时不再直接放弃，改为挂到窗口根节点，兼容改名或改结构的 ROM。\n"
+            + "• 锁屏锚点类名放宽：除 KeyguardStatusView 外，也识别 KeyguardRootView、KeyguardClockSwitch 等改写版本。\n"
+            + "• 首次扫描会记录 ROM 里所有 Keyguard / Shade / Bouncer 类名，方便定位命名差异。\n"
+            + "• 版本号 2.4.6-Release（Build 77）。\n\n"
+            + "如果锁屏仍然没有显示：打开「锁屏自检」，把「最近判定记录」截图发出来，那几行会直接指出卡在哪一步。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -832,6 +827,90 @@ public class SettingsActivity extends Activity {
             actionCard(type+" · "+item.optString("text",""),"预设 "+item.optInt("style",0)+" · 位置 "+item.optInt("x",0)+"% / "+item.optInt("y",0)+"% · 点击编辑",()->editWidget(index,selected));
         }
         card("控件说明", "预设优先使用 Android 系统自带字体族与字重组合，搭配不同排版；不直接搬运其他 ROM 的专有资源。胶囊是视觉控件，不会执行锁屏快捷操作。");
+        lockscreenSelfCheck();
+    }
+
+    /**
+     * In-app diagnosis for "the lockscreen widget still does not appear". The module
+     * records every gate it passes or fails; showing that list here means the user
+     * never has to attach adb to report which step stopped.
+     */
+    private void lockscreenSelfCheck() {
+        title("锁屏自检");
+        toggle("诊断模式：忽略锁屏判定",
+                "开启后只要 SystemUI 挂载了锁屏界面就强行绘制，用来区分「被判定挡住」和「绘制失败」。排查完请关闭",
+                "lockscreen_force_draw", false);
+        LinearLayout box = settingBox();
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView heading = new TextView(this);
+        heading.setText("最近判定记录");
+        heading.setTextColor(ON_SURFACE);
+        heading.setTextSize(15);
+        heading.setTypeface(null, Typeface.BOLD);
+        box.addView(heading);
+        TextView summary = new TextView(this);
+        summary.setTextSize(12);
+        summary.setTextColor(MUTED);
+        summary.setPadding(0, dp(6), 0, 0);
+        box.addView(summary);
+        TextView log = new TextView(this);
+        log.setTextSize(11);
+        log.setTypeface(Typeface.MONOSPACE);
+        log.setTextColor(ON_SURFACE);
+        log.setPadding(0, dp(8), 0, 0);
+        // Long catppuccin-style dumps scroll horizontally instead of wrapping.
+        log.setHorizontallyScrolling(true);
+        box.addView(log, new LinearLayout.LayoutParams(-1, -2));
+        addBox(box);
+        Runnable refresh = () -> {
+            String text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
+            if (text == null || text.trim().isEmpty()) {
+                text = prefs.getString("lockscreen_diag", "");
+            }
+            JSONArray layout = readWidgetLayout();
+            int enabled = 0, supported = 0;
+            for (int i = 0; i < layout.length(); i++) {
+                JSONObject item = layout.optJSONObject(i);
+                if (item == null || !item.optBoolean("enabled", true)) continue;
+                enabled++;
+                String type = item.optString("type", "").trim();
+                if ("clock".equals(type) || "analog".equals(type) || "date".equals(type)
+                        || "calendar".equals(type) || "weather".equals(type)
+                        || "battery".equals(type) || "text".equals(type)
+                        || "pill".equals(type) || "button".equals(type)
+                        || "ring".equals(type)) supported++;
+            }
+            summary.setText("控件总数 " + layout.length() + " · 已启用 " + enabled
+                    + " · 可绘制 " + supported
+                    + " · 功能开关 " + (prefs.getBoolean("lockscreen_widgets_enabled", false) ? "开" : "关"));
+            if (text == null || text.trim().isEmpty()) {
+                log.setText("（还没有记录）\n先确认上面的功能开关已打开、至少添加一个控件，\n然后锁屏一次，再回来点「刷新」。");
+                return;
+            }
+            String[] lines = text.split("\n");
+            int from = Math.max(0, lines.length - 24);
+            StringBuilder builder = new StringBuilder();
+            for (int i = from; i < lines.length; i++) {
+                builder.append(lines[i]).append('\n');
+            }
+            log.setText(builder.toString());
+        };
+        refresh.run();
+        actionCard("刷新自检", "重新读取模块在 SystemUI 里写下的判定记录", refresh);
+        actionCard("复制诊断日志", "把整段记录放进剪贴板，方便贴出来", () -> {
+            String text = OxygenApplication.readRemoteText(this, "lockscreen_diag", "");
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("水 锁屏诊断", text));
+                Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show();
+            }
+        });
+        actionCard("清空记录", "下次锁屏会重新开始记录", () -> {
+            prefs.edit().putString("lockscreen_diag", "").apply();
+            OxygenApplication.syncPreferences(this);
+            refresh.run();
+        });
     }
 
     private void showWidgetPresets(JSONObject item,Runnable done){
