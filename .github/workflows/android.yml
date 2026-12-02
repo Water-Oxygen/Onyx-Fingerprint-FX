@@ -113,7 +113,7 @@ jobs:
           ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'versionName .2.4.22-Release.' app/build.gradle
-          grep -q 'versionCode 92' app/build.gradle
+          grep -q 'versionCode 93' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
