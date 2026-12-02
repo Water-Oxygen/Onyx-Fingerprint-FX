@@ -1,4 +1,4 @@
-name: Build Water 2.4.25-Release APK
+name: Build Water 2.4.26-Release APK
 
 on:
   push:
@@ -21,12 +21,14 @@ jobs:
       - name: Check out source (2.4.24 baseline)
         uses: actions/checkout@v4
 
-      - name: Apply 2.4.25 core patch
+      - name: Apply 2.4.26 patches (v2425 then v2426)
         run: |
           set -e
           test -s v2425_core.patch
+          test -s v2426_core.patch
           git apply v2425_core.patch
-          echo "Applied 2.4.25 core patch"
+          git apply v2426_core.patch
+          echo "Applied 2.4.25 + 2.4.26 core patches"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -68,27 +70,23 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000
           fi
 
-      - name: Validate 2.4.25 build
+      - name: Validate 2.4.26 build
         run: |
           set -e
-          grep -q 'versionCode 96' app/build.gradle
-          grep -q 'versionName .2.4.25-Release.' app/build.gradle
-          grep -q 'Build 96' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'rememberFakeNrController' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'refreshTelephonyIcons' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'updateTelephony' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'computeBatteryRingColor' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'isBoltPaintField' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'boltGold' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'statusbar_icon_tint_bolt_color' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'safe_defaults_v40' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'versionCode 97' app/build.gradle
+          grep -q 'versionName .2.4.26-Release.' app/build.gradle
+          grep -q 'Build 97' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'hookStatusBarMobileType' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'isLteRatIcon' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'resolveRatIconIds' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'ic_5g_mobiledata' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'tintBatteryViewPaints' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'ALWAYS level-based' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'showColorPicker' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'hueGradient' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '充电闪电颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           test "$(cat app/src/main/resources/META-INF/xposed/java_init.list | tr -d '\r\n')" = "com.example.fingerprintfx.FingerprintFxEntry"
-          echo "2.4.25 validation passed"
+          echo "2.4.26 validation passed"
 
-      - name: Build Water 2.4.25-Release APK
+      - name: Build Water 2.4.26-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Verify APK structure
@@ -103,8 +101,8 @@ jobs:
           test "$ENTRY" = "com.example.fingerprintfx.FingerprintFxEntry"
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.25-Release'"
-          echo "Water 2.4.25-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.26-Release'"
+          echo "Water 2.4.26-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -117,7 +115,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.25-Release-API102
+          name: Water-2.4.26-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -125,18 +123,18 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.25
-          name: Water 2.4.25-Release
+          tag_name: v2.4.26
+          name: Water 2.4.26-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.25-Release · Build 96
+            ## Water 2.4.26-Release · Build 97
 
             仅面向类原生（AOSP / LineageOS / crDroid），完全不考虑国产 UI。
 
-            - **假 5G 按 AOSP 类原生源码重做**：hook `MobileSignalController.getIconKey()` 返回原生 `5G` / `5G_Plus` 图标键，切换模式后主动触发 `updateTelephony()` 立即刷新，无需等待调制解调器事件。
-            - **电量三层分离染色**：圆圈按电量从低到高动态变色，充电闪电⚡固定金色（默认 `#FFFFD54A`，可自定义），百分比数字保持系统原色不参与染色；电量变化与插拔充电器均即时刷新。
-            - **可视化调色板**：所有颜色设置从「手输 #AARRGGBB」改为 HSV 滑杆 + 16 色预设色板 + HEX 输入，实时预览，点选即用。
+            - **修复假 5G 图标仍显示 LTE**：照搬成熟模块（Fake_5G_icon / MobileIconChanger）的图标替换思路，新增 hook `StatusBarMobileView.applyMobileState`，把状态栏网络类型图标 `ic_lte_mobiledata` 直接换成系统原生 `ic_5g_mobiledata`（5G+ 用 `ic_5g_plus_mobiledata`），由 SystemUI 自己绘制原生 5G 图标。之前只改了信号强度图标组，没碰这个独立的 RAT 图标，所以一直显示 LTE。
+            - **修复电量圆圈染成白色**：圆圈现在始终按电量从低到高渐变（低红→中黄→高绿），不再因「动态染色」开关没开而退回白色；充电闪电⚡固定金色，百分比数字不染；同时支持类原生圆形电池（自定义 View 分层 Paint）。
+            - 保留 2.4.25 的可视化调色板（HSV + 预设色 + HEX）。
 
             由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建。
           files: app/build/outputs/apk/debug/*.apk
