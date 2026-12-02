@@ -1,0 +1,310 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index a76616c..1f7540e 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -28,8 +28,8 @@ android {
+         applicationId 'com.example.fingerprintfx'
+         minSdk 30
+         targetSdk 30
+-        versionCode 97
+-        versionName '2.4.26-Release'
++        versionCode 98
++        versionName '2.4.27-Release'
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+index 0b68991..0ce2b6f 100644
+--- a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
++++ b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+@@ -135,6 +135,9 @@ public class FingerprintFxEntry extends XposedModule {
+     // so it also works on LineageOS/crDroid that keep the AOSP names.
+     private static volatile int rat5gIconId;
+     private static volatile int rat5gPlusIconId;
++    // 2.4.27: pre-resolved set of LTE/4G RAT drawable ids. Matching by id (not
++    // only by entry-name substring) is robust even when a ROM renames glyphs.
++    private static volatile int[] ratLteIconIds = new int[0];
+     // 2.4.25: separate battery paints. AOSP's BatteryMeterDrawableBase draws the
+     // ring with mFramePaint/mBatteryPaint and the charging bolt with mBoltPaint.
+     private static final java.util.Map<android.graphics.drawable.Drawable, Boolean> tintedBatteryDrawables =
+@@ -195,6 +198,7 @@ public class FingerprintFxEntry extends XposedModule {
+                 hookFakeNrLabel(loader);
+                 hookFakeNrSystem(loader);
+                 hookStatusBarMobileType(loader);
++                hookMobileTypeImageSwap(loader);
+                 refreshFakeNrCache();
+ 
+                 hookSuperIslandMedia(loader);
+@@ -1624,7 +1628,7 @@ public class FingerprintFxEntry extends XposedModule {
+                             .intercept(chain -> {
+                                 int mode = fakeNrSystemMode;
+                                 if (mode == 0) return chain.proceed();
+-                                return mode == 4 ? 4 : 3;
++                                return fakeNrPlus(mode) ? 4 : 3;
+                             });
+                     hooked++;
+                 } catch (Throwable ignored) { }
+@@ -1660,7 +1664,7 @@ public class FingerprintFxEntry extends XposedModule {
+                                     if (self != null) rememberFakeNrController(self);
+                                     int mode = fakeNrSystemMode;
+                                     if (mode == 0) return chain.proceed();
+-                                    return mode == 4 ? "5G_Plus" : "5G";
++                                    return fakeNrPlus(mode) ? "5G_Plus" : "5G";
+                                 });
+                         hooked++;
+                     } catch (Throwable ignored) { }
+@@ -1834,7 +1838,7 @@ public class FingerprintFxEntry extends XposedModule {
+                                     if (rat5gIconId == 0 || rat5gPlusIconId == 0) {
+                                         resolveRatIconIds(res);
+                                     }
+-                                    int target = (mode == 4 ? rat5gPlusIconId : rat5gIconId);
++                                    int target = (fakeNrPlus(mode) ? rat5gPlusIconId : rat5gIconId);
+                                     if (target != 0 && target != currentId) {
+                                         fTypeId.setInt(state, target);
+                                         args[0] = state;
+@@ -1855,28 +1859,138 @@ public class FingerprintFxEntry extends XposedModule {
+         Log.i(TAG, "Fake NR RAT-icon hooks installed=" + hooked);
+     }
+ 
+-    /** True when a drawable resource id names the LTE / LTE+ / 4G RAT glyph. */
++    /**
++     * 2.4.27: non-system fake 5G, modelled on the well-known MobileIconChanger
++     * module. The telephony-framework hook above needs the `android`/`phone`
++     * LSPosed scope (many users only enable SystemUI), so it can silently do
++     * nothing. This path lives entirely inside the SystemUI scope: it intercepts
++     * every ImageView.setImageResource / setImageIcon call and, when the resource
++     * is SystemUI's LTE/4G RAT glyph, swaps in SystemUI's OWN stock 5G drawable.
++     * Whatever icon key or Icon object the ROM computes, the pixels we draw are
++     * the 5G glyph, so both live status bar and screenshots show 5G.
++     */
++    private void hookMobileTypeImageSwap(ClassLoader loader) {
++        int hooked = 0;
++        try {
++            for (Method m : android.widget.ImageView.class.getDeclaredMethods()) {
++                String name = m.getName();
++                Class<?>[] p = m.getParameterTypes();
++                boolean isRes = "setImageResource".equals(name)
++                        && p.length == 1 && p[0] == int.class;
++                boolean isIcon = "setImageIcon".equals(name)
++                        && p.length == 1 && p[0] == android.graphics.drawable.Icon.class;
++                if (!isRes && !isIcon) continue;
++                final boolean resVariant = isRes;
++                try {
++                    m.setAccessible(true);
++                    hook(m).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
++                            .intercept(chain -> {
++                                try {
++                                    int mode = fakeNrSystemMode;
++                                    if (mode == 0) return chain.proceed();
++                                    Object self = chain.getThisObject();
++                                    if (!(self instanceof android.view.View)) return chain.proceed();
++                                    android.content.res.Resources res =
++                                            ((android.view.View) self).getResources();
++                                    if (res == null) return chain.proceed();
++                                    Object[] args = chain.getArgs().toArray();
++                                    if (args.length < 1) return chain.proceed();
++                                    int currentId;
++                                    if (resVariant) {
++                                        if (!(args[0] instanceof Integer)) return chain.proceed();
++                                        currentId = (Integer) args[0];
++                                    } else {
++                                        if (!(args[0] instanceof android.graphics.drawable.Icon))
++                                            return chain.proceed();
++                                        currentId = ((android.graphics.drawable.Icon) args[0]).getResId();
++                                    }
++                                    // Only the mobile RAT glyph (ic_lte_mobiledata /
++                                    // ic_4g_mobiledata ...). Name match is enough: these
++                                    // drawables are exclusive to the network-type slot, and
++                                    // checking the parent here would miss icons set before
++                                    // the view is attached.
++                                    if (!isLteRatIcon(currentId, res)) return chain.proceed();
++                                    if (rat5gIconId == 0 || rat5gPlusIconId == 0) {
++                                        resolveRatIconIds(res);
++                                    }
++                                    int target = fakeNrPlus(mode) && rat5gPlusIconId != 0
++                                            ? rat5gPlusIconId : rat5gIconId;
++                                    if (target == 0 || target == currentId) return chain.proceed();
++                                    if (resVariant) {
++                                        args[0] = target;
++                                    } else {
++                                        android.content.Context ctx =
++                                                ((android.view.View) self).getContext();
++                                        if (ctx == null) return chain.proceed();
++                                        args[0] = android.graphics.drawable.Icon
++                                                .createWithResource(ctx, target);
++                                    }
++                                    return chain.proceed(args);
++                                } catch (Throwable ignored) {
++                                    return chain.proceed();
++                                }
++                            });
++                    hooked++;
++                } catch (Throwable ignored) { }
++            }
++        } catch (Throwable error) {
++            Log.w(TAG, "fake NR image-swap hook unavailable", error);
++        }
++        installedHooks += hooked;
++        LockscreenDiag.record(remotePrefs, "fake 5G image-swap (non-system) hooks=" + hooked);
++        Log.i(TAG, "Fake NR image-swap hooks installed=" + hooked);
++    }
++
++    /** Setting stores 0=off, 1=5G, 2=5G+ (older builds also used 3/4). */
++    private static boolean fakeNrPlus(int mode) {
++        return mode == 2 || mode == 4;
++    }
++
++    /** True when a drawable resource id is the LTE / LTE+ / 4G RAT glyph. */
+     private static boolean isLteRatIcon(int resId, android.content.res.Resources res) {
+         if (resId == 0 || res == null) return false;
++        // Prefer the pre-resolved exact id set: robust against renamed glyphs.
++        int[] ids = ratLteIconIds;
++        for (int id : ids) if (id == resId) return true;
+         try {
+             String name = res.getResourceEntryName(resId);
+             String n = name.toLowerCase(java.util.Locale.ROOT);
++            // "5g" glyphs must never be rewritten; only lte/4g (or the generic
++            // mobiledata family without 5g) count as a source RAT icon.
++            if (n.contains("5g") || n.contains("nr")) return false;
+             return n.contains("lte") || n.contains("4g");
+         } catch (Throwable ignored) {
+             return false;
+         }
+     }
+ 
+-    /** Resolve SystemUI's stock 5G glyph resource ids by entry name. */
++    /** Resolve SystemUI's stock 5G/4G glyph resource ids by entry name. */
+     private static void resolveRatIconIds(android.content.res.Resources res) {
+         if (res == null) return;
+-        String[] plusNames = {"ic_5g_plus_mobiledata", "stat_sys_5g_plus"};
+-        String[] names = {"ic_5g_mobiledata", "stat_sys_5g"};
++        String[] plusNames = {"ic_5g_plus_mobiledata", "stat_sys_5g_plus",
++                "ic_5g_plus", "stat_sys_signal_5g_plus"};
++        String[] names = {"ic_5g_mobiledata", "stat_sys_5g", "ic_5g",
++                "stat_sys_signal_5g"};
+         rat5gPlusIconId = resolveAnyDrawable(res, "com.android.systemui", plusNames);
+         rat5gIconId = resolveAnyDrawable(res, "com.android.systemui", names);
+         if (rat5gIconId == 0) rat5gIconId = rat5gPlusIconId;
++        // Resolve the LTE/4G source ids too, so detection is id-based and not
++        // dependent on getResourceEntryName matching a fixed naming scheme.
++        String[] lteNames = {"ic_lte_mobiledata", "ic_lte_plus_mobiledata",
++                "ic_lte_4g_mobiledata", "ic_4g_mobiledata", "ic_4g_plus_mobiledata",
++                "stat_sys_lte", "stat_sys_lte_plus", "stat_sys_4g"};
++        java.util.ArrayList<Integer> found = new java.util.ArrayList<>();
++        for (String name : lteNames) {
++            try {
++                int id = res.getIdentifier(name, "drawable", "com.android.systemui");
++                if (id != 0) found.add(id);
++            } catch (Throwable ignored) { }
++        }
++        int[] arr = new int[found.size()];
++        for (int i = 0; i < found.size(); i++) arr[i] = found.get(i);
++        ratLteIconIds = arr;
+         LockscreenDiag.record(remotePrefs, "5G RAT ids 5g=" + rat5gIconId
+-                + " 5gplus=" + rat5gPlusIconId);
++                + " 5gplus=" + rat5gPlusIconId + " lteIds=" + found.size());
+     }
+ 
+     private static int resolveAnyDrawable(android.content.res.Resources res,
+@@ -2163,8 +2277,14 @@ public class FingerprintFxEntry extends XposedModule {
+                 || hasViewType(view, "battery.Battery");
+         if (!batteryMeter) return;
+         boolean enabled = prefs.getBoolean("statusbar_icon_tint_enabled", false);
++        // 2.4.27: back to the classic whole-drawable tint. The 2.4.25/2.4.26
++        // per-Paint split (ring recolour + separate gold bolt) rendered as a
++        // white/blank circle on several AOSP-derived builds because those ROMs
++        // do not expose the expected Paint fields. A single SRC_IN filter on the
++        // ImageView drawable colours the ring AND the charging bolt together
++        // (the "old" behaviour the user asked to restore), and still leaves the
++        // sibling percentage TextView untouched.
+         Integer ring = enabled ? computeBatteryRingColor() : null;
+-        boolean charging = enabled && statusBarBatteryCharging;
+         ArrayList<View> q = new ArrayList<>();
+         q.add(view);
+         for (int i = 0; i < q.size() && i < 24; i++) {
+@@ -2172,38 +2292,23 @@ public class FingerprintFxEntry extends XposedModule {
+             if (cur instanceof ImageView) {
+                 android.graphics.drawable.Drawable dr = ((ImageView) cur).getDrawable();
+                 if (dr != null) {
+-                    boolean paints = tintBatteryDrawablePaints(dr, ring, charging);
+                     tintedBatteryDrawables.put(dr, Boolean.TRUE);
+-                    if (!paints) {
+-                        // Fallback for drawables that do not expose Paints: a whole
+-                        // drawable filter still leaves the sibling TextView (the
+-                        // percentage) untouched, which is the important guarantee.
+-                        if (ring == null) {
+-                            android.graphics.PorterDuffColorFilter orig = originalBatteryCircleFilters.get(dr);
+-                            if (orig != null) dr.setColorFilter(orig);
+-                        } else {
+-                            if (!originalBatteryCircleFilters.containsKey(dr)) {
+-                                android.graphics.ColorFilter cf = dr.getColorFilter();
+-                                originalBatteryCircleFilters.put(dr,
+-                                        cf instanceof android.graphics.PorterDuffColorFilter
+-                                                ? (android.graphics.PorterDuffColorFilter) cf : null);
+-                            }
+-                            dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
+-                                    ring, android.graphics.PorterDuff.Mode.SRC_IN));
+-                        }
+-                    } else if (ring == null) {
+-                        // Tint just switched off: drop any coarse filter too.
+-                        android.graphics.PorterDuffColorFilter orig = originalBatteryCircleFilters.get(dr);
++                    if (ring == null) {
++                        android.graphics.PorterDuffColorFilter orig =
++                                originalBatteryCircleFilters.get(dr);
+                         if (orig != null) dr.setColorFilter(orig);
++                    } else {
++                        if (!originalBatteryCircleFilters.containsKey(dr)) {
++                            android.graphics.ColorFilter cf = dr.getColorFilter();
++                            originalBatteryCircleFilters.put(dr,
++                                    cf instanceof android.graphics.PorterDuffColorFilter
++                                            ? (android.graphics.PorterDuffColorFilter) cf : null);
++                        }
++                        dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
++                                ring, android.graphics.PorterDuff.Mode.SRC_IN));
+                     }
+                 }
+             }
+-            // Custom circular battery: Paints live on the View itself, not an
+-            // ImageView drawable. Text paints are skipped inside the helper so
+-            // the percentage number is still left untouched.
+-            if (!(cur instanceof ImageView) && !(cur instanceof android.widget.TextView)) {
+-                tintBatteryViewPaints(cur, ring, charging);
+-            }
+             // Deliberately do NOT touch TextView children (the percentage number).
+             if (cur instanceof android.view.ViewGroup) {
+                 android.view.ViewGroup g = (android.view.ViewGroup) cur;
+@@ -2217,29 +2322,25 @@ public class FingerprintFxEntry extends XposedModule {
+         android.content.SharedPreferences prefs = remotePrefs;
+         if (prefs == null) return;
+         boolean enabled = prefs.getBoolean("statusbar_icon_tint_enabled", false);
++        // 2.4.27: whole-drawable SRC_IN tint only (ring + bolt together), no
++        // per-Paint surgery — see applyBatteryCircleTint.
+         Integer ring = enabled ? computeBatteryRingColor() : null;
+-        boolean charging = enabled && statusBarBatteryCharging;
+         if (!enabled) {
+-            restoreBatteryDrawablePaints();
+             synchronized (originalBatteryCircleFilters) {
+                 for (java.util.Map.Entry<android.graphics.drawable.Drawable,
+                         android.graphics.PorterDuffColorFilter> e : originalBatteryCircleFilters.entrySet()) {
+                     try { e.getKey().setColorFilter(e.getValue()); } catch (Throwable ignored) { }
+                 }
+             }
+-        } else {
++        } else if (ring != null) {
+             java.util.ArrayList<android.graphics.drawable.Drawable> copy;
+             synchronized (tintedBatteryDrawables) {
+                 copy = new java.util.ArrayList<>(tintedBatteryDrawables.keySet());
+             }
+             for (android.graphics.drawable.Drawable dr : copy) {
+                 if (dr == null) continue;
+-                // Remember whether this drawable needed the coarse filter last time.
+-                boolean paints = tintBatteryDrawablePaints(dr, ring, charging);
+-                if (!paints) {
+-                    dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
+-                            ring, android.graphics.PorterDuff.Mode.SRC_IN));
+-                }
++                dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
++                        ring, android.graphics.PorterDuff.Mode.SRC_IN));
+             }
+         }
+         // Also rescan roots so newly-attached battery views are picked up.
