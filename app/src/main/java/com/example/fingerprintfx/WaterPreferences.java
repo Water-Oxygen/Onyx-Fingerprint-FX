@@ -143,6 +143,22 @@ final class WaterPreferences {
             absentInt(editor, prefs, "lockscreen_widget_outline_width", 2);
             editor.putBoolean("safe_defaults_v34", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v36", false)) {
+            // 2.4.21: status-bar icon tinting (disabled by default).
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "statusbar_icon_tint_enabled", false);
+            absentString(editor, prefs, "statusbar_icon_tint_color", "#FFFFFFFF");
+            absent(editor, prefs, "statusbar_icon_tint_dynamic", false);
+            absentString(editor, prefs, "statusbar_icon_tint_low_color", "#FFF44336");
+            absentString(editor, prefs, "statusbar_icon_tint_mid_color", "#FFFFC107");
+            absentString(editor, prefs, "statusbar_icon_tint_high_color", "#FF4CAF50");
+            absentInt(editor, prefs, "statusbar_icon_tint_low_at", 20);
+            absentInt(editor, prefs, "statusbar_icon_tint_high_at", 80);
+            absent(editor, prefs, "statusbar_icon_tint_smooth", true);
+            absentString(editor, prefs, "statusbar_icon_tint_charging_color", "#FF4CAF50");
+            absent(editor, prefs, "statusbar_icon_tint_charge_follows", false);
+            editor.putBoolean("safe_defaults_v36", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

@@ -101,6 +101,11 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile Method sidebarCancelMethod;
     private static volatile MotionEvent sidebarLastEvent;
     private static volatile Runnable sidebarHoldRunnable;
+    // 2.4.21: cached battery state for status-bar icon dynamic tinting. Filled by a
+    // sticky ACTION_BATTERY_CHANGED receiver in SystemUI, read by the getTint hook.
+    private static volatile int statusBarBatteryLevel = -1;
+    private static volatile boolean statusBarBatteryCharging = false;
+    private static volatile android.content.BroadcastReceiver statusBarBatteryReceiver;
     private String targetPackage;
     private int installedHooks;
 
@@ -150,6 +155,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookLockscreenWindowLifecycle(loader);
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
+                hookStatusBarIconTint(loader);
 
                 hookSuperIslandMedia(loader);
                 hookSuperIslandNotifications(loader);
@@ -244,6 +250,7 @@ public class FingerprintFxEntry extends XposedModule {
             // from inside a WindowManagerGlobal.addView intercept would re-enter it.
             Runnable init = () -> {
                 registerSystemUiScreenReceiver(safe);
+                registerStatusBarBatteryReceiver(safe);
                 LockscreenWidgetComposer.onSystemUiReady(safe, remotePrefs);
                 Log.i(TAG, "Diagnostic bridge bootstrapped from the SystemUI view tree");
             };
@@ -1425,6 +1432,175 @@ public class FingerprintFxEntry extends XposedModule {
             current = parent instanceof View ? (View) parent : null;
         }
         return false;
+    }
+
+    /**
+     * 2.4.21: status-bar icon tinting, modelled on crdroid / AOSP.
+     *
+     * Every status-bar icon routes its colour through the single static hub
+     * DarkIconDispatcher.getTint(area, view, defaultTint): the clock (Clock),
+     * system icons (StatusBarIconView), signal/WiFi (StatusBarMobileView /
+     * StatusBarWifiView), the battery meter (BatteryMeterView) and notification
+     * icons all receive their tint from it. Hooking this one method therefore
+     * covers ALL icons uniformly, and because it sits at the source of the
+     * system's tint redistribution, the custom colour survives app switches,
+     * shade pulls, light/dark changes and wallpaper updates -- the exact cases
+     * where a one-shot colour setter used to be overwritten ("no effect").
+     *
+     * When the feature is OFF the original result is returned untouched, so
+     * system behaviour is bit-for-bit unchanged. Static methods have no
+     * thisObject; all data comes from the argument list.
+     */
+    private void hookStatusBarIconTint(ClassLoader loader) {
+        String[] classNames = new String[]{
+                "com.android.systemui.plugins.DarkIconDispatcher",
+                "com.android.systemui.statusbar.policy.DarkIconDispatcher"
+        };
+        int hooked = 0;
+        for (String className : classNames) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!"getTint".equals(method.getName())) continue;
+                    if (!java.lang.reflect.Modifier.isStatic(method.getModifiers())) continue;
+                    Class<?> ret = method.getReturnType();
+                    if (ret != int.class && ret != Integer.class) continue;
+                    Class<?>[] params = method.getParameterTypes();
+                    if (params.length < 2) continue;
+                    boolean hasView = false;
+                    for (Class<?> p : params) if (View.class.isAssignableFrom(p)) { hasView = true; break; }
+                    if (!hasView) continue;
+                    try {
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    Object raw = chain.proceed();
+                                    try {
+                                        Integer tint = computeStatusBarIconTint();
+                                        return tint == null ? raw : tint;
+                                    } catch (Throwable ignored) {
+                                        return raw;
+                                    }
+                                });
+                        hooked++;
+                    } catch (Throwable methodError) {
+                        log(Log.WARN, TAG, "Cannot hook " + className + ".getTint", methodError);
+                    }
+                }
+            } catch (Throwable ignored) {
+                // This ROM does not expose this DarkIconDispatcher class name; fine.
+            }
+        }
+        installedHooks += hooked;
+        LockscreenDiag.record(remotePrefs,
+                "statusbar icon tint: DarkIconDispatcher.getTint hooks=" + hooked);
+        Log.i(TAG, "Statusbar icon tint getTint hooks installed=" + hooked);
+    }
+
+    /**
+     * Returns the tint to force onto all status-bar icons, or null when the
+     * feature is disabled (the hook then keeps the system's original colour).
+     */
+    private static Integer computeStatusBarIconTint() {
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return null;
+        try {
+            boolean dynamic = prefs.getBoolean("statusbar_icon_tint_dynamic", false);
+            if (!dynamic) {
+                return parseColorSafe(prefs.getString("statusbar_icon_tint_color", "#FFFFFFFF"));
+            }
+            int chargeColor = parseColorSafe(
+                    prefs.getString("statusbar_icon_tint_charging_color", "#FF4CAF50"));
+            if (statusBarBatteryCharging
+                    && !prefs.getBoolean("statusbar_icon_tint_charge_follows", false)) {
+                return chargeColor;
+            }
+            int level = statusBarBatteryLevel;
+            if (level < 0) level = readBatteryLevelNow();
+            int low = parseColorSafe(prefs.getString("statusbar_icon_tint_low_color", "#FFF44336"));
+            int mid = parseColorSafe(prefs.getString("statusbar_icon_tint_mid_color", "#FFFFC107"));
+            int high = parseColorSafe(prefs.getString("statusbar_icon_tint_high_color", "#FF4CAF50"));
+            int lowAt = prefs.getInt("statusbar_icon_tint_low_at", 20);
+            int highAt = prefs.getInt("statusbar_icon_tint_high_at", 80);
+            boolean smooth = prefs.getBoolean("statusbar_icon_tint_smooth", true);
+            if (!smooth) return level <= lowAt ? low : (level < highAt ? mid : high);
+            // Midpoint ramp (same as the lockscreen battery tile 2.4.16): no dead
+            // zone at either end, every 1% step is visible, both sliders matter.
+            float midPoint = Math.max(1f, Math.min(99f, (lowAt + highAt) / 2f));
+            float t = level <= midPoint ? (level / midPoint) * 0.5f
+                    : 0.5f + ((level - midPoint) / Math.max(1f, 100f - midPoint)) * 0.5f;
+            t = Math.max(0f, Math.min(1f, t));
+            return t <= 0.5f ? lerpHsv(low, mid, t * 2f) : lerpHsv(mid, high, (t - 0.5f) * 2f);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int parseColorSafe(String value) {
+        try { return android.graphics.Color.parseColor(value); }
+        catch (Throwable ignored) { return 0xFFFFFFFF; }
+    }
+
+    /** HSV interpolation keeps saturated colours (no muddy grey mid-transition). */
+    private static int lerpHsv(int a, int b, float t) {
+        float[] ha = new float[3], hb = new float[3];
+        android.graphics.Color.colorToHSV(a, ha);
+        android.graphics.Color.colorToHSV(b, hb);
+        float dh = hb[0] - ha[0];
+        if (dh > 180f) dh -= 360f; else if (dh < -180f) dh += 360f;
+        float h = (ha[0] + dh * t) % 360f;
+        if (h < 0) h += 360f;
+        float[] hsv = {h, ha[1] + (hb[1] - ha[1]) * t, ha[2] + (hb[2] - ha[2]) * t};
+        int rgb = android.graphics.Color.HSVToColor(hsv);
+        int aa = Math.round(((a >>> 24) & 0xFF)
+                + (((b >>> 24) & 0xFF) - ((a >>> 24) & 0xFF)) * t);
+        return (aa << 24) | (rgb & 0x00FFFFFF);
+    }
+
+    private static void registerStatusBarBatteryReceiver(Context context) {
+        if (context == null || statusBarBatteryReceiver != null) return;
+        synchronized (FingerprintFxEntry.class) {
+            if (statusBarBatteryReceiver != null) return;
+            try {
+                android.content.BroadcastReceiver receiver = new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(Context c, android.content.Intent intent) {
+                        applyBatteryIntent(intent);
+                    }
+                };
+                android.content.Intent sticky = context.registerReceiver(receiver,
+                        new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                if (sticky != null) applyBatteryIntent(sticky);
+                statusBarBatteryReceiver = receiver;
+            } catch (Throwable error) {
+                Log.w(TAG, "Statusbar battery receiver unavailable", error);
+            }
+        }
+    }
+
+    private static void applyBatteryIntent(android.content.Intent intent) {
+        if (intent == null) return;
+        try {
+            int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+            if (level >= 0 && scale > 0) {
+                statusBarBatteryLevel = Math.round(level * 100f / scale);
+            }
+            int plugged = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
+            statusBarBatteryCharging = plugged != 0;
+        } catch (Throwable ignored) { }
+    }
+
+    private static int readBatteryLevelNow() {
+        try {
+            if (appContext == null) return 50;
+            android.os.BatteryManager bm = (android.os.BatteryManager)
+                    appContext.getSystemService(Context.BATTERY_SERVICE);
+            if (bm == null) return 50;
+            int q = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+            return (q >= 0 && q <= 100) ? q : 50;
+        } catch (Throwable ignored) {
+            return 50;
+        }
     }
 
     private void hookSystemUiCustomization(ClassLoader loader) {

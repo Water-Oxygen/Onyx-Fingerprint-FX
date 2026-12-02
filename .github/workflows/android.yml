@@ -1,4 +1,4 @@
-name: Build Water 2.4.20-Release APK
+name: Build Water 2.4.21-Release APK
 
 on:
   push:
@@ -112,8 +112,8 @@ jobs:
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.20-Release.' app/build.gradle
-          grep -q 'versionCode 91' app/build.gradle
+          grep -q 'versionName .2.4.21-Release.' app/build.gradle
+          grep -q 'versionCode 92' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -409,9 +409,19 @@ jobs:
           grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Build 91' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Build 92' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.21: status-bar icon tinting via DarkIconDispatcher.getTint
+          grep -q 'hookStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'plugins.DarkIconDispatcher' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'statusbar.policy.DarkIconDispatcher' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'computeStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'registerStatusBarBatteryReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'statusBarIconTintSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'statusbar_icon_tint_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'safe_defaults_v36' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q '状态栏图标染色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.20-Release APK
+      - name: Build Water 2.4.21-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -430,8 +440,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.20-Release'"
-          echo "Water 2.4.20-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.21-Release'"
+          echo "Water 2.4.21-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -444,7 +454,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.20-Release-API102
+          name: Water-2.4.21-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -452,14 +462,22 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.20
-          name: Water 2.4.20-Release
+          tag_name: v2.4.21
+          name: Water 2.4.21-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.20-Release · Build 91
+            ## Water 2.4.21-Release · Build 92
 
             ### 更新日志
+            - **状态栏图标染色**（2.4.21）：首页新增入口，可给状态栏所有图标统一改色——
+              移动数据 / LTE、信号三角、WiFi、电量圆环与百分比、数据箭头、通知图标等。
+              参考 crdroid / AOSP 源码，在 `DarkIconDispatcher.getTint()` 统一染色入口改色，
+              位于系统 tint 重分发链路源头，切应用、下拉、亮暗切换后立即生效，
+              解决以往「调了跟没调一样」的覆盖问题；默认关闭，关闭即恢复系统原色。
+            - **按电量动态调色**（2.4.21）：低 / 中 / 高三档色与阈值可调，
+              HSV 平滑插值不发灰；充电时可单独指定颜色，也可继续跟随电量。
+              电量数据由 SystemUI 的 sticky 电池广播维护。
             - **删除音量条透明化功能与其设置板块**（2.4.20）：实测根本不能用，
               首页卡片、设置页、SystemUI 侧全部识别与绘制逻辑、默认配置项、
               相关 CI 断言和文档一并移除，不留死代码；系统音量面板完全交回系统管理。
@@ -590,7 +608,7 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.20-Release / Build 91。
+            - 包名、版本名、tag 统一为 2.4.21-Release / Build 92。
 
             ### 说明
             方向键、精确输入坐标尺寸、控件层级、布局 JSON 复制 / 导入、
