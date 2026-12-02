@@ -1,0 +1,254 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index 6ef35d4..a76616c 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -28,8 +28,8 @@ android {
+         applicationId 'com.example.fingerprintfx'
+         minSdk 30
+         targetSdk 30
+-        versionCode 96
+-        versionName '2.4.25-Release'
++        versionCode 97
++        versionName '2.4.26-Release'
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+index cf3e70f..0b68991 100644
+--- a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
++++ b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+@@ -129,6 +129,12 @@ public class FingerprintFxEntry extends XposedModule {
+             java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+     private static volatile Method fakeNrUpdateMethod;
+     private static volatile int fakeNrLastAppliedMode = -1;
++    // 2.4.26: resolved drawable resource ids for the RAT (network-type) icon.
++    // AOSP 11 SystemUI: TelephonyIcons.ICON_5G = R.drawable.ic_5g_mobiledata,
++    // ICON_LTE = R.drawable.ic_lte_mobiledata. Resolved at runtime by entry name
++    // so it also works on LineageOS/crDroid that keep the AOSP names.
++    private static volatile int rat5gIconId;
++    private static volatile int rat5gPlusIconId;
+     // 2.4.25: separate battery paints. AOSP's BatteryMeterDrawableBase draws the
+     // ring with mFramePaint/mBatteryPaint and the charging bolt with mBoltPaint.
+     private static final java.util.Map<android.graphics.drawable.Drawable, Boolean> tintedBatteryDrawables =
+@@ -188,6 +194,7 @@ public class FingerprintFxEntry extends XposedModule {
+                 hookStatusBarIconTint(loader);
+                 hookFakeNrLabel(loader);
+                 hookFakeNrSystem(loader);
++                hookStatusBarMobileType(loader);
+                 refreshFakeNrCache();
+ 
+                 hookSuperIslandMedia(loader);
+@@ -1772,6 +1779,117 @@ public class FingerprintFxEntry extends XposedModule {
+         return (label == null || label.length() == 0) ? "5G" : label;
+     }
+ 
++    /**
++     * 2.4.26: replace the status-bar RAT ("LTE"/"4G") icon with the stock 5G icon.
++     *
++     * This is the approach used by the well-known Fake_5G_icon / MobileIconChanger
++     * modules: SystemUI renders the network-type glyph as an ImageView whose
++     * resource is MobileIconState.typeId (ic_lte_mobiledata / ic_lte_plus_mobiledata).
++     * AOSP 11 StatusBarMobileView.applyMobileState(MobileIconState) pushes that
++     * state into mMobileType.setImageResource(state.typeId). Our getIconKey hook
++     * only changed the *signal-strength* icon group, never this separate RAT icon —
++     * which is why the status bar still read "LTE". Here we rewrite state.typeId
++     * right before applyMobileState consumes it, so SystemUI draws its OWN 5G
++     * glyph (correct colour, content-description and spacing) with no resource
++     * hooking (libxposed 102 has no XResources hook).
++     */
++    private void hookStatusBarMobileType(ClassLoader loader) {
++        int hooked = 0;
++        try {
++            Class<?> stateType = loader.loadClass(
++                    "com.android.systemui.statusbar.policy.MobileIconState");
++            java.lang.reflect.Field typeIdField = null;
++            Class<?> walk = stateType;
++            while (walk != null && walk != Object.class) {
++                try { typeIdField = walk.getDeclaredField("typeId"); break; }
++                catch (Throwable ignored) { walk = walk.getSuperclass(); }
++            }
++            if (typeIdField != null) typeIdField.setAccessible(true);
++
++            final java.lang.reflect.Field fTypeId = typeIdField;
++            Class<?> viewType = loader.loadClass(
++                    "com.android.systemui.statusbar.StatusBarMobileView");
++            for (Method method : viewType.getDeclaredMethods()) {
++                if (!"applyMobileState".equals(method.getName())) continue;
++                Class<?>[] params = method.getParameterTypes();
++                if (params.length != 1) continue;
++                try {
++                    method.setAccessible(true);
++                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
++                            .intercept(chain -> {
++                                try {
++                                    int mode = fakeNrSystemMode;
++                                    if (mode == 0 || fTypeId == null) return chain.proceed();
++                                    Object[] args = chain.getArgs().toArray();
++                                    if (args.length == 0 || args[0] == null) return chain.proceed();
++                                    Object self = chain.getThisObject();
++                                    android.content.res.Resources res =
++                                            (self instanceof android.view.View)
++                                                    ? ((android.view.View) self).getResources() : null;
++                                    if (res == null) return chain.proceed();
++                                    Object state = args[0];
++                                    int currentId = fTypeId.getInt(state);
++                                    // Only rewrite an LTE/4G RAT icon; leave 2G/3G/5G alone.
++                                    if (!isLteRatIcon(currentId, res)) return chain.proceed();
++                                    if (rat5gIconId == 0 || rat5gPlusIconId == 0) {
++                                        resolveRatIconIds(res);
++                                    }
++                                    int target = (mode == 4 ? rat5gPlusIconId : rat5gIconId);
++                                    if (target != 0 && target != currentId) {
++                                        fTypeId.setInt(state, target);
++                                        args[0] = state;
++                                    }
++                                    return chain.proceed(args);
++                                } catch (Throwable ignored) {
++                                    return chain.proceed();
++                                }
++                            });
++                    hooked++;
++                } catch (Throwable ignored) { }
++            }
++        } catch (Throwable error) {
++            Log.w(TAG, "fake NR mobile-type hook unavailable", error);
++        }
++        installedHooks += hooked;
++        LockscreenDiag.record(remotePrefs, "fake 5G RAT-icon hooks=" + hooked);
++        Log.i(TAG, "Fake NR RAT-icon hooks installed=" + hooked);
++    }
++
++    /** True when a drawable resource id names the LTE / LTE+ / 4G RAT glyph. */
++    private static boolean isLteRatIcon(int resId, android.content.res.Resources res) {
++        if (resId == 0 || res == null) return false;
++        try {
++            String name = res.getResourceEntryName(resId);
++            String n = name.toLowerCase(java.util.Locale.ROOT);
++            return n.contains("lte") || n.contains("4g");
++        } catch (Throwable ignored) {
++            return false;
++        }
++    }
++
++    /** Resolve SystemUI's stock 5G glyph resource ids by entry name. */
++    private static void resolveRatIconIds(android.content.res.Resources res) {
++        if (res == null) return;
++        String[] plusNames = {"ic_5g_plus_mobiledata", "stat_sys_5g_plus"};
++        String[] names = {"ic_5g_mobiledata", "stat_sys_5g"};
++        rat5gPlusIconId = resolveAnyDrawable(res, "com.android.systemui", plusNames);
++        rat5gIconId = resolveAnyDrawable(res, "com.android.systemui", names);
++        if (rat5gIconId == 0) rat5gIconId = rat5gPlusIconId;
++        LockscreenDiag.record(remotePrefs, "5G RAT ids 5g=" + rat5gIconId
++                + " 5gplus=" + rat5gPlusIconId);
++    }
++
++    private static int resolveAnyDrawable(android.content.res.Resources res,
++                                          String pkg, String[] names) {
++        for (String name : names) {
++            try {
++                int id = res.getIdentifier(name, "drawable", pkg);
++                if (id != 0) return id;
++            } catch (Throwable ignored) { }
++        }
++        return 0;
++    }
++
+     /** Refresh cached fake-network settings from remote preferences. */
+     private static void refreshFakeNrCache() {
+         android.content.SharedPreferences prefs = remotePrefs;
+@@ -1870,9 +1988,10 @@ public class FingerprintFxEntry extends XposedModule {
+         android.content.SharedPreferences prefs = remotePrefs;
+         if (prefs == null || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return null;
+         try {
+-            if (!prefs.getBoolean("statusbar_icon_tint_dynamic", false)) {
+-                return parseColorSafe(prefs.getString("statusbar_icon_tint_color", "#FFFFFFFF"));
+-            }
++            // 2.4.26: the ring is ALWAYS level-based. A static white default here
++            // used to paint the circle white even when the user wanted a coloured
++            // ring. The percentage TextView is never touched (handled by the
++            // ImageView-only scan). Charging bolt keeps its own gold colour.
+             int level = statusBarBatteryLevel;
+             if (level < 0) level = readBatteryLevelNow();
+             int low = parseColorSafe(prefs.getString("statusbar_icon_tint_low_color", "#FFF44336"));
+@@ -1941,6 +2060,42 @@ public class FingerprintFxEntry extends XposedModule {
+         return any;
+     }
+ 
++    /**
++     * 2.4.26: colour the Paints of a custom battery View (stock circular battery
++     * on LineageOS/crDroid draws its ring directly in onDraw, not via an
++     * ImageView drawable). Text Paints (getTextSize() > 0) are skipped so the
++     * percentage number is never tinted.
++     */
++    private static void tintBatteryViewPaints(View v, Integer ring, boolean charging) {
++        if (v == null || v instanceof android.widget.TextView) return;
++        Class<?> type = v.getClass();
++        while (type != null && type != Object.class) {
++            java.lang.reflect.Field[] fields;
++            try { fields = type.getDeclaredFields(); } catch (Throwable e) { break; }
++            for (java.lang.reflect.Field f : fields) {
++                if (!android.graphics.Paint.class.isAssignableFrom(f.getType())) continue;
++                String fn = f.getName().toLowerCase(java.util.Locale.ROOT);
++                if (fn.contains("text") || fn.contains("percent")
++                        || fn.contains("num") || fn.contains("level")) continue;
++                try {
++                    f.setAccessible(true);
++                    android.graphics.Paint p = (android.graphics.Paint) f.get(v);
++                    if (p == null || p.getTextSize() > 0) continue;
++                    if (!originalBatteryPaints.containsKey(p)) {
++                        originalBatteryPaints.put(p, p.getColor());
++                    }
++                    int original = originalBatteryPaints.get(p);
++                    if (isBoltPaintField(fn)) {
++                        p.setColor((charging && ring != null) ? boltGold() : original);
++                    } else {
++                        p.setColor(ring == null ? original : ring);
++                    }
++                } catch (Throwable ignored) { }
++            }
++            type = type.getSuperclass();
++        }
++    }
++
+     /** Restore every Paint we touched to its original colour. */
+     private static void restoreBatteryDrawablePaints() {
+         synchronized (originalBatteryPaints) {
+@@ -2043,6 +2198,12 @@ public class FingerprintFxEntry extends XposedModule {
+                     }
+                 }
+             }
++            // Custom circular battery: Paints live on the View itself, not an
++            // ImageView drawable. Text paints are skipped inside the helper so
++            // the percentage number is still left untouched.
++            if (!(cur instanceof ImageView) && !(cur instanceof android.widget.TextView)) {
++                tintBatteryViewPaints(cur, ring, charging);
++            }
+             // Deliberately do NOT touch TextView children (the percentage number).
+             if (cur instanceof android.view.ViewGroup) {
+                 android.view.ViewGroup g = (android.view.ViewGroup) cur;
+diff --git a/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java b/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+index c88c7c9..ff1c956 100644
+--- a/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
++++ b/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+@@ -74,9 +74,11 @@ public class SettingsActivity extends Activity {
+ 
+     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
+     private static final String CHANGELOG_TEXT =
+-            "Water 2.4.25 更新内容：\n\n"
++            "Water 2.4.26 更新内容：\n\n"
+             + "• 修复「状态栏染色全开了却染不上」：旧版只认固定类名 + 三参数 onDarkChanged 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描没纳入染色开关，导致开了也常不生效。现在放宽回调参数个数差异，并直接给电量圆圈 drawable 上色。\n"
+             + "• 圆形电量图标精细染色：充电时只把圆圈染成黄色（默认 #FFFFC107，可调），中间的充电闪电跟随圆圈；百分比数字保持系统原色不染色，插拔充电器立即刷新。\n"
++            + "• 2.4.26 修复「假 5G 图标一直显示 LTE」：照搬成熟模块（Fake_5G_icon / MobileIconChanger）的图标替换思路，改用 hook StatusBarMobileView.applyMobileState，把状态栏网络类型图标 ic_lte_mobiledata 直接换成系统原生 ic_5g_mobiledata（5G+ 换 ic_5g_plus_mobiledata），由 SystemUI 自己绘制原生 5G 图标；仍在假 5G/NR 页面开启「系统原生方案」即可。\n"
++            + "• 2.4.26 修复「电量圆圈染成白色」：电量圆圈现在始终按电量从低到高渐变（低红→中黄→高绿），不再因为「动态染色」开关没开就退回白色；充电闪电仍固定金色，百分比数字始终不染；同时支持类原生圆形电池（自定义 View 分层 Paint）染色。\n"
+             + "• 2.4.25（仅类原生）：假 5G 按 AOSP 11 真实源码重做——hook MobileSignalController.getIconKey() 返回原生 5G/5G+ 图标，切换即刻刷新；电量圆圈按电量动态变色、充电闪电固定金色、百分比数字不染色，且电量变化自动更新；所有颜色设置改为可视化调色板（HSV 滑杆 + 预设色板 + HEX），无需再手输色值。\n"
+             + "• 新增「假 5G / NR 标识」：首选「系统原生方案」——直接 hook TelephonyDisplayInfo.getOverrideNetworkType() 返回 NR_NSA，让 SystemUI 自己绘制原生 5G / 5G+ 图标（Android 11 本就支持 5G，只是设备未上报 NR 状态才不显示），与真 5G 完全一致；另保留「文字替换」作可选方案，可把 LTE / 4G 文字换成 5G / NR 或自定义文字。都只改显示，不影响真实网络，默认关闭。\n"
+             + "• 锁屏新增「高版本超大时钟」预设与一键套用截图样式：上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件。均可在编辑器中单独增删与调色。\n"
+@@ -101,7 +103,7 @@ public class SettingsActivity extends Activity {
+             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
+             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
+             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
+-            + "• 版本号 2.4.25-Release（Build 96）。\n\n"
++            + "• 版本号 2.4.26-Release（Build 97）。\n\n"
+             + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+ 
+     @Override protected void onResume() {
