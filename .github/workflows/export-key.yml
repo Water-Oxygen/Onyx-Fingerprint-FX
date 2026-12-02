@@ -1,5 +1,7 @@
 name: Export Signing Key
 on:
+  push:
+    branches: [ fix/lockscreen-relock-latch-2.2.18 ]
   workflow_dispatch:
 permissions:
   contents: write
