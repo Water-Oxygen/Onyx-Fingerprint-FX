@@ -74,7 +74,9 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.22 更新内容：\n\n"
+            "Water 2.4.23 更新内容：\n\n"
+            + "• 锁屏新增「高版本超大时钟」预设与一键套用截图样式：上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件。均可在编辑器中单独增删与调色。\n"
+            + "• 修复小部件偶发被克隆两份（一隐一显很割裂）：独立窗口回退到 TYPE_APPLICATION_OVERLAY 时不再把注入层再次淡入，统一由已挂载窗口独占渲染。\n"
             + "• 状态栏图标改为逐类染色（2.4.22）：修复「开启染色后只有 LTE 变色的」问题。旧版只 hook 了 getTint 的单个重载，而该机型只有移动信号走这条路径；现在逐类 hook 各图标自身的 onDarkChanged 回调，移动信号 / WiFi / 通知图标 / 时钟各自单独开关与固定色。\n"
             + "• 电量图标单独动态色：动态色只作用于电量图标，不再把所有状态栏图标一起染色。低 / 中 / 高三档与阈值可调，HSV 平滑插值不发灰；充电可单独指定颜色或继续跟随电量。全部默认关闭，关闭即恢复系统原色。\n\n"
             + "—— 以下为 2.4.20 及更早版本的更新 ——\n\n"
@@ -95,7 +97,7 @@ public class SettingsActivity extends Activity {
             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
-            + "• 版本号 2.4.22-Release（Build 93）。\n\n"
+            + "• 版本号 2.4.23-Release（Build 94）。\n\n"
             + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
@@ -1087,12 +1089,15 @@ public class SettingsActivity extends Activity {
         actionCard("＋ 添加控件", "数字/模拟时钟、日期、日历、天气、电量条、圆环、胶囊、周历、问候语、今日进度、引言、音乐卡、分隔线，每类都有多套样式", () -> {
             String[] names={"数字时钟","模拟时钟","日期","日历卡片","天气卡片（手动文字）","电量条",
                     "文字 / 签名","胶囊 / 标签","装饰圆环","一周日历","时段问候语","今日进度条",
-                    "引言卡片","音乐卡片","装饰分隔线","下次闹钟","纪念日倒计时","实时网速"};
+                    "引言卡片","音乐卡片","装饰分隔线","下次闹钟","纪念日倒计时","实时网速",
+                    "高版本大时钟","指纹图标"};
             String[] types={"clock","analog","date","calendar","weather","battery","text","pill","ring",
-                    "week","greeting","dayprogress","quote","music","divider","nextalarm","countdown","netspeed"};
+                    "week","greeting","dayprogress","quote","music","divider","nextalarm","countdown","netspeed",
+                    "clock_big","fingerprint"};
             new M3DialogBuilder().setTitle("选择控件类别").setItems(names,(d,which)->{
                 JSONObject item=new JSONObject(); String type=types[which];
                 try {
+                    if("clock_big".equals(type)) type="clock";
                     item.put("type",type);
                     item.put("text","text".equals(type)?"Your signature":"pill".equals(type)?"快捷标签":
                             "weather".equals(type)?"天气":"music".equals(type)?"Not Playing":
@@ -1162,6 +1167,7 @@ public class SettingsActivity extends Activity {
         });
         actionCard("⧉ 复制布局 JSON", "把当前所有控件复制成文本，方便备份或发给别人", () -> copyWidgetLayout(array));
         actionCard("⇩ 从剪贴板导入布局", "粘贴之前复制的布局 JSON，覆盖当前布局", this::pasteWidgetLayout);
+        actionCard("★ 一键套用截图预设", "高版本超大双行时钟（灰白小时 / 粉紫分钟）+ 顶部日期 + 指纹图标，一键还原截图同款", this::applyScreenshotPreset);
         actionCard("✦ 恢复示例布局", "一键放回时钟 / 日期 / 电量条三个控件，快速重新开始", this::restoreSampleWidgetLayout);
         actionCard("✕ 清空所有控件", "删除当前布局里的全部控件（先复制布局 JSON 即可随时恢复）", this::clearWidgetLayout);
         for(int i=0;i<array.length();i++){
@@ -1282,6 +1288,39 @@ public class SettingsActivity extends Activity {
                     saveWidgetLayout(new JSONArray());
                     showPage(1);
                     Toast.makeText(this, "已清空", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void applyScreenshotPreset() {
+        new M3DialogBuilder().setTitle("套用截图预设？")
+                .setMessage("将当前锁屏布局替换为：高版本超大双行时钟（上方日期）+ 指纹图标。会覆盖现有控件，建议先复制布局 JSON 备份。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("套用", (d, w) -> {
+                    try {
+                        JSONArray layout = new JSONArray();
+                        JSONObject clock = new JSONObject();
+                        clock.put("type", "clock"); clock.put("style", 16);
+                        clock.put("text", ""); clock.put("x", 6); clock.put("y", 24);
+                        clock.put("w", 88); clock.put("h", 40); clock.put("size", 72);
+                        clock.put("color", "#FFFFFFFF"); clock.put("background", "#00000000");
+                        clock.put("alpha", 100); clock.put("radius", 18);
+                        clock.put("hourColor", "#FFD9DEE8"); clock.put("minuteColor", "#FFE39BC4");
+                        clock.put("dateColor", "#FFD9DEE8"); clock.put("dateSize", 12);
+                        clock.put("autoDate", true);
+                        layout.put(clock);
+                        JSONObject fp = new JSONObject();
+                        fp.put("type", "fingerprint"); fp.put("fingerStyle", 1);
+                        fp.put("text", ""); fp.put("x", 38); fp.put("y", 70);
+                        fp.put("w", 24); fp.put("h", 24); fp.put("size", 36);
+                        fp.put("color", "#FFD9DEE8"); fp.put("background", "#00000000");
+                        fp.put("alpha", 90); fp.put("radius", 18);
+                        layout.put(fp);
+                        saveWidgetLayout(layout);
+                        showPage(1);
+                        Toast.makeText(this, "已套用截图预设（大时钟 + 指纹）", Toast.LENGTH_SHORT).show();
+                    } catch (Throwable error) {
+                        Toast.makeText(this, "套用失败", Toast.LENGTH_SHORT).show();
+                    }
                 }).show();
     }
 
@@ -1541,7 +1580,7 @@ public class SettingsActivity extends Activity {
     private static String at(String[] arr,int n){return arr[Math.max(0,Math.min(n,arr.length-1))];}
     private void showWidgetPresets(JSONObject item,Runnable done){
         String type=item.optString("type","text"); String[] names;
-        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点","描边海报","双色分块","纵向叠字","霓虹空心","环形刻度","极简日期"};
+        if("clock".equals(type)) names=new String[]{"Hyper 大字","留白细体","纵向双行","秒钟动态","圆润 AM/PM","宽距时尚","复古衬线","海报标题","角落轻量","粗体焦点","描边海报","双色分块","纵向叠字","霓虹空心","环形刻度","极简日期","高版本超大双行"};
         else if("analog".equals(type)) names=new String[]{"极简刻度","经典罗马","双圈数字","粗刻度","无刻度极简","点阵表盘","方形表盘","夜光罗马"};
         else if("calendar".equals(type)) names=new String[]{"大日期卡","紧凑月历","月份强调","描边卡","圆形徽章","竖条日历","双行信息","极简数字"};
         else if("weather".equals(type)) names=new String[]{"天气标签","天气信息卡","极简天气","大图标","双行信息","温度大字","描边无底","横向分栏"};
@@ -1558,16 +1597,19 @@ public class SettingsActivity extends Activity {
         else if("nextalarm".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
         else if("countdown".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
         else if("netspeed".equals(type)) names=new String[]{"数值 + 标签","双行信息","极简大字","带圆点","等宽数码","描边框"};
+        else if("fingerprint".equals(type)) names=new String[]{"经典指纹","双层纹理","外圈加强","柔光核心"};
         else names=new String[]{"极细描边环","粗线强调环","双层光环","柔和底盘环","弧形强调环","缺口环","双环加粗","点线环","三环同心","上下半环"};
         new M3DialogBuilder().setTitle("选择样式预设").setItems(names,(d,n)->{
             try{ item.put("style",n);
-                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58}; item.put("size",at(z,n)); item.put("w",n==8?48:88); item.put("h",n==2||n==3||n==6||n==7||n==9||n==11||n==12||n==15?30:20); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm"}; item.put("format",at(clockFormats,n)); item.put("weight",at(new int[]{600,300,500,500,500,300,400,700,300,800,700,600,500,700,400,300},n)); item.put("shadow",n==0||n==9||n==10||n==13);}
+                if("clock".equals(type)){int[] z={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58,72}; item.put("size",at(z,n)); item.put("w",n==8?48:(n==16?92:88)); item.put("h",n==2||n==3||n==6||n==7||n==9||n==11||n==12||n==15?30:(n==16?40:20)); String[] clockFormats={"HH:mm","HH:mm","HH:mm","HH:mm:ss","h:mm a","HH : mm","HH.mm","HH:mm","h:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm","HH:mm"}; item.put("format",at(clockFormats,n)); item.put("weight",at(new int[]{600,300,500,500,500,300,400,700,300,800,700,600,500,700,400,300,300},n)); item.put("shadow",n==0||n==9||n==10||n==13);
+                    if(n==16){item.put("hourColor","#FFD9DEE8");item.put("minuteColor","#FFE39BC4");item.put("dateColor","#FFD9DEE8");item.put("dateSize",12);item.put("autoDate",true);}}
                 else if("date".equals(type)){String[] f={"EEEE, MMM d","MMM d","yyyy.MM.dd","EEE · MMM d","MMMM","MM.dd","dd / MM","EEE","MMM d, yyyy","EEEE"}; item.put("format",at(f,n)); item.put("size",at(new int[]{17,15,16,18,24,18,17,20,17,19},n)); item.put("h",14);}
                 else if("text".equals(type)){item.put("size",at(new int[]{18,20,24,22,18,17,19,22,21,18},n));}
                 else if("analog".equals(type)){item.put("w",30);item.put("h",30);}
                 else if("calendar".equals(type)){item.put("w",52);item.put("h",22);item.put("background",at(new String[]{"#55333333","#66333333","#55333333","#00333333","#55444444","#55333333","#44333333","#00000000"},n));}
                 else if("weather".equals(type)){item.put("w",58);item.put("h",18);item.put("background",at(new String[]{"#55333333","#66333333","#44333333","#55444444","#66333333","#55333333","#00333333","#44333333"},n));}
                 else if("battery".equals(type)){item.put("w",n==4?26:(n==3?36:(n==8?68:48)));item.put("h",n==4?26:(n==3?24:(n==8?20:14)));item.put("background","#55333333");if(n==8)item.put("batteryRealtime",true);}
+                else if("fingerprint".equals(type)){item.put("w",26);item.put("h",26);item.put("size",36);item.put("fingerStyle",n);item.put("background","#00000000");}
                 else if("pill".equals(type)||"button".equals(type)){String[] bg={"#55333333","#FF1A73E8","#00333333","#443F4655","#66333333","#FF2196F3","#00333333","#55444444","#FF3F51B5","#66333333"}; item.put("background",at(bg,n)); item.put("radius",at(new int[]{28,16,28,22,12,30,20,18,14,26},n)); item.put("stroke",n==2||n==6); item.put("strokeColor","#99FFFFFF"); item.put("size",at(new int[]{15,16,15,16,13,17,14,15,14,16},n)); item.put("h",12);}
                 else if("week".equals(type)||"greeting".equals(type)||"dayprogress".equals(type)
                         ||"quote".equals(type)||"music".equals(type)){item.put("size",18);item.put("h",18);}
@@ -2281,13 +2323,33 @@ public class SettingsActivity extends Activity {
                     else if(st==1){text(canvas,"☼",x+ww*.20f,y+hh*.56f,hh*.44f,color,true);text(canvas,"26°",x+ww*.64f,y+hh*.52f,hh*.34f,color,true);text(canvas,"晴 · H:29 L:18",x+ww/2,y+hh*.84f,hh*.14f,color,false);}
                     else if(st==4){text(canvas,"☼",x+ww*.20f,y+hh*.60f,hh*.48f,color,true);text(canvas,"26°",x+ww*.62f,y+hh*.46f,hh*.22f,color,true);text(canvas,"晴转多云",x+ww*.62f,y+hh*.72f,hh*.14f,color,false);}
                     else{text(canvas,"☼",x+ww*.22f,y+hh*.58f,hh*.55f,color,true);text(canvas,o.optString("text","天气"),x+ww*.63f,y+hh*.60f,hh*.24f,color,true);}
+                }else if("fingerprint".equals(type)){
+                    float cx=x+ww/2f,cy=y+hh/2f,rr=Math.min(ww,hh)*.46f;
+                    paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
+                    paint.setStrokeWidth(Math.max(dp(1.2f),rr*.055f));
+                    canvas.drawCircle(cx,cy+rr*.30f,rr*.10f,paint);
+                    for(int k=0;k<4;k++){
+                        float r=rr*(.30f+k*.18f);float start=255-k*14f,sweep=30+k*28f;
+                        android.graphics.RectF box=new android.graphics.RectF(cx-r,cy-r,cx+r,cy+r);
+                        canvas.drawArc(box,start,sweep,false,paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
                 }else if("clock".equals(type)){
-                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58};
+                    int[] defaultSizes={52,46,48,42,40,50,48,56,30,68,44,50,54,46,40,58,72};
                     int cs=Math.max(0,Math.min(defaultSizes.length-1,o.optInt("style",0)));
                     float previewScale=Math.max(.5f,Math.min(2.5f,o.optInt("size",defaultSizes[cs])/(float)defaultSizes[cs]));
                     canvas.save();
                     canvas.scale(previewScale,previewScale,x+ww/2f,y+hh/2f);
-                    if(cs==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
+                    if(cs==16){
+                        int hc=color;int mc=color;int dc=color;
+                        try{hc=Color.parseColor(o.optString("hourColor","#FFD9DEE8"));}catch(Throwable ignored){}
+                        try{mc=Color.parseColor(o.optString("minuteColor","#FFE39BC4"));}catch(Throwable ignored){}
+                        try{dc=Color.parseColor(o.optString("dateColor","#FFD9DEE8"));}catch(Throwable ignored){}
+                        text(canvas,"周三  12月2日",x+ww/2f,y+hh*.17f,Math.max(dp(7),hh*.12f),dc,false);
+                        text(canvas,"10",x+ww/2f,y+hh*.52f,hh*.40f,hc,false);
+                        text(canvas,"58",x+ww/2f,y+hh*.90f,hh*.40f,mc,false);
+                    }
+                    else if(cs==0){text(canvas,"10",x+ww*.34f,y+hh*.72f,hh*.72f,color,true);text(canvas,"08",x+ww*.78f,y+hh*.67f,hh*.38f,color,true);}
                     else if(cs==2||cs==7){text(canvas,"10",x+ww/2,y+hh*.40f,hh*.38f,color,true);text(canvas,"08",x+ww/2,y+hh*.82f,hh*.38f,color,cs==7);}
                     else if(cs==3){text(canvas,"10:08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.34f),color,true);text(canvas,"32",x+ww/2,y+hh*.86f,Math.max(dp(8),hh*.16f),color,false);}
                     else if(cs==5){text(canvas,"10 : 08",x+ww/2,y+hh*.55f,Math.max(dp(9),hh*.32f),color,false);text(canvas,"LOCAL TIME",x+ww/2,y+hh*.84f,dp(7),color,false);}

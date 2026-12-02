@@ -477,6 +477,19 @@ final class LockscreenWidgetComposer {
                 == android.view.WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG;
     }
 
+    /**
+     * 2.4.23: true whenever the standalone diag window is mounted and therefore
+     * rendering the widgets. Unlike primaryWindowActive() this is independent of
+     * the window type: on ROMs that reject TYPE_KEYGUARD_DIALOG we fall back to
+     * TYPE_APPLICATION_OVERLAY, but the window STILL renders the widgets. Counting
+     * only KEYGUARD_DIALOG let the injected shade layers fade back in beside it,
+     * so every widget was drawn twice ("one hidden, one visible, looks split").
+     */
+    private static boolean windowOwnsWidgets() {
+        FrameLayout window = diagWindow;
+        return window != null && window.isAttachedToWindow();
+    }
+
     /** 2.4.19: keep an injected layer empty and invisible so no widget is
      *  ever drawn a second time. Safe to call from a layout callback. */
     private static void suppressShadeLayer(FrameLayout layer) {
@@ -492,7 +505,7 @@ final class LockscreenWidgetComposer {
 
     /** 2.4.19: apply the single-renderer rule to every injected layer. */
     private static void suppressAllShadeLayers() {
-        if (!primaryWindowActive()) return;
+        if (!windowOwnsWidgets()) return;
         java.util.ArrayList<FrameLayout> layers = new java.util.ArrayList<>();
         synchronized (LAYERS) {
             for (WeakReference<FrameLayout> ref : LAYERS.values()) {
@@ -802,7 +815,7 @@ final class LockscreenWidgetComposer {
         // widget appear twice ("each widget cloned once"). Keep them empty and
         // invisible instead; they are used only as a fallback when no usable
         // keyguard-layer window could be mounted.
-        if (!hidden && primaryWindowActive()) {
+        if (!hidden && windowOwnsWidgets()) {
             suppressAllShadeLayers();
             return;
         }
@@ -1084,7 +1097,7 @@ final class LockscreenWidgetComposer {
                     // 2.4.19: the standalone window is the only renderer. Never
                     // fade an injected shade-tree layer in alongside it, or every
                     // widget is drawn twice ("each widget cloned once").
-                    if (primaryWindowActive()) {
+                    if (windowOwnsWidgets()) {
                         suppressShadeLayer(target);
                         LockscreenDiag.record(prefs,
                                 "shade layer suppressed: primary window active");
@@ -1228,7 +1241,7 @@ final class LockscreenWidgetComposer {
         // keyguard window is the active renderer. apply()'s layout listener
         // and the recovery scan call rebuild() directly, so this guard is
         // required in addition to the render-callback guard below.
-        if (!standalone && primaryWindowActive()) {
+        if (!standalone && windowOwnsWidgets()) {
             suppressShadeLayer(layer);
             return;
         }
@@ -1297,7 +1310,7 @@ final class LockscreenWidgetComposer {
             int size = clamp(o.optInt("size", 28), 8, 120);
             int alpha = clamp(o.optInt("alpha", 100), 0, 100);
             int radius = clamp(o.optInt("radius", 18), 0, 80);
-            int style = clamp(o.optInt("style", 0), 0, 15);
+            int style = clamp(o.optInt("style", 0), 0, 16);
             View widget;
             try { widget = make(host, type, value, color, bg, size, alpha, radius, style, o, prefs); }
             catch (Throwable error) {
@@ -1441,7 +1454,8 @@ final class LockscreenWidgetComposer {
                 || "ring".equals(type) || "week".equals(type) || "greeting".equals(type)
                 || "dayprogress".equals(type) || "quote".equals(type) || "music".equals(type)
                 || "divider".equals(type) || "nextalarm".equals(type)
-                || "countdown".equals(type) || "netspeed".equals(type);
+                || "countdown".equals(type) || "netspeed".equals(type)
+                || "fingerprint".equals(type);
     }
 
     /**
@@ -1452,7 +1466,18 @@ final class LockscreenWidgetComposer {
     private static View make(ViewGroup host,String type,String value,int color,int bg,
             int size,int alpha,int radius,int style,JSONObject o,SharedPreferences prefs) {
         if ("clock".equals(type)) {
-            return new ClockStyleView(host.getContext(),color,bg,alpha,style,size);
+            int hourColor = color(o.optString("hourColor", "#FFD9DEE8"), color);
+            int minuteColor = color(o.optString("minuteColor", "#FFE39BC4"), color);
+            int dateColor = color(o.optString("dateColor", "#FFD9DEE8"), color);
+            int dateSize = clamp(o.optInt("dateSize", 12), 6, 40);
+            boolean autoDate = o.optBoolean("autoDate", true);
+            String dateText = o.optString("dateText", "");
+            return new ClockStyleView(host.getContext(),color,bg,alpha,style,size,
+                    hourColor,minuteColor,dateColor,dateSize,autoDate,dateText);
+        }
+        if ("fingerprint".equals(type)) {
+            int fpStyle = clamp(o.optInt("fingerStyle", 0), 0, 3);
+            return new FingerprintView(host.getContext(), color, bg, alpha, fpStyle);
         }
         if ("ring".equals(type)) return new Ring(host.getContext(),color,bg,alpha,style);
         if ("analog".equals(type)) return new AnalogClock(host.getContext(),color,bg,alpha,style);
@@ -1529,17 +1554,73 @@ final class LockscreenWidgetComposer {
         return t;
     }
 
+    /** Decorative fingerprint glyph (concentric arcs) for lockscreen layouts. */
+    private static final class FingerprintView extends View {
+        final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final int color,bg,alpha,fpStyle;
+        FingerprintView(android.content.Context c,int color,int bg,int alpha,int fpStyle){
+            super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.fpStyle=fpStyle;
+        }
+        @Override protected void onDraw(Canvas c){
+            super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2f,cy=h/2f;
+            float rr=Math.min(w,h)*0.46f;
+            p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            float stroke=Math.max(dp(this,1.3f),rr*0.055f);
+            p.setStrokeWidth(stroke);
+            // Central core
+            c.drawCircle(cx,cy+rr*0.30f,rr*0.10f,p);
+            drawArc(c,cx,cy,rr*0.30f,255,30,p);
+            drawArc(c,cx,cy,rr*0.48f,242,56,p);
+            drawArc(c,cx,cy,rr*0.66f,228,84,p);
+            drawArc(c,cx,cy,rr*0.86f,214,112,p);
+            if(fpStyle>=1){
+                // Inner ridges
+                p.setStrokeWidth(stroke*0.8f);
+                drawArc(c,cx,cy,rr*0.40f,258,24,p);
+                drawArc(c,cx,cy,rr*0.58f,246,48,p);
+            }
+            if(fpStyle>=2){
+                // Outer sweep ridges
+                p.setStrokeWidth(stroke*0.8f);
+                drawArc(c,cx,cy,rr*0.98f,206,128,p);
+            }
+            if(fpStyle>=3){
+                // subtle glow
+                p.setStyle(Paint.Style.FILL);p.setAlpha(Math.round(alpha*0.5f));
+                c.drawCircle(cx,cy,rr*0.12f,p);
+            }
+        }
+        private void drawArc(Canvas c,float cx,float cy,float r,float start,float sweep,Paint p){
+            android.graphics.RectF box=new android.graphics.RectF(cx-r,cy-r,cx+r,cy+r);
+            c.drawArc(box,start,sweep,false,p);
+        }
+    }
+
     /** Ten distinct clock compositions, not merely ten font substitutions. */
     private static final class ClockStyleView extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         final int color,bg,alpha,style,size;
+        final int hourColor,minuteColor,dateColor,dateSize;
+        final boolean autoDate;
+        final String dateText;
         final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable tick=new Runnable(){public void run(){invalidate();if(isAttachedToWindow())handler.postDelayed(this,1000);}};
-        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style,int size){super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.size=size;}
+        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style,int size){this(c,color,bg,alpha,style,size,color,color,color,12,true,"");}
+        ClockStyleView(android.content.Context c,int color,int bg,int alpha,int style,int size,
+                int hourColor,int minuteColor,int dateColor,int dateSize,boolean autoDate,String dateText){
+            super(c);this.color=color;this.bg=bg;this.alpha=alpha;this.style=style;this.size=size;
+            this.hourColor=hourColor;this.minuteColor=minuteColor;this.dateColor=dateColor;
+            this.dateSize=dateSize;this.autoDate=autoDate;this.dateText=dateText;
+        }
         @Override protected void onAttachedToWindow(){super.onAttachedToWindow();handler.post(tick);}
         @Override protected void onDetachedFromWindow(){handler.removeCallbacks(tick);super.onDetachedFromWindow();}
         void drawText(Canvas c,String t,float x,float y,float z,String family,int weight,Paint.Align align){
-            p.setColor(color);p.setAlpha(Math.round(alpha*2.55f));p.setTextSize(z);p.setTypeface(Typeface.create(family,weight));p.setTextAlign(align);p.setStyle(Paint.Style.FILL);p.clearShadowLayer();c.drawText(t,x,y,p);
+            drawText(c,t,x,y,z,family,weight,align,color);
+        }
+        void drawText(Canvas c,String t,float x,float y,float z,String family,int weight,Paint.Align align,int ink){
+            p.setColor(ink);p.setAlpha(Math.round(alpha*2.55f));p.setTextSize(z);p.setTypeface(Typeface.create(family,weight));p.setTextAlign(align);p.setStyle(Paint.Style.FILL);p.clearShadowLayer();c.drawText(t,x,y,p);
         }
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float w=getWidth(),h=getHeight(),x=w/2f,y=h/2f;
@@ -1589,6 +1670,19 @@ final class LockscreenWidgetComposer {
                 case 15: // Wide poster with a full date line.
                     drawText(c,hh+":"+mm,x,y+h*.06f,h*.54f,"sans-serif-thin",0,Paint.Align.CENTER);
                     drawText(c,new java.text.SimpleDateFormat("EEEE · MMM d",java.util.Locale.getDefault()).format(n.getTime()).toUpperCase(java.util.Locale.getDefault()),x,y+h*.38f,h*.11f,"sans-serif-medium",0,Paint.Align.CENTER);break;
+                case 16: { // Android 12+ style oversized clock: date on top, huge hour line, huge minute line.
+                    String date;
+                    if (autoDate || dateText == null || dateText.isEmpty()) {
+                        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("EEE  M月d日", java.util.Locale.CHINA);
+                        date = sdf.format(n.getTime());
+                    } else date = dateText;
+                    float dateZ = dp(this, dateSize);
+                    drawText(c, date, x, y - h*0.34f, dateZ, "sans-serif-medium", 0, Paint.Align.CENTER, dateColor);
+                    float bigZ = h*0.42f;
+                    drawText(c, hh, x, y + h*0.02f, bigZ, "sans-serif-light", 0, Paint.Align.CENTER, hourColor);
+                    drawText(c, mm, x, y + h*0.46f, bigZ, "sans-serif-light", 0, Paint.Align.CENTER, minuteColor);
+                    break;
+                }
                 default: drawText(c,hh+":"+mm,x,y+h*.16f,h*.62f,"sans-serif-black",0,Paint.Align.CENTER);drawText(c,"TIME",x,y+h*.43f,h*.12f,"sans-serif-medium",Typeface.BOLD,Paint.Align.CENTER);break;
             }
         }

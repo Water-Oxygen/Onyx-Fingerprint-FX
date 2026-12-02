@@ -1,4 +1,4 @@
-name: Build Water 2.4.22-Release APK
+name: Build Water 2.4.23-Release APK
 
 on:
   push:
@@ -112,8 +112,8 @@ jobs:
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.22-Release.' app/build.gradle
-          grep -q 'versionCode 93' app/build.gradle
+          grep -q 'versionName .2.4.23-Release.' app/build.gradle
+          grep -q 'versionCode 94' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -409,7 +409,7 @@ jobs:
           grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Build 93' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Build 94' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           # 2.4.22: per-category status-bar icon tinting (fix "only LTE tinted")
           grep -q 'hookStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'STATUS_ICON_VIEW_CLASSES' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -425,10 +425,16 @@ jobs:
           grep -q 'statusbar_icon_tint_notification_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'statusbar_icon_tint_clock_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'safe_defaults_v37' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          # 2.4.23: lockscreen high-version big clock + fingerprint + clone fix
+          grep -q 'case 16:' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'FingerprintView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'windowOwnsWidgets' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
+          grep -q 'applyScreenshotPreset' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '高版本大时钟' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '单独染色·移动信号' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '状态栏图标染色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.22-Release APK
+      - name: Build Water 2.4.23-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -447,8 +453,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.22-Release'"
-          echo "Water 2.4.22-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.23-Release'"
+          echo "Water 2.4.23-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -461,7 +467,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.22-Release-API102
+          name: Water-2.4.23-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -469,14 +475,20 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.22
-          name: Water 2.4.22-Release
+          tag_name: v2.4.23
+          name: Water 2.4.23-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.22-Release · Build 93
+            ## Water 2.4.23-Release · Build 94
 
             ### 更新日志
+            - **锁屏新增高版本超大时钟预设 + 指纹图标**（2.4.23）：一键套用截图同款样式——
+              上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件，
+              均可在锁屏编辑器中单独增删、调色与排版。部件为纯装饰显示。
+            - **修复小部件偶发克隆两份 / 一隐一显割裂**（2.4.23）：独立渲染窗口回退到
+              TYPE_APPLICATION_OVERLAY 时不再以窗口类型判定独占，改为按窗口是否已挂载判断，
+              杜绝注入层与悬浮窗层同时绘制同一份控件。
             - **状态栏图标改为逐类染色**（2.4.22）：修复 2.4.21「开启后只有 LTE 被染色」的问题——
               旧版只 hook 了 `DarkIconDispatcher.getTint(Rect, View, int)` 单个重载，
               而该机型只有移动信号视图走这条路径。现在逐类 hook 各图标自身的
@@ -617,7 +629,7 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.22-Release / Build 93。
+            - 包名、版本名、tag 统一为 2.4.23-Release / Build 94。
 
             ### 说明
             方向键、精确输入坐标尺寸、控件层级、布局 JSON 复制 / 导入、
