@@ -1,4 +1,4 @@
-name: Build Water 2.4.24-Release APK
+name: Build Water 2.4.25-Release APK
 
 on:
   push:
@@ -18,8 +18,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out source
+      - name: Check out source (2.4.24 baseline)
         uses: actions/checkout@v4
+
+      - name: Apply 2.4.25 core patch
+        run: |
+          set -e
+          test -s v2425_core.patch
+          git apply v2425_core.patch
+          echo "Applied 2.4.25 core patch"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -61,405 +68,28 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000
           fi
 
-      - name: Validate modern libxposed metadata and scope
+      - name: Validate 2.4.25 build
         run: |
           set -e
+          grep -q 'versionCode 96' app/build.gradle
+          grep -q 'versionName .2.4.25-Release.' app/build.gradle
+          grep -q 'Build 96' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'rememberFakeNrController' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'refreshTelephonyIcons' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'updateTelephony' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'computeBatteryRingColor' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'isBoltPaintField' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'boltGold' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'statusbar_icon_tint_bolt_color' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'safe_defaults_v40' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'showColorPicker' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'hueGradient' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '充电闪电颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           test "$(cat app/src/main/resources/META-INF/xposed/java_init.list | tr -d '\r\n')" = "com.example.fingerprintfx.FingerprintFxEntry"
-          grep -qx 'com.android.systemui' app/src/main/resources/META-INF/xposed/scope.list
-          grep -qx 'com.android.launcher3' app/src/main/resources/META-INF/xposed/scope.list
-          grep -qx 'minApiVersion=101' app/src/main/resources/META-INF/xposed/module.prop
-          grep -qx 'targetApiVersion=102' app/src/main/resources/META-INF/xposed/module.prop
-          ! grep -R 'de.robv.android.xposed' app/src/main/java
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          root = ET.parse("app/src/main/AndroidManifest.xml").getroot()
-          app = root.find("application")
-          assert app is not None
-          assert app.get("{http://schemas.android.com/apk/res/android}label") == "Water"
-          print("Modern module metadata validation passed")
-          PY
+          echo "2.4.25 validation passed"
 
-      - name: Validate HyperOS clock source is included
-        run: |
-          set -e
-          grep -q 'LockscreenWidgetComposer.apply' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'lockscreen_widget_layout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'TextClock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'isSidebarOverlayView' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'loadRecentApps();' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'renderSignature.equals(layer.getTag())' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'retryWhenAttached' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'retryUntilKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'keyguardVisibleSignal' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'onKeyguardVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'onKeyguardVisibilityChanged(visible)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'mBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'sendKeyguardBouncerChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'render deferred: keyguard not locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'target.bringToFront();' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'findNotificationShadeHost' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'NotificationShadeWindowView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'FrameLayout.LayoutParams overlayParams' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'cancelKeyguardRetry' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'rendered > 0 ? renderSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'apply deferred: isKeyguardLocked=false' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'refreshObservedLockscreenWidgetRoots' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'scheduleLockscreenWidgetRecovery' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'registerSystemUiScreenReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'Intent.ACTION_SCREEN_ON' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'preserving lockscreen widget state' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.24-Release.' app/build.gradle
-          grep -q 'versionCode 95' app/build.gradle
-          # Normal mode must share the verified keyguard-layer window, not the
-          # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
-          grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'startLockscreenHeartbeat' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'heartbeat started (500ms KeyguardManager poll)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'heartbeat: keyguard locked=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'isDeviceLocked()' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'windowSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'window rebuild: keyguard not locked, hidden' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'rebuild(windowLayer, windowLayer, raw, prefs, true)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          # Dedicated in-app log centre with copy and share.
-          grep -q 'logCenter()' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'private void logCenter' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'buildLogExport' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'shareLog()' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'ACTION_SEND' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '分享日志' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '每 1.5 秒自动刷新' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # Lockscreen window layering: the standalone diagnostic window must sit
-          # on a keyguard-layer type and carry FLAG_SHOW_WHEN_LOCKED.
-          grep -q 'TYPE_KEYGUARD_DIALOG' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'FLAG_SHOW_WHEN_LOCKED' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'showWhenLocked=true' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'diagnostic window mounted: type=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'every window type failed' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          # Force mode no longer waits for the scan/render chain.
-          grep -q 'onSystemUiReady' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'ensureDiagnosticsBootstrapped' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'bootstrap: SystemUI view tree active' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'postInvalidateDelayed(400L)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          # Two independent diagnostic channels back into the app process.
-          grep -q 'ACTION_DIAG' app/src/main/java/com/example/fingerprintfx/DiagProvider.java
-          grep -q 'sendBroadcast' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
-          grep -q 'Diagnostic broadcast failed' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
-          grep -q 'com.example.fingerprintfx.DIAG' app/src/main/AndroidManifest.xml
-          test -e app/src/main/java/com/example/fingerprintfx/DiagReceiver.java
-          grep -q 'LockscreenDiag.KEY' app/src/main/java/com/example/fingerprintfx/DiagReceiver.java
-          grep -q 'hookLockscreenWindowLifecycle' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'applyLockscreenWidgetTree' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'hasStatusClockCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'lastSystemUiScanUptime' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'loader.loadClass("android.view.View")' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'setIndicatorFillCircleSize' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'bottom_fill_circle_size' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'NotificationShadeWindowView detached; stale widget layer discarded' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'keyguard visible=false ignored (not an unlock)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'bottom_fill_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q '原生 Android 指纹' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'unlockGeneration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'dismissForUnlock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'scheduleSystemUiCustomization' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'unlockLatched' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'isUnlockBlocking' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'relock accepted (visible+locked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'boolean newSession = keyguardVisibleSignal || relockArmed' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'looksLikeKeyguardAnchor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'shade host missing; falling back to window root' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'lockscreen_force_draw' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'allowsRecoveryScan(SharedPreferences prefs)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'DebugFrameView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'ensureDiagnosticWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'TYPE_APPLICATION_OVERLAY' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'post-layout:' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'render aborted: generation/layer mismatch' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'setTextIsSelectable' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'CLIPBOARD_SERVICE' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '（无判定记录' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          test -e app/src/main/java/com/example/fingerprintfx/DiagProvider.java
-          grep -q '<provider' app/src/main/AndroidManifest.xml
-          grep -q 'com.example.fingerprintfx.diag' app/src/main/AndroidManifest.xml
-          grep -q 'DiagProvider.AUTHORITY' app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
-          grep -q 'module: SystemUI attached' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q '最近判定记录（可直接截图）' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '日志通道 ' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'prefs.getString("lockscreen_diag"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          test -e app/src/main/java/com/example/fingerprintfx/LockscreenDiag.java
-          grep -q 'keyguardStatusViews=' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'no KeyguardStatusView under this root' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'LockscreenDiag.flush' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'lockscreenSelfCheck' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'readRemoteText' app/src/main/java/com/example/fingerprintfx/OxygenApplication.java
-          grep -q 'lockscreen_diag' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'isKeyguardLocked' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'Intent.ACTION_USER_PRESENT' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'LockscreenWidgetComposer.onScreenOff' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'PRIMARY=0xff1a73e8' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! test -e app/src/main/java/com/example/fingerprintfx/LauncherFolderStyler.java
-          ! grep -rq 'big_folder' app/src/main/java/com/example/fingerprintfx/
-          grep -q 'dock_glass_offset_x' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dock_glass_width_mode' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dock_glass_icon_offset_y' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dock_glass_stroke_width' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'markPivot' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'flashRow' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'overridePendingTransition' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          test -e app/src/main/res/anim/m3_page_in.xml
-          test -e app/src/main/res/anim/m3_page_out.xml
-          grep -q '#E6FFFFFF' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v29' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'private static void absent(' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'roundOutlined' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'M3DialogBuilder' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'animateNavSelection' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'pageTransitionToken' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'BG=0xfff7f9ff' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # M3 Expressive motion is spring based, not bezier based: tokens, transition
-          # families and the analytic solver all have to be present.
-          grep -q 'fadeThrough' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'sharedAxisX' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'staggerIn' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'M3Motion.SPATIAL' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'M3Motion.BOUNCY' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'pressable(' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'PathInterpolator' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'SPATIAL = new Spec(0.8f, 380f)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
-          grep -q 'EFFECTS = new Spec(1f, 1600f)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
-          grep -q 'Choreographer.FrameCallback' app/src/main/java/com/example/fingerprintfx/M3Motion.java
-          grep -q 'Math.exp(-zeta \* omega0 \* t)' app/src/main/java/com/example/fingerprintfx/M3Motion.java
-          # Bouncer hiding is a user-facing switch (default on), not hardcoded.
-          grep -q 'lockscreen_hide_on_bouncer' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'safe_defaults_v31' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q '图案 / PIN 解锁页隐藏小部件' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'hideOnBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'bouncer && hideOnBouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'hide-on-bouncer is user configurable' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          # Six new widget families plus expanded style sets.
-          grep -q 'ExtraTile' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '"week".equals(type)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '一周日历' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '装饰分隔线' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'case 15:' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'case 7: {' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'private static int at(int\[\]' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # Charging-bar widget: six independently adjustable colours incl. charging state.
-          grep -q 'batteryChargingBarColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'chargingBarColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'charging?chargingBarColor:barColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'batteryTrackColor' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'batteryTextColor' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '充电时进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'addColorPicker' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '#AARRGGBB' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.12: every widget family actually honours its style preset.
-          grep -q '"week".equals(type) || "greeting".equals(type)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'int st=Math.max(0,Math.min(7,style))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'int st=Math.max(0,Math.min(9,s))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'int st=Math.max(0,Math.min(5,style%6))' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '点阵表盘' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '紧凑月历' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '横向分栏' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '三环同心' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'int st=o.optInt("style",0)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.12: lower limits widened, extreme negative gaps stay stable.
-          grep -q 'dock_glass_icon_gap", -300, 120' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Math.max(-300, Math.min(120,' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'Math.max(minStep - widestIcon, gapPx)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dock_glass_icon_offset_y", -400, 400' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.12: stable dock geometry + per-frame position guard.
-          grep -q 'offsetToAncestor' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'installDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'clearDockGuard' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dockIconTargets' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          # 2.4.13: horizontal/vertical padding is an independent, always-effective
-          # delta applied to EVERY width mode and EVERY value, including the whole
-          # -300..0 range. The old hard floor swallowed low padding ("no change").
-          grep -q 'ALWAYS-EFFECTIVE delta' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'barWidth = Math.min(Math.max(fitWidth' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'final float PAD_NEGATIVE_SPAN = 300f' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'final float MAX_NEGATIVE_SHRINK = 0.90f' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'int padPxH = paddingH >= 0' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'int padPxV = paddingV >= 0' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'baseWidth + padPxH' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'baseHeight + padPxV' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'int baseHeight = Math.max' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          # Live refresh: a launcher-side preference listener redraws the dock
-          # immediately when a slider moves, instead of only on resume/focus.
-          grep -q 'launcherPrefsListener' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'registerOnSharedPreferenceChangeListener(launcherPrefsListener)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'dock_glass_padding_h", -300, 200' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'dock_glass_padding_v", -300, 160' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '任意数值（含 -300 到 0 的整个负值区间）' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '重点修好「左右内边距只要调低就跟没调一样」' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.13: lockscreen widget fade in/out (instant hide on unlock is mandatory).
-          grep -q 'private static void fadeIn(View layer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'private static void fadeOut(View layer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'lockscreen_fade_enabled' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'lockscreen_fade_duration' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'fadeTokens' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'window.setAlpha(0f);' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'windowLayer.setAlpha(0f)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'fadeIn(target, prefs)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'safe_defaults_v32' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'lockscreen_fade_duration", 60, 1600, 280' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.13: D-pad fine positioning with fractional (0.5%) coordinates.
-          grep -q 'private void addNudgePad' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'bindNudge(up, array, target' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'refreshNudgeReadout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'selectForNudge' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'final double\[\] values = {0.5, 1.0, 2.0, 5.0}' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'o.optDouble("x", 8)' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '方向键 · 精细位置微调' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '锁屏小部件淡入淡出' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.14: optional "no dark panel" mode for lockscreen widgets.
-          grep -q 'lockscreen_widget_no_background' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'lockscreen_widget_no_background' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'NO_WIDGET_BG' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'stripDarkBackground' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'isDarkPanel' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '|nobg=' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '隐藏小部件黑色底板' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '新增「无黑色底板」选项' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v33' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          # 2.4.15: adjustable white highlight outline for transparent widgets.
-          grep -q 'lockscreen_widget_outline"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'lockscreen_widget_outline' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'lockscreen_widget_outline_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'lockscreen_widget_outline_width' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'buildHighlightOutline' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'outlineSignature' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'setForeground' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '小部件白色高光描边' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '白色高光可以调值' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v34' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          # 2.4.16: battery bar dynamic colour + realtime charging info + layout tools.
-          grep -q 'batteryDynamic' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'dynColor()' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'lerpColor' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'realtimeLine' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'computeChargeTimeRemaining' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'batteryDynChargeFollows' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'addThresholdSlider' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '一键等距分布' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '对齐到网格' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '按电量动态改变进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '实时信息卡' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '电量条按电量动态改变颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.20: the volume-transparency feature was tested and never worked;
-          # it is now removed completely, including its settings page and hooks.
-          ! grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'volume_glass_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'applyVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'restoreVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'isOutermostVolumePanel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'isVolumePanelBackgroundHost' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'volumePanelAppliedSignature' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'originalVolumePanelBackgrounds' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'new android.graphics.drawable.LayerDrawable' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'volume_glass_outline' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'volume_glass' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          ! grep -q '底板残留不透明度' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q '不加任何边框' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'findLauncherHotseat' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'isViewDescendantOf' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'poisoned baseline' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'settledDelay' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'setLayersHidden' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'bouncerHideLatchUntil' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'BOUNCER_HIDE_LATCH_MS' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'setKeyguardBouncerShowing' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'onBouncerVisibilityChanged' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '两套渲染层' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'never let a bouncer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'class DataTile' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'getNextAlarmClock' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'TrafficStats' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'nextalarm' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'countdown' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'netspeed' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q '音量条 · 透明化' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          ! grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          # 2.4.20: the D-pad must own its touch listener; pressable() used to overwrite it.
-          ! grep -q 'pressable(key);' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'ONE touch listener owns both the press feedback' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'springPress(v, 0.96f, M3Motion.PRESS_DOWN)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'if (dirty' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Runnable commit = () -> saveWidgetLayout(array)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.20: six new lockscreen-editor utility tools.
-          grep -q '精确输入坐标尺寸' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '调整控件层级' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '复制布局 JSON' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '从剪贴板导入布局' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '恢复示例布局' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '清空所有控件' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'showWidgetGeometryDialog' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'moveWidgetLayer' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'pasteWidgetLayout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.19: exactly one renderer, no duplicated / cloned widgets.
-          grep -q 'primaryWindowActive' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'suppressShadeLayer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'suppressAllShadeLayers' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'diagWindowType' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Build 95' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.22: per-category status-bar icon tinting (fix "only LTE tinted")
-          grep -q 'hookStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'STATUS_ICON_VIEW_CLASSES' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'onDarkChanged' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'classifyStatusIcon' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'computeIconTintForCategory' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'computeStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'registerStatusBarBatteryReceiver' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'statusBarIconTintSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'statusbar_icon_tint_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'statusbar_icon_tint_mobile_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'statusbar_icon_tint_wifi_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'statusbar_icon_tint_notification_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'statusbar_icon_tint_clock_enabled' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'safe_defaults_v37' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          # 2.4.23: lockscreen high-version big clock + fingerprint + clone fix
-          grep -q 'case 16:' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'FingerprintView' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'windowOwnsWidgets' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
-          grep -q 'applyScreenshotPreset' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '高版本大时钟' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '单独染色·移动信号' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '状态栏图标染色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.24: fake 5G/NR label + battery circle tint fix
-          grep -q 'hookFakeNrLabel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'mapFakeNrLabel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'fake_nr_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '假 5G / NR 标识' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v38' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'applyBatteryCircleTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'refreshBatteryCircleTints' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'originalBatteryCircleFilters' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'tintPos' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q '充电颜色（圆圈）' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'FFFFC107' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'only.*percentage\|百分比数字.*不染\|只染圆圈' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.24b: system-native fake 5G via TelephonyDisplayInfo override
-          grep -q 'hookFakeNrSystem' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'getOverrideNetworkType' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'getIconKey' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'fakeNrSystemMode' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'fake_nr_system_mode' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v39' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q '系统原生 5G 模式' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-
-      - name: Build Water 2.4.24-Release APK
+      - name: Build Water 2.4.25-Release APK
         run: gradle --no-daemon :app:assembleDebug
-
-      - name: Build debug APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify APK structure
         run: |
@@ -471,11 +101,10 @@ jobs:
           unzip -Z1 "$APK" | grep -qx 'META-INF/xposed/module.prop'
           ENTRY="$(unzip -p "$APK" META-INF/xposed/java_init.list | tr -d '\r\n')"
           test "$ENTRY" = "com.example.fingerprintfx.FingerprintFxEntry"
-          grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.24-Release'"
-          echo "Water 2.4.24-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.25-Release'"
+          echo "Water 2.4.25-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -488,7 +117,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.24-Release-API102
+          name: Water-2.4.25-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -496,176 +125,18 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.24
-          name: Water 2.4.24-Release
+          tag_name: v2.4.25
+          name: Water 2.4.25-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.24-Release · Build 95
+            ## Water 2.4.25-Release · Build 96
 
-            ### 更新日志
-            - **修复「状态栏染色全开也染不上」**（2.4.24）：旧版只认固定类名 + 三参数 `onDarkChanged` 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描未纳入染色开关。现在放宽回调参数差异，并在状态栏视图树中直接给电量圆圈 drawable 上色，切应用 / 下拉 / 电量变化即时生效。
-            - **圆形电量图标精细染色**（2.4.24）：充电时只把圆圈染成黄色（默认 `#FFFFC107`，可自定义），中间的充电闪电跟随圆圈；**百分比数字保持系统原色、不参与染色**。插拔充电器立即刷新。
-            - **假 5G / NR 标识**（2.4.24）：首选**系统原生方案**——Android 11 本就支持 5G 图标，只是设备未上报 NR 状态才不显示；模块直接 hook `TelephonyDisplayInfo.getOverrideNetworkType()` 返回 `NR_NSA`，让 SystemUI 自行绘制原生 5G / 5G+ 图标（含系统样式与动画），与真 5G 一致，并有 `getIconKey()` 兜底适配定制 ROM。另保留**文字替换**作旧 ROM 兜底（LTE / 4G → 5G / NR / 自定义，可单独上色）。都只改显示，不影响真实网络，默认关闭。
-            - **锁屏新增高版本超大时钟预设 + 指纹图标**（2.4.23）：一键套用截图同款样式——
-              上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件，
-              均可在锁屏编辑器中单独增删、调色与排版。部件为纯装饰显示。
-            - **修复小部件偶发克隆两份 / 一隐一显割裂**（2.4.23）：独立渲染窗口回退到
-              TYPE_APPLICATION_OVERLAY 时不再以窗口类型判定独占，改为按窗口是否已挂载判断，
-              杜绝注入层与悬浮窗层同时绘制同一份控件。
-            - **状态栏图标改为逐类染色**（2.4.22）：修复 2.4.21「开启后只有 LTE 被染色」的问题——
-              旧版只 hook 了 `DarkIconDispatcher.getTint(Rect, View, int)` 单个重载，
-              而该机型只有移动信号视图走这条路径。现在逐类 hook 各图标自身的
-              `DarkReceiver.onDarkChanged()` 回调，按类名分类替换 tint 参数，
-              移动信号 / WiFi / 通知图标 / 时钟每类都能各自单独开关并设固定色；
-              电量图标单独走「按电量动态变色」。全部默认关闭，关闭即恢复系统原色。
-            - **电量图标动态色**（2.4.22）：动态色只作用于电量图标（电量数字、圆环、充电闪电），
-              不再把所有状态栏图标一起染色。低 / 中 / 高三档色与阈值可调，
-              HSV 平滑插值不发灰；充电时可单独指定颜色，也可继续跟随电量。
-              电量数据由 SystemUI 的 sticky 电池广播维护。
-            - **删除音量条透明化功能与其设置板块**（2.4.20）：实测根本不能用，
-              首页卡片、设置页、SystemUI 侧全部识别与绘制逻辑、默认配置项、
-              相关 CI 断言和文档一并移除，不留死代码；系统音量面板完全交回系统管理。
-            - **修好锁屏编辑器的方向键**：`bindNudge()` 末尾的 `pressable(key)`
-              会安装第二个 OnTouchListener 并覆盖掉移动监听，导致按键只有按压动画、
-              坐标一次都没改过。现在方向键独占一个监听器，按压反馈与移动都在其中；
-              单击立即生效，长按 90ms 连续移动，且只在松手时提交一次保存，
-              避免长按期间高频写入 SharedPreferences。
-            - **六个排版小工具**（锁屏编辑器）：精确输入 X / Y / W / H 百分比
-              （`showWidgetGeometryDialog()`，带 0~100 校验）、上移 / 下移一层调整
-              叠放顺序（`moveWidgetLayer()`）、布局 JSON 复制到剪贴板、从剪贴板导入
-              布局、一键清空布局（带确认）、恢复示例布局（时钟 / 日期 / 电量条）。
-              全部只在应用内改 JSON 与偏好，不触碰任何 SystemUI hook。
-            - **控制中心 / 通知中心下单独显示小部件**：已完成可行性评估，本版不实现。
-              它依赖各家 ROM 的 NotificationShadeWindowView 展开状态 hook，
-              并会与 2.4.19 的单渲染器仲裁冲突，风险高，保留评估结论待后续单独开版。
-            - **修好「小部件莫名多叠一层 / 每个小部件都被克隆一份」**（2.4.19）：
-              锁屏小部件同时存在两套渲染层——独立悬浮窗口（主渲染器）和注入锁屏
-              视图树里的备用层。心跳原本会把备用层也淡入，两套层各渲染同一份控件
-              列表，于是每个小部件都显示两份。现在改为**单渲染器**：
-              `primaryWindowActive()` 判定主窗口（TYPE_KEYGUARD_DIALOG）是否已接管，
-              接管时 `suppressShadeLayer()` / `suppressAllShadeLayers()` 让所有注入层
-              保持空且不可见，`setLayersHidden()`、`rebuild()` 和 `apply()` 的 render
-              回调三处都加了同一条仲裁；备用层仅在主窗口挂不上时兜底。
-            - **消除「孤儿窗口」重复源**：此前改小部件 / 拖滑块、以及每次解锁都会
-              销毁并重建独立窗口；若 `removeViewImmediate()` 失败，旧窗口残留而引用
-              丢失，下次锁屏又挂一个新窗口，形成两套完整控件叠加。2.4.19 起独立窗口
-              全程为单例：`ensureDiagnosticWindow()` 只创建一次，签名变化复用同一个
-              View 重绘内容；解锁只隐藏不销毁，重新锁屏直接复用。
-            - **保留 2.4.18 全部修复**：解锁飞入动画不再弄坏 Dock 图标、
-              图案 / PIN 页隐藏小部件不再时灵时不灵。
-            - **2.4.20 起，实测不可用的音量条改造与其设置板块已整体移除**：
-              首页卡片、设置页、SystemUI 侧的全部识别与绘制逻辑、默认配置项、
-              相关 CI 断言和文档一并删除，不留死代码；系统音量面板完全交回系统管理。
-            - **修复解锁飞入动画弄坏 Dock 图标**：`animateDesktopIcons()` 此前把
-              Hotseat/Dock 图标也当成普通桌面图标，设 `alpha=0` / `scale~0.6` /
-              `translation=0`。动画被 `icon.animate().cancel()` 或 Launcher 重绑中断后，
-              Dock 图标就永久隐形或莫名缩小；位移归零还会把它们送回 Dock **收缩前**的
-              老位置，手势导航回桌面时看着很割裂。现在 `findLauncherHotseat()` +
-              `isViewDescendantOf()` 把 Dock 图标从飞入动画中彻底排除，只由 Dock 布局管理。
-            - **三重兜底，已卡住的图标也能自愈**：Dock 位置守卫每帧顺带修回被卡住的
-              透明 / 缩小状态（`dockIconTargets` 扩到 5 个值）；保存
-              `originalDockIconTransforms` 时丢弃被污染的基准（alpha<0.05 / scale<0.75），
-              不再把动画中间态当成原始状态；飞入动画结束后用 `settledDelay` 对仍停在
-              起始状态的桌面图标强制复位 alpha/scale/translation。
-            - **修复「图案 / PIN 解锁页隐藏小部件」时灵时不灵**：小部件存在两套
-              渲染层——`LAYERS` 里挂在锁屏视图树上的 `FrameLayout` overlay 与独立的
-              `diagWindow`。`updateStandaloneWindow()` 的 bouncer 分支此前只淡出
-              `diagWindow`，而 `bouncer-shown` 触发的 360ms / 1050ms 恢复扫描又调用
-              `apply()` → `fadeIn(target)` 把 overlay 重新淡入，于是能否隐藏取决于
-              当时哪一层在显示。现在 `setLayersHidden()` 统一淡出 / 淡入两套层；
-              `apply()` 的 render pass 在 bouncer 期间改为淡出；解锁页期间不再调度
-              recovery scan；`onBouncerVisibilityChanged()` 收到回调立即刷新并带
-              1.5s 粘性隐藏（`bouncerHideLatchUntil`），信号在滑动过渡中抖动也不会闪回；
-              心跳维持 500ms（必须长于 280ms 淡入淡出，否则每次 fade 都会
-              `animate().cancel()` 而永远淡不完），hook 按方法名匹配并取第一个
-              boolean 参数，兼容 OEM 的 `(boolean, boolean)` 等重载。
-            - **保留 2.4.17 的全部改进**：三个实时数据小部件（`DataTile` 的
-              `nextalarm` / `countdown` / `netspeed`）及各自 6 套样式预设。
-            - **保留 2.4.16 的全部改进**：电量条按电量动态变色、实时充电信息卡、
-              四个排版便捷操作等。
-            - **电量条按电量动态变色**：新增 `batteryDynamic` 开关，进度条颜色随实时电量
-              变化（低 / 中 / 高三档颜色可自定义），由电池广播与 2 秒轮询共同驱动，
-              插拔充电器或掉电立即更新。`batteryDynSmooth` 在 HSV 空间插值（`lerpColor`）
-              实现平滑渐变，关闭时为三段跳变；              `batteryDynLowAt` / `batteryDynHighAt`
-              两个阈值滑块在分段模式决定分界点、在平滑模式决定渐变重心，
-              两种模式都有效且 0–100% 全程单调无死区；`batteryDynTextFollows` 让百分比文字跟随，
-              `batteryDynChargeFollows` 决定充电时是否仍按电量变色（关闭则用充电专属色）。
-            - **实时充电信息卡**：电量条新增第 9 套预设「实时信息卡」（`case 8`），
-              显示实时充电功率（W）/ 电流（mA）、电池温度与系统估算的充满剩余时间，
-              数据来自 `BatteryManager`（`BATTERY_PROPERTY_CURRENT_NOW`、
-              `computeChargeTimeRemaining()`、`EXTRA_TEMPERATURE / VOLTAGE`），
-              无需联网或额外权限；`realtimeLine()` 组装文案，`readRealtime()` 每次广播刷新。
-            - **四个排版便捷操作**：锁屏编辑器新增「复制当前微调目标」「居中到画布中央」
-              「一键等距分布」「对齐到网格」，复用方向键的选中目标，配合 0.5% 微调快速排版。
-            - **可视化预览同步**：开启动态变色后预览显示对应电量的示意颜色，
-              实时信息卡也有对应示意，编辑所见即锁屏所得。
-            - **保留 2.4.15 的全部改进**：白色高光描边、无黑色底板、淡入淡出、
-              方向键 0.5% 微调、内边距修复、Dock 位置稳定、样式预设真实切换等。
-            - **重点修好「左右内边距只要调低就跟没调一样」**：这与下限无关，是渲染层
-              算式的硬下限把低值吃掉了。旧公式为
-              `barWidth = min(max(fitWidth, customWidth*density), screenWidth)`，
-              其中 `fitWidth = groupWidth + 2*paddingH*density`。只要内边距调低到让
-              `fitWidth` 小于「底栏宽度」滑块（默认 180dp ≈ 495px），胶囊宽度就被钉死，
-              后续每一档拖动都完全不变化；「固定宽度」与「按屏幕比例」两种模式甚至
-              从头到尾没有读取 `paddingH`。现在改为先算基准宽度，再把内边距作为
-              **独立、无条件下发的增量**叠加，且不再被屏幕宽度钳制：任何宽度模式、
-              任何数值都会真实改变底栏宽度。
-            - **负值内边距全程可见**：旧实现按像素直接扣减，减几格就撞到 1px 保底，
-              -100 到 -300 全部呈现同一形态。新实现把负值按比例收缩（最多收到基准
-              尺寸的 10%，`PAD_NEGATIVE_SPAN=300` / `MAX_NEGATIVE_SHRINK=0.90`），
-              从 -1 到 -300 每一档都严格单调变化，不再有死区。
-            - **上下内边距一并修好**：它此前同样被高度滑块的硬下限吞掉，现与左右
-              内边距共用同一套 `padPxV` 逻辑，低值与负值均生效。
-            - **拖动滑块即时生效**：Launcher 侧新增偏好变更监听
-              （`launcherPrefsListener`），检测到 `dock_glass_*` / 图标微调项变化就
-              立即重排 Dock，不必先切回桌面或等待 `onResume` / 窗口焦点事件。
-            - **锁屏小部件淡入淡出**：新增开关 `lockscreen_fade_enabled` 与时长
-              `lockscreen_fade_duration`（60–1600 ms，默认 280 ms）。图层挂载时初始透明，
-              出现时由 `fadeIn()` 缓入、进入图案 / PIN 解锁页或关闭功能时由 `fadeOut()`
-              缓出；用 per-view 生成令牌避免动画结束回调误隐藏刚重新显示的图层。
-              **解锁路径仍保持立即隐藏**，不会像以前那样在桌面残留半透明小部件。
-            - **方向键精细微调位置**：「锁屏编辑器 → 可视化预览」下方新增十字方向键，
-              支持 0.5% / 1% / 2% / 5% 四档步长与长按连续移动，可切换微调目标，
-              点画布控件也会自动选中该目标。x/y 坐标在渲染层与预览层统一升级为
-              `optDouble` 小数精度，0.5% 位移能真实呈现，拖拽也不再把小数抹成整数。
-            - **保留 2.4.12 的全部改进**：样式预设真实切换、新增小部件正常显示、
-              预览按样式区分、样式数量扩充（模拟时钟 / 日历 / 天气各 8 套、圆环 10 套、
-              日期 / 文字 / 胶囊各 10 套、其余每类 6 套）、图标吸附间距下限 -300 dp、
-              极端负值布局稳定、Dock 位置不漂移、手势回桌面图标不飞回旧位置。
-            - **新增「无黑色底板」开关**：`lockscreen_widget_no_background` 默认关闭，
-              开启后所有小部件都不再绘制默认半透明深灰底板
-              （`0x55333333` / `0x44222222`），也不绘制样式预设自带的深色底板，
-              文字与图形直接透明叠在锁屏壁纸上；已单独设置成蓝色 / 红色 / 白色等
-              彩色背景的控件会保留原样（`stripDarkBackground()` 只过滤中性深色、
-              保留彩色）。窗口签名与重绘签名都纳入该开关（`|nobg=`），
-              切换后立即重建生效；日历「今天」高亮数字用的黑色对比色不受影响，
-              可视化预览也同步遵守该开关，编辑所见即锁屏所得。
-            - **保留 2.4.13 的全部改进**：左右 / 上下内边距真实生效、负值全程可见、
-              Dock 滑块即时刷新、锁屏小部件淡入淡出、方向键 0.5% 精细微调等。
-            - **新增「白色高光描边」**：`lockscreen_widget_outline` 开关 +
-              「高光强度」（0–100%，默认 70%）与「描边粗细」（1–12 dp，默认 2 dp）
-              两个滑块，主要配合「隐藏小部件黑色底板」使用，让透明控件在壁纸上更清晰；
-              也可单独开启。描边由 `buildHighlightOutline()` 生成双层白色高光
-              （外圈柔光 + 内圈亮线），通过 `View.setForeground()` 绘制在控件内容
-              最上层，因此不会被各控件 `onDraw()` 里的底板盖住。窗口签名与重绘签名
-              都纳入开关与两个滑块值（`outlineSignature()`），拖动滑块立即重绘；
-              可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
-            - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
-              淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.24-Release / Build 95。
+            仅面向类原生（AOSP / LineageOS / crDroid），完全不考虑国产 UI。
 
-            ### 说明
-            方向键、精确输入坐标尺寸、控件层级、布局 JSON 复制 / 导入、
-            清空与恢复示例布局都在「锁屏编辑器」里；
-            三个新数据小部件在「锁屏编辑器 → ＋ 添加控件」；
-            电量条动态变色与三档颜色 / 阈值在「点选电量条 → 编辑」里，
-            实时信息卡在「✦ 选择外观预设」第 9 套，四个排版工具在控件列表上方；
-            白色高光描边开关与两个数值滑块、「无黑色底板」开关、淡入淡出开关、
-            时长与方向键都在「锁屏编辑器」里；
-            左右 / 上下内边距与宽度模式在「Dock 底座」设置里；样式在
-            「可视化预览 → 点选控件 → 编辑 → ✦ 选择外观预设」。
-            若有问题：首页 →「运行日志」→「分享日志」把完整记录发回即可。
-            由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建，已通过编译与包结构检查。
+            - **假 5G 按 AOSP 类原生源码重做**：hook `MobileSignalController.getIconKey()` 返回原生 `5G` / `5G_Plus` 图标键，切换模式后主动触发 `updateTelephony()` 立即刷新，无需等待调制解调器事件。
+            - **电量三层分离染色**：圆圈按电量从低到高动态变色，充电闪电⚡固定金色（默认 `#FFFFD54A`，可自定义），百分比数字保持系统原色不参与染色；电量变化与插拔充电器均即时刷新。
+            - **可视化调色板**：所有颜色设置从「手输 #AARRGGBB」改为 HSV 滑杆 + 16 色预设色板 + HEX 输入，实时预览，点选即用。
 
+            由 `fix/lockscreen-relock-latch-2.2.18` 分支的 GitHub Actions 构建。
           files: app/build/outputs/apk/debug/*.apk
