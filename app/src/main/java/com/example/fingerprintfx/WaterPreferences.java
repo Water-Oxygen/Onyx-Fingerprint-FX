@@ -159,6 +159,19 @@ final class WaterPreferences {
             absent(editor, prefs, "statusbar_icon_tint_charge_follows", false);
             editor.putBoolean("safe_defaults_v36", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v37", false)) {
+            // 2.4.22: per-category status-bar icon tinting (all off by default).
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "statusbar_icon_tint_mobile_enabled", false);
+            absentString(editor, prefs, "statusbar_icon_tint_mobile_color", "#FFFFFFFF");
+            absent(editor, prefs, "statusbar_icon_tint_wifi_enabled", false);
+            absentString(editor, prefs, "statusbar_icon_tint_wifi_color", "#FFFFFFFF");
+            absent(editor, prefs, "statusbar_icon_tint_notification_enabled", false);
+            absentString(editor, prefs, "statusbar_icon_tint_notification_color", "#FFFFFFFF");
+            absent(editor, prefs, "statusbar_icon_tint_clock_enabled", false);
+            absentString(editor, prefs, "statusbar_icon_tint_clock_color", "#FFFFFFFF");
+            editor.putBoolean("safe_defaults_v37", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

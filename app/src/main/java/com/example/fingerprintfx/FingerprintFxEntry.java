@@ -1435,29 +1435,76 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     /**
-     * 2.4.21: status-bar icon tinting, modelled on crdroid / AOSP.
+     * 2.4.22: per-icon status-bar tinting.
      *
-     * Every status-bar icon routes its colour through the single static hub
-     * DarkIconDispatcher.getTint(area, view, defaultTint): the clock (Clock),
-     * system icons (StatusBarIconView), signal/WiFi (StatusBarMobileView /
-     * StatusBarWifiView), the battery meter (BatteryMeterView) and notification
-     * icons all receive their tint from it. Hooking this one method therefore
-     * covers ALL icons uniformly, and because it sits at the source of the
-     * system's tint redistribution, the custom colour survives app switches,
-     * shade pulls, light/dark changes and wallpaper updates -- the exact cases
-     * where a one-shot colour setter used to be overwritten ("no effect").
-     *
-     * When the feature is OFF the original result is returned untouched, so
-     * system behaviour is bit-for-bit unchanged. Static methods have no
-     * thisObject; all data comes from the argument list.
+     * 2.4.21 hooked only DarkIconDispatcher.getTint(Rect, View, int), a single
+     * static overload that on this ROM is used only by the LTE/mobile view --
+     * hence the "only LTE changed colour" report. Every status-bar icon actually
+     * receives its colour through DarkReceiver.onDarkChanged(Rect, float, int tint).
+     * We now hook that callback on each known icon view class, classify the actual
+     * view object by class name, and swap the tint argument for that category's
+     * colour:
+     *   - battery -> battery colour (static or dynamic by charge level)
+     *   - mobile / wifi / clock / notification -> their own fixed colour
+     * Categories are independent with their own on/off switches; unknown icon
+     * classes are left untouched. As a safety net we still hook every getTint
+     * overload that carries a View and classify by that view too. With the master
+     * switch off every hook returns the untouched original colour.
      */
+    private static final String[] STATUS_ICON_VIEW_CLASSES = {
+            "com.android.systemui.battery.BatteryMeterView",
+            "com.android.systemui.statusbar.BatteryMeterView",
+            "com.android.systemui.statusbar.StatusBarMobileView",
+            "com.android.systemui.statusbar.StatusBarWifiView",
+            "com.android.systemui.statusbar.StatusBarIconView",
+            "com.android.systemui.statusbar.policy.Clock",
+            "com.android.systemui.statusbar.views.Clock",
+            "com.android.systemui.statusbar.phone.StatusBarIconView"
+    };
+
     private void hookStatusBarIconTint(ClassLoader loader) {
-        String[] classNames = new String[]{
+        int hooked = 0;
+        // (1) Reliable entry point: each icon view's onDarkChanged callback.
+        java.util.Set<Method> hookedMethods = new java.util.LinkedHashSet<>();
+        for (String className : STATUS_ICON_VIEW_CLASSES) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                for (Method method : type.getMethods()) {
+                    if (!"onDarkChanged".equals(method.getName())) continue;
+                    Class<?>[] p = method.getParameterTypes();
+                    if (p.length != 3) continue;
+                    if (p[2] != int.class && p[2] != Integer.class) continue;
+                    if (!hookedMethods.add(method)) continue;
+                    try {
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    try {
+                                        Object self = chain.getThisObject();
+                                        String cat = self == null ? null
+                                                : classifyStatusIcon(self.getClass().getName());
+                                        Integer tint = computeIconTintForCategory(cat);
+                                        if (tint == null) return chain.proceed();
+                                        Object[] args = chain.getArgs().toArray();
+                                        args[2] = tint;
+                                        return chain.proceed(args);
+                                    } catch (Throwable ignored) {
+                                        return chain.proceed();
+                                    }
+                                });
+                        hooked++;
+                    } catch (Throwable ignored) { }
+                }
+            } catch (Throwable ignored) {
+                // Class name varies by ROM; other candidates still apply.
+            }
+        }
+        // (2) Safety net: any static getTint overload that carries a View.
+        String[] dispatcherNames = {
                 "com.android.systemui.plugins.DarkIconDispatcher",
                 "com.android.systemui.statusbar.policy.DarkIconDispatcher"
         };
-        int hooked = 0;
-        for (String className : classNames) {
+        for (String className : dispatcherNames) {
             try {
                 Class<?> type = loader.loadClass(className);
                 for (Method method : type.getDeclaredMethods()) {
@@ -1466,7 +1513,6 @@ public class FingerprintFxEntry extends XposedModule {
                     Class<?> ret = method.getReturnType();
                     if (ret != int.class && ret != Integer.class) continue;
                     Class<?>[] params = method.getParameterTypes();
-                    if (params.length < 2) continue;
                     boolean hasView = false;
                     for (Class<?> p : params) if (View.class.isAssignableFrom(p)) { hasView = true; break; }
                     if (!hasView) continue;
@@ -1476,30 +1522,62 @@ public class FingerprintFxEntry extends XposedModule {
                                 .intercept(chain -> {
                                     Object raw = chain.proceed();
                                     try {
-                                        Integer tint = computeStatusBarIconTint();
+                                        String category = null;
+                                        for (Object a : chain.getArgs()) {
+                                            if (a instanceof View) {
+                                                category = classifyStatusIcon(a.getClass().getName());
+                                                break;
+                                            }
+                                        }
+                                        Integer tint = category == null ? null
+                                                : computeIconTintForCategory(category);
                                         return tint == null ? raw : tint;
                                     } catch (Throwable ignored) {
                                         return raw;
                                     }
                                 });
                         hooked++;
-                    } catch (Throwable methodError) {
-                        log(Log.WARN, TAG, "Cannot hook " + className + ".getTint", methodError);
-                    }
+                    } catch (Throwable ignored) { }
                 }
-            } catch (Throwable ignored) {
-                // This ROM does not expose this DarkIconDispatcher class name; fine.
-            }
+            } catch (Throwable ignored) { }
         }
         installedHooks += hooked;
         LockscreenDiag.record(remotePrefs,
-                "statusbar icon tint: DarkIconDispatcher.getTint hooks=" + hooked);
-        Log.i(TAG, "Statusbar icon tint getTint hooks installed=" + hooked);
+                "statusbar icon tint: onDarkChanged + getTint hooks=" + hooked);
+        Log.i(TAG, "Statusbar icon tint hooks installed=" + hooked);
+    }
+
+    /** Map a SystemUI view class name to a tint category, or null to leave it alone. */
+    private static String classifyStatusIcon(String cls) {
+        if (cls == null) return null;
+        if (cls.contains("BatteryMeter") || cls.contains("BatteryView")
+                || cls.contains("battery.Battery")) return "battery";
+        if (cls.contains("Mobile") || cls.contains("Signal")) return "mobile";
+        if (cls.contains("Wifi") || cls.contains("WIFI")) return "wifi";
+        if (cls.contains("Clock")) return "clock";
+        if (cls.contains("StatusBarIconView")) return "notification";
+        return null;
+    }
+
+    /** Per-category tint. Battery reuses the dynamic-by-level logic; others are fixed. */
+    private static Integer computeIconTintForCategory(String category) {
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null || category == null
+                || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return null;
+        try {
+            if ("battery".equals(category)) return computeStatusBarIconTint();
+            if (!prefs.getBoolean("statusbar_icon_tint_" + category + "_enabled", false)) return null;
+            return parseColorSafe(prefs.getString(
+                    "statusbar_icon_tint_" + category + "_color", "#FFFFFFFF"));
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     /**
-     * Returns the tint to force onto all status-bar icons, or null when the
-     * feature is disabled (the hook then keeps the system's original colour).
+     * Battery icon colour: static, or dynamic by charge level (low/mid/high +
+     * HSV interpolation, optional charging colour). Only used for the battery
+     * category; other icon categories have independent fixed colours.
      */
     private static Integer computeStatusBarIconTint() {
         android.content.SharedPreferences prefs = remotePrefs;

@@ -74,9 +74,9 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.21 更新内容：\n\n"
-            + "• 新增「状态栏图标染色」（首页新入口）：可以给状态栏上所有图标统一改色——移动数据 / LTE、信号三角、WiFi、电量圆环与百分比、数据箭头、通知图标等。参考 crdroid 与 AOSP 源码，在 DarkIconDispatcher.getTint 这个统一染色入口改色，切应用、下拉通知栏、亮暗切换后立即生效，不会再出现「调了跟没调一样」。默认关闭，关闭即恢复系统原色。\n"
-            + "• 动态调色：图标颜色可按电量从低到高连续渐变（低 / 中 / 高三档色与阈值可调，HSV 平滑插值不发灰），充电时可单独指定充电颜色，也可让充电继续跟随电量。\n\n"
+            "Water 2.4.22 更新内容：\n\n"
+            + "• 状态栏图标改为逐类染色（2.4.22）：修复「开启染色后只有 LTE 变色的」问题。旧版只 hook 了 getTint 的单个重载，而该机型只有移动信号走这条路径；现在逐类 hook 各图标自身的 onDarkChanged 回调，移动信号 / WiFi / 通知图标 / 时钟各自单独开关与固定色。\n"
+            + "• 电量图标单独动态色：动态色只作用于电量图标，不再把所有状态栏图标一起染色。低 / 中 / 高三档与阈值可调，HSV 平滑插值不发灰；充电可单独指定颜色或继续跟随电量。全部默认关闭，关闭即恢复系统原色。\n\n"
             + "—— 以下为 2.4.20 及更早版本的更新 ——\n\n"
             + "• 把实测根本不能用的音量条透明化功能，连同首页卡片和整个设置板块彻底删掉：SystemUI 侧的识别与绘制代码、默认配置项、相关文档和校验一并移除，不留死代码。系统音量面板从此完全交回系统自己管理。\n"
             + "• 修好锁屏编辑器里的方向键：之前按键看着有按压动画，其实根本没用——方向键的触摸监听被通用按压效果覆盖了，坐标一次都没改过。现在方向键独占一个监听器，按压反馈和移动都在里面；单击立即生效，长按连续移动，长按只在松手时保存一次，不会疯狂写配置。\n"
@@ -95,7 +95,7 @@ public class SettingsActivity extends Activity {
             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
-            + "• 版本号 2.4.21-Release（Build 92）。\n\n"
+            + "• 版本号 2.4.22-Release（Build 93）。\n\n"
             + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
@@ -1864,27 +1864,45 @@ public class SettingsActivity extends Activity {
     }
 
     /**
-     * 2.4.21: status-bar icon tinting. All controls are local SharedPreferences;
+     * 2.4.22: per-category status-bar icon tinting. All controls are local SharedPreferences;
      * the actual recolouring is done in FingerprintFxEntry's getTint hook so it
      * survives the system's own tint redistribution. Disabled by default.
      */
     private void statusBarIconTintSettings() {
         title("状态栏图标染色");
-        toggle("启用图标染色", "给状态栏所有图标统一改色（信号、WiFi、LTE、电量圆环、数据箭头、通知图标）；默认关闭，关闭即恢复系统原色", "statusbar_icon_tint_enabled", false);
-        colorSetting("图标颜色（静态）", "statusbar_icon_tint_color", "#FFFFFFFF");
-        title("按电量动态调色");
-        card("动态模式", "开启后颜色随电量从低到高连续渐变；充电时可用独立的充电颜色。 HSV 平滑插值，过渡不发灰。");
-        toggle("启用动态调色", "颜色按电量动态变化；关闭时使用上面的静态图标颜色", "statusbar_icon_tint_dynamic", false);
+        toggle("启用图标染色", "总开关，默认关闭；关闭后所有图标恢复系统原色。下面每类图标可单独开关与设色。", "statusbar_icon_tint_enabled", false);
+
+        title("电量图标（按电量动态）");
+        card("电量专属", "只作用于电量图标：电量数字、圆环、充电闪电。可静态一色，也可按电量从低到高渐变。");
+        toggle("电量按电量动态变色", "开启后电量图标颜色随电量变化；关闭则使用下方的电量静态色", "statusbar_icon_tint_dynamic", false);
+        colorSetting("电量静态色（未充电）", "statusbar_icon_tint_color", "#FFFFFFFF");
         colorSetting("低电量颜色", "statusbar_icon_tint_low_color", "#FFF44336");
         colorSetting("中电量颜色", "statusbar_icon_tint_mid_color", "#FFFFC107");
         colorSetting("高电量颜色", "statusbar_icon_tint_high_color", "#FF4CAF50");
         seek("低电量阈值", "statusbar_icon_tint_low_at", 1, 50, 20, "%");
         seek("高电量阈值", "statusbar_icon_tint_high_at", 50, 99, 80, "%");
-        toggle("平滑渐变", "按电量连续渐变；关闭则三档跳变", "statusbar_icon_tint_smooth", true);
-        title("充电时");
-        colorSetting("充电图标颜色", "statusbar_icon_tint_charging_color", "#FF4CAF50");
+        toggle("平滑渐变", "按电量连续插值（HSV，不发灰）；关闭则三档跳变", "statusbar_icon_tint_smooth", true);
+        title("电量图标·充电时");
+        colorSetting("充电颜色", "statusbar_icon_tint_charging_color", "#FF4CAF50");
         toggle("充电跟随电量", "充电时也按电量渐变；关闭则固定使用充电颜色", "statusbar_icon_tint_charge_follows", false);
-        card("兼容说明", "基于 crdroid / AOSP 的 DarkIconDispatcher 染色链路，在颜色分发入口统一改色，切应用、下拉、亮暗切换后立即生效。仅面向类原生 SystemUI；部分改版若更改了染色类名，可到运行日志查看 hook 命中数。");
+
+        title("移动数据 / 信号图标");
+        toggle("单独染色·移动信号", "LTE / 4G / 5G 与信号三角图标，独立固定色，与电量无关", "statusbar_icon_tint_mobile_enabled", false);
+        colorSetting("移动信号颜色", "statusbar_icon_tint_mobile_color", "#FFFFFFFF");
+
+        title("WiFi 图标");
+        toggle("单独染色·WiFi", "WiFi 图标独立固定色", "statusbar_icon_tint_wifi_enabled", false);
+        colorSetting("WiFi 颜色", "statusbar_icon_tint_wifi_color", "#FFFFFFFF");
+
+        title("通知图标");
+        toggle("单独染色·通知图标", "状态栏通知小图标独立固定色", "statusbar_icon_tint_notification_enabled", false);
+        colorSetting("通知图标颜色", "statusbar_icon_tint_notification_color", "#FFFFFFFF");
+
+        title("状态栏时钟");
+        toggle("单独染色·时钟", "状态栏时钟文字独立固定色", "statusbar_icon_tint_clock_enabled", false);
+        colorSetting("时钟颜色", "statusbar_icon_tint_clock_color", "#FFFFFFFF");
+
+        card("兼容说明", "参考 crdroid / AOSP 的 DarkReceiver 染色链路，逐类 hook 图标自身的 onDarkChanged 回调分类改色，切应用、下拉、亮暗切换后立即生效。仅面向类原生 SystemUI；不同机型图标类名有差异时可到运行日志查看 hook 命中数。");
     }
 
     private void statusClockSettings() {
