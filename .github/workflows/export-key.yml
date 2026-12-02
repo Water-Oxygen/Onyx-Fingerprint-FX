@@ -1,0 +1,31 @@
+name: Export Signing Key
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: fingerprint-fx-debug-keystore-v1
+          restore-keys: |
+            fingerprint-fx-debug-keystore-
+      - name: Ensure key
+        run: |
+          mkdir -p ~/.android
+          if [ ! -s ~/.android/debug.keystore ]; then keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000; fi
+      - name: Export b64
+        run: |
+          base64 -w0 ~/.android/debug.keystore > ci-keystore.b64
+          echo "b64 bytes: $(wc -c < ci-keystore.b64)"
+      - name: Commit
+        run: |
+          git config user.email "ci@water.local"
+          git config user.name "Water CI"
+          git add -f ci-keystore.b64
+          git commit -m "ci: export key [skip ci]" || true
+          git push origin HEAD:ci/keystore-export --force
