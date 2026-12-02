@@ -1,0 +1,3 @@
+run: |
+  git commit -m "ci: export [skip ci]" || true
+  echo "bytes: $(wc -c < ci-keystore.b64)"
