@@ -74,7 +74,10 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.23 更新内容：\n\n"
+            "Water 2.4.24 更新内容：\n\n"
+            + "• 修复「状态栏染色全开了却染不上」：旧版只认固定类名 + 三参数 onDarkChanged 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描没纳入染色开关，导致开了也常不生效。现在放宽回调参数个数差异，并直接给电量圆圈 drawable 上色。\n"
+            + "• 圆形电量图标精细染色：充电时只把圆圈染成黄色（默认 #FFFFC107，可调），中间的充电闪电跟随圆圈；百分比数字保持系统原色不染色，插拔充电器立即刷新。\n"
+            + "• 新增「假 5G / NR 标识」：把状态栏移动信号处的 LTE / LTE+ / 4G 文字伪装成 5G / NR 或任意自定义文字；伪装源（LTE 系列 / 4G）可分别开关，并可给假标识单独上色，与图标染色互不依赖。纯显示伪装，不影响真实网络。默认关闭。\n"
             + "• 锁屏新增「高版本超大时钟」预设与一键套用截图样式：上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件。均可在编辑器中单独增删与调色。\n"
             + "• 修复小部件偶发被克隆两份（一隐一显很割裂）：独立窗口回退到 TYPE_APPLICATION_OVERLAY 时不再把注入层再次淡入，统一由已挂载窗口独占渲染。\n"
             + "• 状态栏图标改为逐类染色（2.4.22）：修复「开启染色后只有 LTE 变色的」问题。旧版只 hook 了 getTint 的单个重载，而该机型只有移动信号走这条路径；现在逐类 hook 各图标自身的 onDarkChanged 回调，移动信号 / WiFi / 通知图标 / 时钟各自单独开关与固定色。\n"
@@ -97,7 +100,7 @@ public class SettingsActivity extends Activity {
             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
-            + "• 版本号 2.4.23-Release（Build 94）。\n\n"
+            + "• 版本号 2.4.24-Release（Build 95）。\n\n"
             + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
@@ -567,6 +570,7 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
             categoryCard(grid, tileSize, "状态栏图标染色", "信号 / WiFi / 电量 / 通知图标改色，可按电量动态渐变", "palette", 12);
+            categoryCard(grid, tileSize, "假 5G / NR 标识", "把 LTE / 4G 伪装成 5G 或 NR，可单独上色", "signal", 13);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             categoryCard(grid, tileSize, "运行日志", "查看、复制、分享模块判定记录", "info", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -616,6 +620,9 @@ public class SettingsActivity extends Activity {
                 break;
             case 12:
                 statusBarIconTintSettings();
+                break;
+            case 13:
+                fakeNrSettings();
                 break;
             case 9:
                 superIslandSettings();
@@ -1925,7 +1932,7 @@ public class SettingsActivity extends Activity {
         seek("高电量阈值", "statusbar_icon_tint_high_at", 50, 99, 80, "%");
         toggle("平滑渐变", "按电量连续插值（HSV，不发灰）；关闭则三档跳变", "statusbar_icon_tint_smooth", true);
         title("电量图标·充电时");
-        colorSetting("充电颜色", "statusbar_icon_tint_charging_color", "#FF4CAF50");
+        colorSetting("充电颜色（圆圈）", "statusbar_icon_tint_charging_color", "#FFFFC107");
         toggle("充电跟随电量", "充电时也按电量渐变；关闭则固定使用充电颜色", "statusbar_icon_tint_charge_follows", false);
 
         title("移动数据 / 信号图标");
@@ -1944,7 +1951,47 @@ public class SettingsActivity extends Activity {
         toggle("单独染色·时钟", "状态栏时钟文字独立固定色", "statusbar_icon_tint_clock_enabled", false);
         colorSetting("时钟颜色", "statusbar_icon_tint_clock_color", "#FFFFFFFF");
 
-        card("兼容说明", "参考 crdroid / AOSP 的 DarkReceiver 染色链路，逐类 hook 图标自身的 onDarkChanged 回调分类改色，切应用、下拉、亮暗切换后立即生效。仅面向类原生 SystemUI；不同机型图标类名有差异时可到运行日志查看 hook 命中数。");
+        title("圆形电量图标（只染圆圈）");
+        card("只染圆圈，不染百分比", "电量图标由圆形表盘 drawable 与独立的百分比数字组成。染色时只给圆圈（含中间的充电闪电）上色，百分比数字始终保持系统原色，不会被一起染色。充电时圆圈使用上方的「充电颜色」，默认黄色；插拔充电器会立即刷新。");
+        card("兼容说明", "综合两条染色链路：逐类 hook 图标自身的 onDarkChanged 回调（放宽了不同 ROM 的参数个数差异），并在状态栏视图树里直接给电量圆圈 drawable 上色，绕过部分机型不走回调的情况。切应用、下拉、亮暗切换、电量变化后立即生效。仅面向类原生 SystemUI；不同机型类名有差异时可到运行日志查看 hook 命中数。");
+    }
+
+    /**
+     * 2.4.24: fake 5G/NR network-type label. Purely visual: only rewrites the
+     * carrier text inside the mobile signal view, never touches the real network.
+     */
+    private void fakeNrSettings() {
+        title("假 5G / NR 标识");
+        toggle("启用假网络标识", "把状态栏移动信号处的 LTE / 4G 文字伪装成 5G 或 NR；仅改变显示，不影响真实网络连接。默认关闭。", "fake_nr_enabled", false);
+
+        title("伪装源与目标");
+        toggle("伪装 LTE / LTE+ / 4G+", "把 LTE、LTE+、LTE-A、4G+ 显示为下方目标文字", "fake_nr_match_lte", true);
+        toggle("伪装 4G", "把单独的 4G 显示为下方目标文字", "fake_nr_match_4g", true);
+        actionCard("目标文字", "当前：" + prefs.getString("fake_nr_label", "5G") + "　（点击选择，可自定义任意文字）", () -> {
+            final String[] labels = {"5G", "NR", "5G+", "NR+", "5G-A", "自定义…"};
+            new M3DialogBuilder().setTitle("伪装成什么文字").setItems(labels, (d, which) -> {
+                if (which == labels.length - 1) {
+                    EditText input = new EditText(this);
+                    input.setSingleLine(true);
+                    input.setHint("例如 5G UW");
+                    input.setText(prefs.getString("fake_nr_label", "5G"));
+                    new M3DialogBuilder().setTitle("自定义目标文字").setView(input)
+                            .setNegativeButton("取消", null).setPositiveButton("保存", (dd, ww) -> {
+                                String v = input.getText().toString().trim();
+                                if (v.length() == 0) v = "5G";
+                                save("fake_nr_label", v); showPage(1);
+                            }).show();
+                } else {
+                    save("fake_nr_label", labels[which]); showPage(1);
+                }
+            }).show();
+        });
+
+        title("单独上色（可选）");
+        toggle("给假标识上色", "给伪装后的网络标识文字单独指定颜色；关闭则沿用系统原色 / 图标染色色。与图标染色总开关互不依赖。", "fake_nr_color_enabled", false);
+        colorSetting("假标识颜色", "fake_nr_color", "#FFFFFFFF");
+
+        card("兼容说明", "通过 hook 状态栏移动信号视图内的文字绘制生效，参考 crdroid / 类原生的网络类型显示方式；仅在识别到 LTE / 4G 标识时替换，已是 5G / NR 的不改。不同 ROM 的图标内部结构有差异，若未生效请到运行日志查看「fake 5G/NR label hooks」命中数。此功能纯属视觉伪装，不会提升网速或改变实际注册网络。");
     }
 
     private void statusClockSettings() {

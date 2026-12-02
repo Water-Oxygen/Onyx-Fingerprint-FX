@@ -1,4 +1,4 @@
-name: Build Water 2.4.23-Release APK
+name: Build Water 2.4.24-Release APK
 
 on:
   push:
@@ -112,8 +112,8 @@ jobs:
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.23-Release.' app/build.gradle
-          grep -q 'versionCode 94' app/build.gradle
+          grep -q 'versionName .2.4.24-Release.' app/build.gradle
+          grep -q 'versionCode 95' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -409,7 +409,7 @@ jobs:
           grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Build 94' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Build 95' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           # 2.4.22: per-category status-bar icon tinting (fix "only LTE tinted")
           grep -q 'hookStatusBarIconTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'STATUS_ICON_VIEW_CLASSES' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -433,8 +433,21 @@ jobs:
           grep -q '高版本大时钟' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '单独染色·移动信号' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '状态栏图标染色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.24: fake 5G/NR label + battery circle tint fix
+          grep -q 'hookFakeNrLabel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'mapFakeNrLabel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'fake_nr_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '假 5G / NR 标识' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'safe_defaults_v38' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'applyBatteryCircleTint' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'refreshBatteryCircleTints' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'originalBatteryCircleFilters' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'tintPos' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q '充电颜色（圆圈）' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'FFFFC107' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q 'only.*percentage\|百分比数字.*不染\|只染圆圈' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.23-Release APK
+      - name: Build Water 2.4.24-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -453,8 +466,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.23-Release'"
-          echo "Water 2.4.23-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.24-Release'"
+          echo "Water 2.4.24-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -467,7 +480,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.23-Release-API102
+          name: Water-2.4.24-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -475,14 +488,17 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.23
-          name: Water 2.4.23-Release
+          tag_name: v2.4.24
+          name: Water 2.4.24-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.23-Release · Build 94
+            ## Water 2.4.24-Release · Build 95
 
             ### 更新日志
+            - **修复「状态栏染色全开也染不上」**（2.4.24）：旧版只认固定类名 + 三参数 `onDarkChanged` 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描未纳入染色开关。现在放宽回调参数差异，并在状态栏视图树中直接给电量圆圈 drawable 上色，切应用 / 下拉 / 电量变化即时生效。
+            - **圆形电量图标精细染色**（2.4.24）：充电时只把圆圈染成黄色（默认 `#FFFFC107`，可自定义），中间的充电闪电跟随圆圈；**百分比数字保持系统原色、不参与染色**。插拔充电器立即刷新。
+            - **假 5G / NR 标识**（2.4.24）：把状态栏的 LTE / LTE+ / 4G 文字伪装成 5G / NR 或任意自定义文字；伪装源可分别开关，并可给假标识单独上色。纯显示伪装，不影响真实网络，默认关闭。
             - **锁屏新增高版本超大时钟预设 + 指纹图标**（2.4.23）：一键套用截图同款样式——
               上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件，
               均可在锁屏编辑器中单独增删、调色与排版。部件为纯装饰显示。
@@ -629,7 +645,7 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.23-Release / Build 94。
+            - 包名、版本名、tag 统一为 2.4.24-Release / Build 95。
 
             ### 说明
             方向键、精确输入坐标尺寸、控件层级、布局 JSON 复制 / 导入、

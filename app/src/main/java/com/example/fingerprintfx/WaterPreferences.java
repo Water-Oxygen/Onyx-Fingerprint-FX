@@ -172,6 +172,20 @@ final class WaterPreferences {
             absentString(editor, prefs, "statusbar_icon_tint_clock_color", "#FFFFFFFF");
             editor.putBoolean("safe_defaults_v37", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v38", false)) {
+            // 2.4.24: fake 5G/NR network-type label (all off / safe by default).
+            SharedPreferences.Editor editor = prefs.edit();
+            absent(editor, prefs, "fake_nr_enabled", false);
+            absent(editor, prefs, "fake_nr_match_lte", true);
+            absent(editor, prefs, "fake_nr_match_4g", true);
+            absentString(editor, prefs, "fake_nr_label", "5G");
+            absent(editor, prefs, "fake_nr_color_enabled", false);
+            absentString(editor, prefs, "fake_nr_color", "#FFFFFFFF");
+            // Charging circle defaults to yellow as requested (2.4.24); the
+            // percentage TextView is intentionally left untouched.
+            editor.putString("statusbar_icon_tint_charging_color", "#FFFFC107");
+            editor.putBoolean("safe_defaults_v38", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

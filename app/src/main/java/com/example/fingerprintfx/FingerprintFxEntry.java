@@ -106,6 +106,17 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile int statusBarBatteryLevel = -1;
     private static volatile boolean statusBarBatteryCharging = false;
     private static volatile android.content.BroadcastReceiver statusBarBatteryReceiver;
+    // 2.4.24: original colour filters of battery circle drawables, so disabling
+    // the tint restores the system original immediately.
+    private static final java.util.Map<android.graphics.drawable.Drawable, android.graphics.PorterDuffColorFilter>
+            originalBatteryCircleFilters = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    // 2.4.24: fake 5G/NR network-type label. Cached from prefs for the hot setText hook.
+    private static volatile boolean fakeNrEnabled;
+    private static volatile boolean fakeNrMatchLte = true;
+    private static volatile boolean fakeNrMatch4g = true;
+    private static volatile String fakeNrLabel = "5G";
+    private static volatile boolean fakeNrColorEnabled;
+    private static volatile int fakeNrColor = 0xFFFFFFFF;
     private String targetPackage;
     private int installedHooks;
 
@@ -129,6 +140,7 @@ public class FingerprintFxEntry extends XposedModule {
                         Handler handler = mainHandler;
                         if (handler == null) return;
                         handler.post(() -> {
+                            refreshFakeNrCache();
                             // Flipping diagnostic mode must mount/remove the keyguard-layer
                             // window immediately, without waiting for a lock/unlock cycle.
                             LockscreenWidgetComposer.onSystemUiReady(appContext, remotePrefs);
@@ -156,6 +168,8 @@ public class FingerprintFxEntry extends XposedModule {
                 hookKeyguardDone(loader);
                 hookSystemUiCustomization(loader);
                 hookStatusBarIconTint(loader);
+                hookFakeNrLabel(loader);
+                refreshFakeNrCache();
 
                 hookSuperIslandMedia(loader);
                 hookSuperIslandNotifications(loader);
@@ -1472,9 +1486,15 @@ public class FingerprintFxEntry extends XposedModule {
                 for (Method method : type.getMethods()) {
                     if (!"onDarkChanged".equals(method.getName())) continue;
                     Class<?>[] p = method.getParameterTypes();
-                    if (p.length != 3) continue;
-                    if (p[2] != int.class && p[2] != Integer.class) continue;
+                    // ROMs differ: onDarkChanged(Rect,float,int) in AOSP, but some
+                    // add extra args. Find the LAST int/Integer parameter as the tint.
+                    int tintIndex = -1;
+                    for (int i = 0; i < p.length; i++) {
+                        if (p[i] == int.class || p[i] == Integer.class) tintIndex = i;
+                    }
+                    if (tintIndex < 0) continue;
                     if (!hookedMethods.add(method)) continue;
+                    final int tintPos = tintIndex;
                     try {
                         method.setAccessible(true);
                         hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -1486,7 +1506,8 @@ public class FingerprintFxEntry extends XposedModule {
                                         Integer tint = computeIconTintForCategory(cat);
                                         if (tint == null) return chain.proceed();
                                         Object[] args = chain.getArgs().toArray();
-                                        args[2] = tint;
+                                        if (tintPos >= args.length) return chain.proceed();
+                                        args[tintPos] = tint;
                                         return chain.proceed(args);
                                     } catch (Throwable ignored) {
                                         return chain.proceed();
@@ -1545,6 +1566,97 @@ public class FingerprintFxEntry extends XposedModule {
         LockscreenDiag.record(remotePrefs,
                 "statusbar icon tint: onDarkChanged + getTint hooks=" + hooked);
         Log.i(TAG, "Statusbar icon tint hooks installed=" + hooked);
+    }
+
+    /**
+     * 2.4.24: fake 5G/NR network-type label.
+     *
+     * Hook TextView.setText overloads that take a CharSequence and, only on
+     * views that live inside a mobile/signal view, rewrite the carrier text
+     * (LTE / LTE+ / 4G / 4G+) into the configured label (5G / NR / custom).
+     * A volatile master switch keeps the hot setText path cheap when off, and
+     * an optional colour can be applied to the rewritten text independently of
+     * the general icon-tint feature.
+     */
+    private void hookFakeNrLabel(ClassLoader loader) {
+        int hooked = 0;
+        try {
+            java.util.Set<Method> seen = new java.util.LinkedHashSet<>();
+            for (Method method : android.widget.TextView.class.getDeclaredMethods()) {
+                if (!"setText".equals(method.getName())) continue;
+                Class<?>[] params = method.getParameterTypes();
+                if (params.length < 1 || params[0] != CharSequence.class) continue;
+                if (params.length > 2) continue;
+                if (!seen.add(method)) continue;
+                try {
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                try {
+                                    if (!fakeNrEnabled) return chain.proceed();
+                                    TextView view = (TextView) chain.getThisObject();
+                                    Object[] args = chain.getArgs().toArray();
+                                    Object raw = args.length > 0 ? args[0] : null;
+                                    if (!(raw instanceof CharSequence)) return chain.proceed();
+                                    String mapped = mapFakeNrLabel(raw.toString());
+                                    if (mapped == null) return chain.proceed();
+                                    if (!isNetworkTypeView(view)) return chain.proceed();
+                                    args[0] = mapped;
+                                    Object result = chain.proceed(args);
+                                    if (fakeNrColorEnabled) {
+                                        try { view.setTextColor(fakeNrColor); } catch (Throwable ignored) { }
+                                    }
+                                    return result;
+                                } catch (Throwable ignored) {
+                                    return chain.proceed();
+                                }
+                            });
+                    hooked++;
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "fake NR label hook unavailable", error);
+        }
+        installedHooks += hooked;
+        LockscreenDiag.record(remotePrefs, "fake 5G/NR label hooks=" + hooked);
+        Log.i(TAG, "Fake NR label hooks installed=" + hooked);
+    }
+
+    /** True when the view is inside a mobile / signal status-bar icon. */
+    private static boolean isNetworkTypeView(View view) {
+        View current = view;
+        for (int depth = 0; current != null && depth < 8; depth++) {
+            String name = current.getClass().getName();
+            if (name.contains("Mobile") || name.contains("Signal")) return true;
+            android.view.ViewParent parent = current.getParent();
+            if (!(parent instanceof View)) break;
+            current = (View) parent;
+        }
+        return false;
+    }
+
+    /** Return the fake label when the text is a carrier type we should rewrite. */
+    private static String mapFakeNrLabel(String text) {
+        if (text == null) return null;
+        String t = text.trim().toUpperCase(java.util.Locale.ROOT);
+        boolean lte = fakeNrMatchLte && (t.equals("LTE") || t.equals("LTE+")
+                || t.equals("LTE-A") || t.equals("4G+"));
+        boolean g4 = fakeNrMatch4g && t.equals("4G");
+        if (!lte && !g4) return null;
+        String label = fakeNrLabel;
+        return (label == null || label.length() == 0) ? "5G" : label;
+    }
+
+    /** Refresh cached fake-network settings from remote preferences. */
+    private static void refreshFakeNrCache() {
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null) return;
+        fakeNrEnabled = prefs.getBoolean("fake_nr_enabled", false);
+        fakeNrMatchLte = prefs.getBoolean("fake_nr_match_lte", true);
+        fakeNrMatch4g = prefs.getBoolean("fake_nr_match_4g", true);
+        fakeNrLabel = prefs.getString("fake_nr_label", "5G");
+        fakeNrColorEnabled = prefs.getBoolean("fake_nr_color_enabled", false);
+        fakeNrColor = parseColorSafe(prefs.getString("fake_nr_color", "#FFFFFFFF"));
     }
 
     /** Map a SystemUI view class name to a tint category, or null to leave it alone. */
@@ -1655,6 +1767,66 @@ public class FingerprintFxEntry extends XposedModule {
         }
     }
 
+    /**
+     * 2.4.24: colour ONLY the battery circle drawable (the round meter / bolt),
+     * never the sibling percentage TextView. Standard SystemUI builds a battery
+     * meter from an ImageView (the drawn circle) plus a separate TextView (the
+     * percent). Recolouring the whole view tinted the number too; here we walk
+     * the battery container and set a PorterDuff filter on each image drawable,
+     * leaving every TextView untouched. Charging uses the charging colour
+     * (default yellow); otherwise the normal battery colour logic applies.
+     */
+    private static void applyBatteryCircleTint(View view, android.content.SharedPreferences prefs) {
+        if (view == null || prefs == null) return;
+        boolean batteryMeter = hasViewType(view, "BatteryMeter")
+                || hasViewType(view, "BatteryView")
+                || hasViewType(view, "battery.Battery");
+        if (!batteryMeter) return;
+        boolean enabled = prefs.getBoolean("statusbar_icon_tint_enabled", false);
+        Integer tint = enabled ? computeStatusBarIconTint() : null;
+        ArrayList<View> q = new ArrayList<>();
+        q.add(view);
+        for (int i = 0; i < q.size() && i < 24; i++) {
+            View cur = q.get(i);
+            if (cur instanceof ImageView) {
+                android.graphics.drawable.Drawable dr = ((ImageView) cur).getDrawable();
+                if (dr != null) {
+                    if (tint == null) {
+                        android.graphics.PorterDuffColorFilter orig = originalBatteryCircleFilters.get(dr);
+                        if (orig != null) dr.setColorFilter(orig);
+                    } else {
+                        if (!originalBatteryCircleFilters.containsKey(dr)) {
+                            android.graphics.drawable.Drawable.ColorFilter cf = dr.getColorFilter();
+                            originalBatteryCircleFilters.put(dr,
+                                    cf instanceof android.graphics.PorterDuffColorFilter
+                                            ? (android.graphics.PorterDuffColorFilter) cf : null);
+                        }
+                        dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                                tint, android.graphics.PorterDuff.Mode.SRC_IN));
+                    }
+                }
+            }
+            // Deliberately do NOT touch TextView children (the percentage number).
+            if (cur instanceof android.view.ViewGroup) {
+                android.view.ViewGroup g = (android.view.ViewGroup) cur;
+                for (int c = 0; c < g.getChildCount(); c++) q.add(g.getChildAt(c));
+            }
+        }
+    }
+
+    /** Force a re-scan of all observed SystemUI roots so battery tint updates now. */
+    private static void refreshBatteryCircleTints() {
+        android.content.SharedPreferences prefs = remotePrefs;
+        if (prefs == null || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return;
+        ArrayList<View> roots;
+        synchronized (observedSystemUiRoots) {
+            roots = new ArrayList<>(observedSystemUiRoots.keySet());
+        }
+        for (View root : roots) {
+            if (root != null) scheduleSystemUiCustomization(root);
+        }
+    }
+
     private static void applyBatteryIntent(android.content.Intent intent) {
         if (intent == null) return;
         try {
@@ -1666,6 +1838,8 @@ public class FingerprintFxEntry extends XposedModule {
             int plugged = intent.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0);
             statusBarBatteryCharging = plugged != 0;
         } catch (Throwable ignored) { }
+        // Charging state may have flipped: redraw battery circle tint now.
+        refreshBatteryCircleTints();
     }
 
     private static int readBatteryLevelNow() {
@@ -2070,6 +2244,7 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getBoolean("qs_enabled", false)
                 || prefs.getBoolean("lockscreen_widgets_enabled", false)
                 || prefs.getBoolean("lockscreen_hide_native_clock", false)
+                || prefs.getBoolean("statusbar_icon_tint_enabled", false)
                 || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
@@ -2086,6 +2261,7 @@ public class FingerprintFxEntry extends XposedModule {
             if (current == null) continue;
             visited++;
             applySystemUiCustomization(current);
+            applyBatteryCircleTint(current, prefs);
             if (LockscreenWidgetComposer.looksLikeKeyguardAnchor(current)) {
                 LockscreenWidgetComposer.apply(current, prefs);
             }
