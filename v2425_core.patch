@@ -1,0 +1,562 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index a31a248..6ef35d4 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -28,8 +28,8 @@ android {
+         applicationId 'com.example.fingerprintfx'
+         minSdk 30
+         targetSdk 30
+-        versionCode 95
+-        versionName '2.4.24-Release'
++        versionCode 96
++        versionName '2.4.25-Release'
+     }
+ }
+ 
+diff --git a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+index ae90892..cf3e70f 100644
+--- a/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
++++ b/app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+@@ -121,6 +121,20 @@ public class FingerprintFxEntry extends XposedModule {
+     // TelephonyDisplayInfo.getOverrideNetworkType() so SystemUI itself renders
+     // its stock NR_5G icon group. 0=off, 3=NR_NSA (5G), 4=NR_NSA_MMWAVE (5G+).
+     private static volatile int fakeNrSystemMode;
++    // 2.4.25: AOSP-native fake 5G. In AOSP 11 MobileSignalController.getIconKey()
++    // is a private String with no args ("5G" -> TelephonyIcons.NR_5G). We keep
++    // weak refs to live controllers so a mode switch can force updateTelephony()
++    // immediately, instead of waiting for the next modem/carrier event.
++    private static final java.util.List<java.lang.ref.WeakReference<Object>> fakeNrControllers =
++            java.util.Collections.synchronizedList(new java.util.ArrayList<>());
++    private static volatile Method fakeNrUpdateMethod;
++    private static volatile int fakeNrLastAppliedMode = -1;
++    // 2.4.25: separate battery paints. AOSP's BatteryMeterDrawableBase draws the
++    // ring with mFramePaint/mBatteryPaint and the charging bolt with mBoltPaint.
++    private static final java.util.Map<android.graphics.drawable.Drawable, Boolean> tintedBatteryDrawables =
++            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
++    private static final java.util.Map<android.graphics.Paint, Integer> originalBatteryPaints =
++            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+     private String targetPackage;
+     private int installedHooks;
+ 
+@@ -1588,8 +1602,9 @@ public class FingerprintFxEntry extends XposedModule {
+      */
+     private void hookFakeNrSystem(ClassLoader loader) {
+         int hooked = 0;
+-        // (1) Framework getter. Use Class.forName via the SystemUI loader so the
+-        // boot classloader's android.telephony class is resolved in this process.
++        // (1) Framework getter: AOSP 11 MobileSignalController.getIconKey() asks
++        // TelephonyDisplayInfo.getOverrideNetworkType() first. Returning NR_NSA
++        // (3) or NR_NSA_MMWAVE (4) makes SystemUI itself draw its stock 5G icon.
+         try {
+             Class<?> tdi = Class.forName("android.telephony.TelephonyDisplayInfo", false, loader);
+             for (Method method : tdi.getDeclaredMethods()) {
+@@ -1610,16 +1625,23 @@ public class FingerprintFxEntry extends XposedModule {
+         } catch (Throwable error) {
+             Log.w(TAG, "fake NR system getter hook unavailable", error);
+         }
+-        // (2) SystemUI fallback: some ROMs re-implement getIconKey / ignore the
+-        // display-info getter, so force the icon key directly as well.
++        // (2) AOSP 11 MobileSignalController.getIconKey(): private, no args,
++        // returns String. "5G" -> TelephonyIcons.NR_5G, "5G_Plus" -> NR_5G_PLUS.
++        // The framework getter above is authoritative on AOSP; this direct hook
++        // is the belt-and-suspenders path that also caches the controller so a
++        // settings flip can force an immediate redraw.
+         String[] controllers = {
+-                "com.android.systemui.statusbar.policy.MobileSignalController",
+-                "com.android.systemui.statusbar.policy.mobile.MobileSignalController"
++                "com.android.systemui.statusbar.policy.MobileSignalController"
+         };
+         for (String className : controllers) {
+             try {
+                 Class<?> type = loader.loadClass(className);
+                 for (Method method : type.getDeclaredMethods()) {
++                    if ("updateTelephony".equals(method.getName())
++                            && method.getParameterTypes().length == 0) {
++                        try { method.setAccessible(true); fakeNrUpdateMethod = method; }
++                        catch (Throwable ignored) { }
++                    }
+                     if (!"getIconKey".equals(method.getName())) continue;
+                     if (method.getParameterTypes().length != 0) continue;
+                     if (method.getReturnType() != String.class) continue;
+@@ -1627,6 +1649,8 @@ public class FingerprintFxEntry extends XposedModule {
+                         method.setAccessible(true);
+                         hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                 .intercept(chain -> {
++                                    Object self = chain.getThisObject();
++                                    if (self != null) rememberFakeNrController(self);
+                                     int mode = fakeNrSystemMode;
+                                     if (mode == 0) return chain.proceed();
+                                     return mode == 4 ? "5G_Plus" : "5G";
+@@ -1641,6 +1665,34 @@ public class FingerprintFxEntry extends XposedModule {
+         Log.i(TAG, "Fake NR system hooks installed=" + hooked);
+     }
+ 
++    /** Remember a live controller (weakly) so icon refresh can reach it later. */
++    private static void rememberFakeNrController(Object controller) {
++        if (controller == null) return;
++        synchronized (fakeNrControllers) {
++            for (java.lang.ref.WeakReference<Object> ref : fakeNrControllers) {
++                if (ref.get() == controller) return;
++            }
++            fakeNrControllers.add(new java.lang.ref.WeakReference<>(controller));
++        }
++    }
++
++    /** Force every live MobileSignalController to recompute its icon right now. */
++    private static void refreshTelephonyIcons() {
++        Method upd = fakeNrUpdateMethod;
++        if (upd == null) return;
++        java.util.List<java.lang.ref.WeakReference<Object>> copy;
++        synchronized (fakeNrControllers) {
++            copy = new java.util.ArrayList<>(fakeNrControllers);
++        }
++        int refreshed = 0;
++        for (java.lang.ref.WeakReference<Object> ref : copy) {
++            Object c = ref.get();
++            if (c == null) continue;
++            try { upd.invoke(c); refreshed++; } catch (Throwable ignored) { }
++        }
++        LockscreenDiag.record(remotePrefs, "fake 5G refresh controllers=" + refreshed);
++    }
++
+     /**
+      * 2.4.24: fake 5G/NR network-type label.
+      *
+@@ -1731,6 +1783,12 @@ public class FingerprintFxEntry extends XposedModule {
+         fakeNrColorEnabled = prefs.getBoolean("fake_nr_color_enabled", false);
+         fakeNrColor = parseColorSafe(prefs.getString("fake_nr_color", "#FFFFFFFF"));
+         fakeNrSystemMode = prefs.getInt("fake_nr_system_mode", 0);
++        // A mode flip must redraw the icon immediately; AOSP only recomputes
++        // getIconKey() on telephony events, which may never follow a settings tap.
++        if (fakeNrSystemMode != fakeNrLastAppliedMode) {
++            fakeNrLastAppliedMode = fakeNrSystemMode;
++            refreshTelephonyIcons();
++        }
+     }
+ 
+     /** Map a SystemUI view class name to a tint category, or null to leave it alone. */
+@@ -1751,7 +1809,10 @@ public class FingerprintFxEntry extends XposedModule {
+         if (prefs == null || category == null
+                 || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return null;
+         try {
+-            if ("battery".equals(category)) return computeStatusBarIconTint();
++            // 2.4.25: battery recolouring is owned by the drawable/paint path
++            // (ring = dynamic colour, bolt = gold, percent TextView untouched).
++            // Returning null keeps onDarkChanged from flattening those paints.
++            if ("battery".equals(category)) return null;
+             if (!prefs.getBoolean("statusbar_icon_tint_" + category + "_enabled", false)) return null;
+             return parseColorSafe(prefs.getString(
+                     "statusbar_icon_tint_" + category + "_color", "#FFFFFFFF"));
+@@ -1800,6 +1861,96 @@ public class FingerprintFxEntry extends XposedModule {
+         }
+     }
+ 
++    /**
++     * 2.4.25: colour for the battery RING only. Unlike computeStatusBarIconTint()
++     * this intentionally ignores the charging colour: the ring always follows the
++     * level ramp, while the bolt alone is painted gold while charging.
++     */
++    private static Integer computeBatteryRingColor() {
++        android.content.SharedPreferences prefs = remotePrefs;
++        if (prefs == null || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return null;
++        try {
++            if (!prefs.getBoolean("statusbar_icon_tint_dynamic", false)) {
++                return parseColorSafe(prefs.getString("statusbar_icon_tint_color", "#FFFFFFFF"));
++            }
++            int level = statusBarBatteryLevel;
++            if (level < 0) level = readBatteryLevelNow();
++            int low = parseColorSafe(prefs.getString("statusbar_icon_tint_low_color", "#FFF44336"));
++            int mid = parseColorSafe(prefs.getString("statusbar_icon_tint_mid_color", "#FFFFC107"));
++            int high = parseColorSafe(prefs.getString("statusbar_icon_tint_high_color", "#FF4CAF50"));
++            int lowAt = prefs.getInt("statusbar_icon_tint_low_at", 20);
++            int highAt = prefs.getInt("statusbar_icon_tint_high_at", 80);
++            if (!prefs.getBoolean("statusbar_icon_tint_smooth", true)) {
++                return level <= lowAt ? low : (level < highAt ? mid : high);
++            }
++            float midPoint = Math.max(1f, Math.min(99f, (lowAt + highAt) / 2f));
++            float t = level <= midPoint ? (level / midPoint) * 0.5f
++                    : 0.5f + ((level - midPoint) / Math.max(1f, 100f - midPoint)) * 0.5f;
++            t = Math.max(0f, Math.min(1f, t));
++            return t <= 0.5f ? lerpHsv(low, mid, t * 2f) : lerpHsv(mid, high, (t - 0.5f) * 2f);
++        } catch (Throwable ignored) {
++            return null;
++        }
++    }
++
++    /** Golden charging bolt colour, configurable, independent of the ring ramp. */
++    private static int boltGold() {
++        android.content.SharedPreferences prefs = remotePrefs;
++        int gold = prefs == null ? 0xFFFFD54A
++                : parseColorSafe(prefs.getString("statusbar_icon_tint_bolt_color", "#FFFFD54A"));
++        return gold;
++    }
++
++    private static boolean isBoltPaintField(String name) {
++        String n = name == null ? "" : name.toLowerCase(java.util.Locale.ROOT);
++        return n.contains("bolt") || n.contains("charging") || n.contains("flash");
++    }
++
++    /**
++     * Recolour the internal Paints of an AOSP battery drawable: bolt Paint -> gold
++     * (charging only), every other Paint -> the ring colour. Returns true if at
++     * least one Paint was found, so callers can skip the coarse drawable filter.
++     */
++    private static boolean tintBatteryDrawablePaints(android.graphics.drawable.Drawable dr,
++                                                      Integer ring, boolean charging) {
++        boolean any = false;
++        Class<?> type = dr.getClass();
++        while (type != null && type != Object.class) {
++            java.lang.reflect.Field[] fields;
++            try { fields = type.getDeclaredFields(); } catch (Throwable e) { break; }
++            for (java.lang.reflect.Field f : fields) {
++                if (!android.graphics.Paint.class.isAssignableFrom(f.getType())) continue;
++                try {
++                    f.setAccessible(true);
++                    android.graphics.Paint paint = (android.graphics.Paint) f.get(dr);
++                    if (paint == null) continue;
++                    if (!originalBatteryPaints.containsKey(paint)) {
++                        originalBatteryPaints.put(paint, paint.getColor());
++                    }
++                    int original = originalBatteryPaints.get(paint);
++                    if (isBoltPaintField(f.getName())) {
++                        paint.setColor((charging && ring != null) ? boltGold() : original);
++                    } else {
++                        paint.setColor(ring == null ? original : ring);
++                    }
++                    any = true;
++                } catch (Throwable ignored) { }
++            }
++            type = type.getSuperclass();
++        }
++        return any;
++    }
++
++    /** Restore every Paint we touched to its original colour. */
++    private static void restoreBatteryDrawablePaints() {
++        synchronized (originalBatteryPaints) {
++            for (java.util.Map.Entry<android.graphics.Paint, Integer> e
++                    : originalBatteryPaints.entrySet()) {
++                try { e.getKey().setColor(e.getValue()); } catch (Throwable ignored) { }
++            }
++        }
++    }
++
+     private static int parseColorSafe(String value) {
+         try { return android.graphics.Color.parseColor(value); }
+         catch (Throwable ignored) { return 0xFFFFFFFF; }
+@@ -1857,7 +2008,8 @@ public class FingerprintFxEntry extends XposedModule {
+                 || hasViewType(view, "battery.Battery");
+         if (!batteryMeter) return;
+         boolean enabled = prefs.getBoolean("statusbar_icon_tint_enabled", false);
+-        Integer tint = enabled ? computeStatusBarIconTint() : null;
++        Integer ring = enabled ? computeBatteryRingColor() : null;
++        boolean charging = enabled && statusBarBatteryCharging;
+         ArrayList<View> q = new ArrayList<>();
+         q.add(view);
+         for (int i = 0; i < q.size() && i < 24; i++) {
+@@ -1865,18 +2017,29 @@ public class FingerprintFxEntry extends XposedModule {
+             if (cur instanceof ImageView) {
+                 android.graphics.drawable.Drawable dr = ((ImageView) cur).getDrawable();
+                 if (dr != null) {
+-                    if (tint == null) {
++                    boolean paints = tintBatteryDrawablePaints(dr, ring, charging);
++                    tintedBatteryDrawables.put(dr, Boolean.TRUE);
++                    if (!paints) {
++                        // Fallback for drawables that do not expose Paints: a whole
++                        // drawable filter still leaves the sibling TextView (the
++                        // percentage) untouched, which is the important guarantee.
++                        if (ring == null) {
++                            android.graphics.PorterDuffColorFilter orig = originalBatteryCircleFilters.get(dr);
++                            if (orig != null) dr.setColorFilter(orig);
++                        } else {
++                            if (!originalBatteryCircleFilters.containsKey(dr)) {
++                                android.graphics.ColorFilter cf = dr.getColorFilter();
++                                originalBatteryCircleFilters.put(dr,
++                                        cf instanceof android.graphics.PorterDuffColorFilter
++                                                ? (android.graphics.PorterDuffColorFilter) cf : null);
++                            }
++                            dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
++                                    ring, android.graphics.PorterDuff.Mode.SRC_IN));
++                        }
++                    } else if (ring == null) {
++                        // Tint just switched off: drop any coarse filter too.
+                         android.graphics.PorterDuffColorFilter orig = originalBatteryCircleFilters.get(dr);
+                         if (orig != null) dr.setColorFilter(orig);
+-                    } else {
+-                        if (!originalBatteryCircleFilters.containsKey(dr)) {
+-                            android.graphics.ColorFilter cf = dr.getColorFilter();
+-                            originalBatteryCircleFilters.put(dr,
+-                                    cf instanceof android.graphics.PorterDuffColorFilter
+-                                            ? (android.graphics.PorterDuffColorFilter) cf : null);
+-                        }
+-                        dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
+-                                tint, android.graphics.PorterDuff.Mode.SRC_IN));
+                     }
+                 }
+             }
+@@ -1888,10 +2051,37 @@ public class FingerprintFxEntry extends XposedModule {
+         }
+     }
+ 
+-    /** Force a re-scan of all observed SystemUI roots so battery tint updates now. */
++    /** Recolour already-discovered battery drawables immediately (no view rescan). */
+     private static void refreshBatteryCircleTints() {
+         android.content.SharedPreferences prefs = remotePrefs;
+-        if (prefs == null || !prefs.getBoolean("statusbar_icon_tint_enabled", false)) return;
++        if (prefs == null) return;
++        boolean enabled = prefs.getBoolean("statusbar_icon_tint_enabled", false);
++        Integer ring = enabled ? computeBatteryRingColor() : null;
++        boolean charging = enabled && statusBarBatteryCharging;
++        if (!enabled) {
++            restoreBatteryDrawablePaints();
++            synchronized (originalBatteryCircleFilters) {
++                for (java.util.Map.Entry<android.graphics.drawable.Drawable,
++                        android.graphics.PorterDuffColorFilter> e : originalBatteryCircleFilters.entrySet()) {
++                    try { e.getKey().setColorFilter(e.getValue()); } catch (Throwable ignored) { }
++                }
++            }
++        } else {
++            java.util.ArrayList<android.graphics.drawable.Drawable> copy;
++            synchronized (tintedBatteryDrawables) {
++                copy = new java.util.ArrayList<>(tintedBatteryDrawables.keySet());
++            }
++            for (android.graphics.drawable.Drawable dr : copy) {
++                if (dr == null) continue;
++                // Remember whether this drawable needed the coarse filter last time.
++                boolean paints = tintBatteryDrawablePaints(dr, ring, charging);
++                if (!paints) {
++                    dr.setColorFilter(new android.graphics.PorterDuffColorFilter(
++                            ring, android.graphics.PorterDuff.Mode.SRC_IN));
++                }
++            }
++        }
++        // Also rescan roots so newly-attached battery views are picked up.
+         ArrayList<View> roots;
+         synchronized (observedSystemUiRoots) {
+             roots = new ArrayList<>(observedSystemUiRoots.keySet());
+diff --git a/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java b/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+index adc0a01..c88c7c9 100644
+--- a/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
++++ b/app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+@@ -74,10 +74,11 @@ public class SettingsActivity extends Activity {
+ 
+     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
+     private static final String CHANGELOG_TEXT =
+-            "Water 2.4.24 更新内容：\n\n"
++            "Water 2.4.25 更新内容：\n\n"
+             + "• 修复「状态栏染色全开了却染不上」：旧版只认固定类名 + 三参数 onDarkChanged 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描没纳入染色开关，导致开了也常不生效。现在放宽回调参数个数差异，并直接给电量圆圈 drawable 上色。\n"
+             + "• 圆形电量图标精细染色：充电时只把圆圈染成黄色（默认 #FFFFC107，可调），中间的充电闪电跟随圆圈；百分比数字保持系统原色不染色，插拔充电器立即刷新。\n"
+-            + "• 新增「假 5G / NR 标识」：首选「系统原生方案」——直接 hook TelephonyDisplayInfo.getOverrideNetworkType() 返回 NR_NSA，让 SystemUI 自己绘制原生 5G / 5G+ 图标（Android 11 本就支持 5G，只是设备未上报 NR 状态才不显示），与真 5G 完全一致；另保留「文字替换」作旧 ROM 兜底，可把 LTE / 4G 文字换成 5G / NR 或自定义文字。都只改显示，不影响真实网络，默认关闭。\n"
++            + "• 2.4.25（仅类原生）：假 5G 按 AOSP 11 真实源码重做——hook MobileSignalController.getIconKey() 返回原生 5G/5G+ 图标，切换即刻刷新；电量圆圈按电量动态变色、充电闪电固定金色、百分比数字不染色，且电量变化自动更新；所有颜色设置改为可视化调色板（HSV 滑杆 + 预设色板 + HEX），无需再手输色值。\n"
++            + "• 新增「假 5G / NR 标识」：首选「系统原生方案」——直接 hook TelephonyDisplayInfo.getOverrideNetworkType() 返回 NR_NSA，让 SystemUI 自己绘制原生 5G / 5G+ 图标（Android 11 本就支持 5G，只是设备未上报 NR 状态才不显示），与真 5G 完全一致；另保留「文字替换」作可选方案，可把 LTE / 4G 文字换成 5G / NR 或自定义文字。都只改显示，不影响真实网络，默认关闭。\n"
+             + "• 锁屏新增「高版本超大时钟」预设与一键套用截图样式：上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件。均可在编辑器中单独增删与调色。\n"
+             + "• 修复小部件偶发被克隆两份（一隐一显很割裂）：独立窗口回退到 TYPE_APPLICATION_OVERLAY 时不再把注入层再次淡入，统一由已挂载窗口独占渲染。\n"
+             + "• 状态栏图标改为逐类染色（2.4.22）：修复「开启染色后只有 LTE 变色的」问题。旧版只 hook 了 getTint 的单个重载，而该机型只有移动信号走这条路径；现在逐类 hook 各图标自身的 onDarkChanged 回调，移动信号 / WiFi / 通知图标 / 时钟各自单独开关与固定色。\n"
+@@ -100,7 +101,7 @@ public class SettingsActivity extends Activity {
+             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
+             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
+             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
+-            + "• 版本号 2.4.24-Release（Build 95）。\n\n"
++            + "• 版本号 2.4.25-Release（Build 96）。\n\n"
+             + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+ 
+     @Override protected void onResume() {
+@@ -1883,20 +1884,137 @@ public class SettingsActivity extends Activity {
+         catch (Throwable ignored) { swatch.setBackground(round(Color.GRAY, 12)); }
+         box.addView(swatch, new LinearLayout.LayoutParams(dp(34), dp(34)));
+         pressable(box);
+-        box.setOnClickListener(v -> {
+-            EditText input = new EditText(this); input.setSingleLine(true); input.setHint("#AARRGGBB");
+-            input.setText(prefs.getString(key, fallback));
+-            new M3DialogBuilder().setTitle(heading).setView(input)
+-                    .setNegativeButton("取消", null).setPositiveButton("保存", (d, w) -> {
+-                        String color = input.getText().toString().trim();
+-                        try { Color.parseColor(color); prefs.edit().putString(key, color).apply();
+-                            OxygenApplication.syncPreferences(this); showPage(1);
+-                        } catch (Throwable error) { Toast.makeText(this, "颜色格式无效", Toast.LENGTH_LONG).show(); }
+-                    }).show();
+-        });
++        box.setOnClickListener(v -> showColorPicker(heading, key, fallback));
+         addBox(box);
+     }
+ 
++    /** A visual HSV palette with preset swatches + HEX field, replacing raw code entry. */
++    private static final String[] PALETTE_SWATCHES = {
++            "#FFFFFFFF", "#FF000000", "#FFFF4436", "#FFFF9800", "#FFFFC107",
++            "#FF4CAF50", "#FF00BCD4", "#FF2196F3", "#FF3F51B5", "#FF9C27B0",
++            "#FFE91E63", "#FFFFD54A", "#FF795548", "#FF607D8B", "#66FFFFFF",
++            "#80000000"
++    };
++
++    private void showColorPicker(String heading, String key, String fallback) {
++        String current = prefs.getString(key, fallback);
++        int initial;
++        try { initial = Color.parseColor(current); }
++        catch (Throwable e) { initial = Color.WHITE; }
++
++        LinearLayout root = new LinearLayout(this);
++        root.setOrientation(LinearLayout.VERTICAL);
++        int pad = dp(20);
++        root.setPadding(pad, dp(8), pad, dp(4));
++
++        // Live preview bar.
++        View preview = new View(this);
++        int previewH = dp(64);
++        root.addView(preview, new LinearLayout.LayoutParams(-1, previewH));
++
++        final float[] hsv = new float[3];
++        Color.colorToHSV(initial, hsv);
++        final int[] alpha = {Color.alpha(initial)};
++
++        // Alpha slider.
++        TextView aLabel = new TextView(this); aLabel.setText("透明度 Alpha"); aLabel.setTextColor(ON_SURFACE);
++        root.addView(aLabel);
++        final SeekBar aBar = new SeekBar(this); aBar.setMax(255); aBar.setProgress(alpha[0]);
++        root.addView(aBar, new LinearLayout.LayoutParams(-1, -2));
++
++        // Hue slider (colour spectrum background drawn programmatically).
++        TextView hLabel = new TextView(this); hLabel.setText("色相 Hue"); hLabel.setTextColor(ON_SURFACE);
++        root.addView(hLabel);
++        final SeekBar hBar = new SeekBar(this); hBar.setMax(360); hBar.setProgress(Math.round(hsv[0]));
++        hBar.setProgressDrawable(hueGradient());
++        root.addView(hBar, new LinearLayout.LayoutParams(-1, -2));
++
++        // Saturation slider.
++        TextView sLabel = new TextView(this); sLabel.setText("饱和度 Saturation"); sLabel.setTextColor(ON_SURFACE);
++        root.addView(sLabel);
++        final SeekBar sBar = new SeekBar(this); sBar.setMax(1000); sBar.setProgress(Math.round(hsv[1] * 1000));
++        root.addView(sBar, new LinearLayout.LayoutParams(-1, -2));
++
++        // Value (brightness) slider.
++        TextView vLabel = new TextView(this); vLabel.setText("明度 Value"); vLabel.setTextColor(ON_SURFACE);
++        root.addView(vLabel);
++        final SeekBar vBar = new SeekBar(this); vBar.setMax(1000); vBar.setProgress(Math.round(hsv[2] * 1000));
++        root.addView(vBar, new LinearLayout.LayoutParams(-1, -2));
++
++        final EditText hex = new EditText(this);
++        hex.setSingleLine(true); hex.setHint("#AARRGGBB");
++        root.addView(hex, new LinearLayout.LayoutParams(-1, -2));
++
++        final int[] chosen = {initial};
++        SeekBar.OnSeekBarChangeListener updater = new SeekBar.OnSeekBarChangeListener() {
++            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
++                if (!fromUser) return;
++                hsv[0] = hBar.getProgress();
++                hsv[1] = sBar.getProgress() / 1000f;
++                hsv[2] = vBar.getProgress() / 1000f;
++                alpha[0] = aBar.getProgress();
++                int solid = Color.HSVToColor(hsv);
++                chosen[0] = Color.argb(alpha[0], Color.red(solid), Color.green(solid), Color.blue(solid));
++                preview.setBackground(round(chosen[0], 10));
++                hex.setText(String.format(java.util.Locale.US, "#%08X", chosen[0]));
++            }
++            @Override public void onStartTrackingTouch(SeekBar s) { }
++            @Override public void onStopTrackingTouch(SeekBar s) { }
++        };
++        aBar.setOnSeekBarChangeListener(updater);
++        hBar.setOnSeekBarChangeListener(updater);
++        sBar.setOnSeekBarChangeListener(updater);
++        vBar.setOnSeekBarChangeListener(updater);
++        preview.setBackground(round(chosen[0], 10));
++        hex.setText(String.format(java.util.Locale.US, "#%08X", chosen[0]));
++
++        // Preset swatches.
++        TextView presetLabel = new TextView(this);
++        presetLabel.setText("预设色板（点击直接采用）"); presetLabel.setTextColor(ON_SURFACE);
++        presetLabel.setPadding(0, dp(12), 0, dp(2));
++        root.addView(presetLabel);
++        LinearLayout swatchRow = new LinearLayout(this);
++        swatchRow.setOrientation(LinearLayout.HORIZONTAL);
++        for (String c : PALETTE_SWATCHES) {
++            View chip = new View(this);
++            int col;
++            try { col = Color.parseColor(c); } catch (Throwable e) { col = Color.GRAY; }
++            chip.setBackground(round(col, 8));
++            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1);
++            lp.setMargins(dp(2), dp(4), dp(2), dp(4));
++            swatchRow.addView(chip, lp);
++            chip.setOnClickListener(v2 -> {
++                try { chosen[0] = Color.parseColor(c); } catch (Throwable e) { return; }
++                Color.colorToHSV(chosen[0], hsv); alpha[0] = Color.alpha(chosen[0]);
++                aBar.setProgress(alpha[0]); hBar.setProgress(Math.round(hsv[0]));
++                sBar.setProgress(Math.round(hsv[1] * 1000)); vBar.setProgress(Math.round(hsv[2] * 1000));
++                preview.setBackground(round(chosen[0], 10));
++                hex.setText(String.format(java.util.Locale.US, "#%08X", chosen[0]));
++            });
++        }
++        root.addView(swatchRow, new LinearLayout.LayoutParams(-1, -2));
++
++        new M3DialogBuilder().setTitle(heading).setView(root)
++                .setNegativeButton("取消", null).setPositiveButton("保存", (d, w) -> {
++                    String text = hex.getText().toString().trim();
++                    try { chosen[0] = Color.parseColor(text); }
++                    catch (Throwable ignored) { }
++                    prefs.edit().putString(key,
++                            String.format(java.util.Locale.US, "#%08X", chosen[0])).apply();
++                    OxygenApplication.syncPreferences(this);
++                    showPage(1);
++                }).show();
++    }
++
++    /** Horizontal rainbow drawable for the hue SeekBar. */
++    private GradientDrawable hueGradient() {
++        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
++                new int[]{0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF00FFFF,
++                        0xFF0000FF, 0xFFFF00FF, 0xFFFF0000});
++        g.setCornerRadius(dp(4));
++        return g;
++    }
++
+     private void systemUiCustomizationSettings() {
+         title("快捷磁贴基础调整");
+         toggle("启用快捷磁贴微调", "仅调整快捷磁贴大小与透明度；不修改控制中心面板主题、磁贴主题、颜色或形状", "qs_enabled", false);
+@@ -1932,8 +2050,11 @@ public class SettingsActivity extends Activity {
+         seek("高电量阈值", "statusbar_icon_tint_high_at", 50, 99, 80, "%");
+         toggle("平滑渐变", "按电量连续插值（HSV，不发灰）；关闭则三档跳变", "statusbar_icon_tint_smooth", true);
+         title("电量图标·充电时");
++        colorSetting("充电闪电颜色（⚡）", "statusbar_icon_tint_bolt_color", "#FFFFD54A");
++        card("闪电金色", "充电时圆圈中间的闪电⚡固定使用上方颜色（默认金色），不随电量渐变；百分比数字始终保持系统原色。圆圈则始终按电量动态变色。");
+         colorSetting("充电颜色（圆圈）", "statusbar_icon_tint_charging_color", "#FFFFC107");
+         toggle("充电跟随电量", "充电时也按电量渐变；关闭则固定使用充电颜色", "statusbar_icon_tint_charge_follows", false);
++        card("说明", "类原生 AOSP 走分层绘制：圆圈按电量动态变色、闪电固定金色、百分比不染，上面两项仅用于不支持分层 Paint 的兜底绘制。");
+ 
+         title("移动数据 / 信号图标");
+         toggle("单独染色·移动信号", "LTE / 4G / 5G 与信号三角图标，独立固定色，与电量无关", "statusbar_icon_tint_mobile_enabled", false);
+@@ -1952,7 +2073,7 @@ public class SettingsActivity extends Activity {
+         colorSetting("时钟颜色", "statusbar_icon_tint_clock_color", "#FFFFFFFF");
+ 
+         title("圆形电量图标（只染圆圈）");
+-        card("只染圆圈，不染百分比", "电量图标由圆形表盘 drawable 与独立的百分比数字组成。染色时只给圆圈（含中间的充电闪电）上色，百分比数字始终保持系统原色，不会被一起染色。充电时圆圈使用上方的「充电颜色」，默认黄色；插拔充电器会立即刷新。");
++        card("圆圈动态色 · 闪电金色 · 百分比不染", "类原生 AOSP 电量图标由分层 Paint 绘制：圆圈按电量从低到高动态变色，充电闪电⚡固定金色，百分比数字始终保持系统原色。电量变化或插拔充电器都会立即刷新颜色。");
+         card("兼容说明", "综合两条染色链路：逐类 hook 图标自身的 onDarkChanged 回调（放宽了不同 ROM 的参数个数差异），并在状态栏视图树里直接给电量圆圈 drawable 上色，绕过部分机型不走回调的情况。切应用、下拉、亮暗切换、电量变化后立即生效。仅面向类原生 SystemUI；不同机型类名有差异时可到运行日志查看 hook 命中数。");
+     }
+ 
+@@ -1976,8 +2097,8 @@ public class SettingsActivity extends Activity {
+         });
+         card("说明", "5G 模式让 SystemUI 显示原生「5G」图标；5G+ 模式显示「5G+」图标（部分 ROM 显示为 5G 加号）。无需重启，切换后立即生效；设为「关闭」即恢复系统原本的网络图标。");
+ 
+-        title("兼容方案：文字替换（旧 ROM 备用）");
+-        toggle("启用假网络标识（文字替换）", "备用方案：直接把状态栏移动信号处的 LTE / 4G 文字替换成 5G / NR。仅在系统原生方案不适用（个别定制 ROM 改了图标逻辑）时才需要开启；可能与原生方案叠加，默认关闭。", "fake_nr_enabled", false);
++        title("可选方案：文字替换");
++        toggle("启用假网络标识（文字替换）", "可选方案：直接把状态栏移动信号处的 LTE / 4G 文字替换成 5G / NR。类原生 AOSP 请用系统原生方案；此文字方案仅在你想要自定义显示文字时开启，可能与原生方案叠加，默认关闭。", "fake_nr_enabled", false);
+ 
+         title("伪装源与目标（仅文字替换方案）");
+         toggle("伪装 LTE / LTE+ / 4G+", "把 LTE、LTE+、LTE-A、4G+ 显示为下方目标文字", "fake_nr_match_lte", true);
+diff --git a/app/src/main/java/com/example/fingerprintfx/WaterPreferences.java b/app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+index 5b0d1fa..e262199 100644
+--- a/app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
++++ b/app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+@@ -192,6 +192,13 @@ final class WaterPreferences {
+             absentInt(editor, prefs, "fake_nr_system_mode", 0);
+             editor.putBoolean("safe_defaults_v39", true).commit();
+         }
++        if (!prefs.getBoolean("safe_defaults_v40", false)) {
++            // 2.4.25: charging bolt is gold by default; ring keeps its own colour.
++            // Only fill when absent so an explicit user colour survives upgrades.
++            SharedPreferences.Editor editor = prefs.edit();
++            absentString(editor, prefs, "statusbar_icon_tint_bolt_color", "#FFFFD54A");
++            editor.putBoolean("safe_defaults_v40", true).commit();
++        }
+         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
+         SharedPreferences.Editor firstRun = prefs.edit();
+         absent(firstRun, prefs, "enabled", false);
