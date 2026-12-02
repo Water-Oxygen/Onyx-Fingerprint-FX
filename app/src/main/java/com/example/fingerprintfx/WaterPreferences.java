@@ -186,6 +186,12 @@ final class WaterPreferences {
             editor.putString("statusbar_icon_tint_charging_color", "#FFFFC107");
             editor.putBoolean("safe_defaults_v38", true).commit();
         }
+        if (!prefs.getBoolean("safe_defaults_v39", false)) {
+            // 2.4.24b: system-native fake 5G mode (0=off, 3=NR_NSA, 4=NR_NSA_MMWAVE).
+            SharedPreferences.Editor editor = prefs.edit();
+            absentInt(editor, prefs, "fake_nr_system_mode", 0);
+            editor.putBoolean("safe_defaults_v39", true).commit();
+        }
         if (prefs.getBoolean(MIGRATION_KEY, false)) return;
         SharedPreferences.Editor firstRun = prefs.edit();
         absent(firstRun, prefs, "enabled", false);

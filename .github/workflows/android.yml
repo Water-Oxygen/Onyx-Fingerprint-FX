@@ -446,6 +446,14 @@ jobs:
           grep -q '充电颜色（圆圈）' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'FFFFC107' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
           grep -q 'only.*percentage\|百分比数字.*不染\|只染圆圈' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.24b: system-native fake 5G via TelephonyDisplayInfo override
+          grep -q 'hookFakeNrSystem' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'getOverrideNetworkType' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'getIconKey' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'fakeNrSystemMode' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          grep -q 'fake_nr_system_mode' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'safe_defaults_v39' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          grep -q '系统原生 5G 模式' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
       - name: Build Water 2.4.24-Release APK
         run: gradle --no-daemon :app:assembleDebug
@@ -498,7 +506,7 @@ jobs:
             ### 更新日志
             - **修复「状态栏染色全开也染不上」**（2.4.24）：旧版只认固定类名 + 三参数 `onDarkChanged` 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描未纳入染色开关。现在放宽回调参数差异，并在状态栏视图树中直接给电量圆圈 drawable 上色，切应用 / 下拉 / 电量变化即时生效。
             - **圆形电量图标精细染色**（2.4.24）：充电时只把圆圈染成黄色（默认 `#FFFFC107`，可自定义），中间的充电闪电跟随圆圈；**百分比数字保持系统原色、不参与染色**。插拔充电器立即刷新。
-            - **假 5G / NR 标识**（2.4.24）：把状态栏的 LTE / LTE+ / 4G 文字伪装成 5G / NR 或任意自定义文字；伪装源可分别开关，并可给假标识单独上色。纯显示伪装，不影响真实网络，默认关闭。
+            - **假 5G / NR 标识**（2.4.24）：首选**系统原生方案**——Android 11 本就支持 5G 图标，只是设备未上报 NR 状态才不显示；模块直接 hook `TelephonyDisplayInfo.getOverrideNetworkType()` 返回 `NR_NSA`，让 SystemUI 自行绘制原生 5G / 5G+ 图标（含系统样式与动画），与真 5G 一致，并有 `getIconKey()` 兜底适配定制 ROM。另保留**文字替换**作旧 ROM 兜底（LTE / 4G → 5G / NR / 自定义，可单独上色）。都只改显示，不影响真实网络，默认关闭。
             - **锁屏新增高版本超大时钟预设 + 指纹图标**（2.4.23）：一键套用截图同款样式——
               上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件，
               均可在锁屏编辑器中单独增删、调色与排版。部件为纯装饰显示。

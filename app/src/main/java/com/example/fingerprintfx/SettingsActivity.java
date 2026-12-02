@@ -77,7 +77,7 @@ public class SettingsActivity extends Activity {
             "Water 2.4.24 更新内容：\n\n"
             + "• 修复「状态栏染色全开了却染不上」：旧版只认固定类名 + 三参数 onDarkChanged 回调，圆形电量图标走自绘 drawable 不经过该路径，且视图树扫描没纳入染色开关，导致开了也常不生效。现在放宽回调参数个数差异，并直接给电量圆圈 drawable 上色。\n"
             + "• 圆形电量图标精细染色：充电时只把圆圈染成黄色（默认 #FFFFC107，可调），中间的充电闪电跟随圆圈；百分比数字保持系统原色不染色，插拔充电器立即刷新。\n"
-            + "• 新增「假 5G / NR 标识」：把状态栏移动信号处的 LTE / LTE+ / 4G 文字伪装成 5G / NR 或任意自定义文字；伪装源（LTE 系列 / 4G）可分别开关，并可给假标识单独上色，与图标染色互不依赖。纯显示伪装，不影响真实网络。默认关闭。\n"
+            + "• 新增「假 5G / NR 标识」：首选「系统原生方案」——直接 hook TelephonyDisplayInfo.getOverrideNetworkType() 返回 NR_NSA，让 SystemUI 自己绘制原生 5G / 5G+ 图标（Android 11 本就支持 5G，只是设备未上报 NR 状态才不显示），与真 5G 完全一致；另保留「文字替换」作旧 ROM 兜底，可把 LTE / 4G 文字换成 5G / NR 或自定义文字。都只改显示，不影响真实网络，默认关闭。\n"
             + "• 锁屏新增「高版本超大时钟」预设与一键套用截图样式：上行灰白大号小时、下行粉紫大号分钟、顶部日期；新增装饰性指纹图标控件。均可在编辑器中单独增删与调色。\n"
             + "• 修复小部件偶发被克隆两份（一隐一显很割裂）：独立窗口回退到 TYPE_APPLICATION_OVERLAY 时不再把注入层再次淡入，统一由已挂载窗口独占渲染。\n"
             + "• 状态栏图标改为逐类染色（2.4.22）：修复「开启染色后只有 LTE 变色的」问题。旧版只 hook 了 getTint 的单个重载，而该机型只有移动信号走这条路径；现在逐类 hook 各图标自身的 onDarkChanged 回调，移动信号 / WiFi / 通知图标 / 时钟各自单独开关与固定色。\n"
@@ -1962,9 +1962,24 @@ public class SettingsActivity extends Activity {
      */
     private void fakeNrSettings() {
         title("假 5G / NR 标识");
-        toggle("启用假网络标识", "把状态栏移动信号处的 LTE / 4G 文字伪装成 5G 或 NR；仅改变显示，不影响真实网络连接。默认关闭。", "fake_nr_enabled", false);
+        card("推荐：系统原生方案", "Android 11 本就支持 5G 图标，只是设备 / 调制解调器没有上报 NR 状态才不显示。开启「系统原生 5G」后，模块直接告诉 SystemUI 当前网络是 NR，状态栏会用系统自带的 5G 图标（含原生样式与动画），与真 5G 显示完全一致，且不影响真实网络连接。优先使用该方案。");
+        final String[] systemModeLabels = {"关闭（默认）", "5G（NR_NSA）", "5G+（NR_NSA_MMWAVE / 5G+）"};
+        actionCard("系统原生 5G 模式", "当前：" + systemModeLabels[Math.max(0, Math.min(2, prefs.getInt("fake_nr_system_mode", 0)))] + "　（点击切换）", () -> {
+            final String[] modes = systemModeLabels;
+            final int cur = prefs.getInt("fake_nr_system_mode", 0);
+            new M3DialogBuilder().setTitle("系统原生 5G 图标")
+                    .setSingleChoiceItems(modes, cur, (d, which) -> {
+                        save("fake_nr_system_mode", which);
+                        d.dismiss();
+                        showPage(1);
+                    }).setNegativeButton("取消", null).show();
+        });
+        card("说明", "5G 模式让 SystemUI 显示原生「5G」图标；5G+ 模式显示「5G+」图标（部分 ROM 显示为 5G 加号）。无需重启，切换后立即生效；设为「关闭」即恢复系统原本的网络图标。");
 
-        title("伪装源与目标");
+        title("兼容方案：文字替换（旧 ROM 备用）");
+        toggle("启用假网络标识（文字替换）", "备用方案：直接把状态栏移动信号处的 LTE / 4G 文字替换成 5G / NR。仅在系统原生方案不适用（个别定制 ROM 改了图标逻辑）时才需要开启；可能与原生方案叠加，默认关闭。", "fake_nr_enabled", false);
+
+        title("伪装源与目标（仅文字替换方案）");
         toggle("伪装 LTE / LTE+ / 4G+", "把 LTE、LTE+、LTE-A、4G+ 显示为下方目标文字", "fake_nr_match_lte", true);
         toggle("伪装 4G", "把单独的 4G 显示为下方目标文字", "fake_nr_match_4g", true);
         actionCard("目标文字", "当前：" + prefs.getString("fake_nr_label", "5G") + "　（点击选择，可自定义任意文字）", () -> {
@@ -1991,7 +2006,7 @@ public class SettingsActivity extends Activity {
         toggle("给假标识上色", "给伪装后的网络标识文字单独指定颜色；关闭则沿用系统原色 / 图标染色色。与图标染色总开关互不依赖。", "fake_nr_color_enabled", false);
         colorSetting("假标识颜色", "fake_nr_color", "#FFFFFFFF");
 
-        card("兼容说明", "通过 hook 状态栏移动信号视图内的文字绘制生效，参考 crdroid / 类原生的网络类型显示方式；仅在识别到 LTE / 4G 标识时替换，已是 5G / NR 的不改。不同 ROM 的图标内部结构有差异，若未生效请到运行日志查看「fake 5G/NR label hooks」命中数。此功能纯属视觉伪装，不会提升网速或改变实际注册网络。");
+        card("兼容说明", "首选「系统原生 5G」：hook TelephonyDisplayInfo.getOverrideNetworkType()，让 SystemUI 自行绘制原生 5G / 5G+ 图标（Android 11 AOSP / crdroid 系有效），命中数见运行日志「fake 5G/NR system hooks」。若你的 ROM 重写了信号图标逻辑导致原生方案不生效，再开「文字替换」作为兜底（日志关键字「fake 5G/NR label hooks」）。两种方案都只改变显示，不会提升网速或改变实际注册网络。");
     }
 
     private void statusClockSettings() {

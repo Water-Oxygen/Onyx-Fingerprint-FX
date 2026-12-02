@@ -117,6 +117,10 @@ public class FingerprintFxEntry extends XposedModule {
     private static volatile String fakeNrLabel = "5G";
     private static volatile boolean fakeNrColorEnabled;
     private static volatile int fakeNrColor = 0xFFFFFFFF;
+    // 2.4.24b: system-native fake 5G. Instead of rewriting the "LTE" text, hook
+    // TelephonyDisplayInfo.getOverrideNetworkType() so SystemUI itself renders
+    // its stock NR_5G icon group. 0=off, 3=NR_NSA (5G), 4=NR_NSA_MMWAVE (5G+).
+    private static volatile int fakeNrSystemMode;
     private String targetPackage;
     private int installedHooks;
 
@@ -169,6 +173,7 @@ public class FingerprintFxEntry extends XposedModule {
                 hookSystemUiCustomization(loader);
                 hookStatusBarIconTint(loader);
                 hookFakeNrLabel(loader);
+                hookFakeNrSystem(loader);
                 refreshFakeNrCache();
 
                 hookSuperIslandMedia(loader);
@@ -1569,6 +1574,74 @@ public class FingerprintFxEntry extends XposedModule {
     }
 
     /**
+     * System-native fake 5G (Android 11+). AOSP SystemUI's MobileSignalController
+     * picks the status-bar icon from TelephonyDisplayInfo: getIconKey() checks
+     * getOverrideNetworkType(); OVERRIDE_NETWORK_TYPE_NR_NSA (3) maps to the
+     * stock "5G" key -> TelephonyIcons.NR_5G, and NR_NSA_MMWAVE (4) -> "5G_Plus".
+     * By returning those values we make SystemUI draw its OWN 5G icon (glyph,
+     * colour, content-description and animation), independent of whether the
+     * modem/radio actually supports NR. Two independent hooks are installed:
+     *   (1) the framework getter TelephonyDisplayInfo.getOverrideNetworkType();
+     *   (2) the SystemUI MobileSignalController.getIconKey() as a ROM-agnostic
+     *       fallback (older / vendor SystemUI may copy the display info).
+     * Everything is guarded by fakeNrSystemMode: 0 = pass through untouched.
+     */
+    private void hookFakeNrSystem(ClassLoader loader) {
+        int hooked = 0;
+        // (1) Framework getter. Use Class.forName via the SystemUI loader so the
+        // boot classloader's android.telephony class is resolved in this process.
+        try {
+            Class<?> tdi = Class.forName("android.telephony.TelephonyDisplayInfo", false, loader);
+            for (Method method : tdi.getDeclaredMethods()) {
+                if (!"getOverrideNetworkType".equals(method.getName())) continue;
+                if (method.getParameterTypes().length != 0) continue;
+                if (method.getReturnType() != int.class) continue;
+                try {
+                    method.setAccessible(true);
+                    hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                            .intercept(chain -> {
+                                int mode = fakeNrSystemMode;
+                                if (mode == 0) return chain.proceed();
+                                return mode == 4 ? 4 : 3;
+                            });
+                    hooked++;
+                } catch (Throwable ignored) { }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "fake NR system getter hook unavailable", error);
+        }
+        // (2) SystemUI fallback: some ROMs re-implement getIconKey / ignore the
+        // display-info getter, so force the icon key directly as well.
+        String[] controllers = {
+                "com.android.systemui.statusbar.policy.MobileSignalController",
+                "com.android.systemui.statusbar.policy.mobile.MobileSignalController"
+        };
+        for (String className : controllers) {
+            try {
+                Class<?> type = loader.loadClass(className);
+                for (Method method : type.getDeclaredMethods()) {
+                    if (!"getIconKey".equals(method.getName())) continue;
+                    if (method.getParameterTypes().length != 0) continue;
+                    if (method.getReturnType() != String.class) continue;
+                    try {
+                        method.setAccessible(true);
+                        hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                                .intercept(chain -> {
+                                    int mode = fakeNrSystemMode;
+                                    if (mode == 0) return chain.proceed();
+                                    return mode == 4 ? "5G_Plus" : "5G";
+                                });
+                        hooked++;
+                    } catch (Throwable ignored) { }
+                }
+            } catch (Throwable ignored) { }
+        }
+        installedHooks += hooked;
+        LockscreenDiag.record(remotePrefs, "fake 5G/NR system hooks=" + hooked);
+        Log.i(TAG, "Fake NR system hooks installed=" + hooked);
+    }
+
+    /**
      * 2.4.24: fake 5G/NR network-type label.
      *
      * Hook TextView.setText overloads that take a CharSequence and, only on
@@ -1657,6 +1730,7 @@ public class FingerprintFxEntry extends XposedModule {
         fakeNrLabel = prefs.getString("fake_nr_label", "5G");
         fakeNrColorEnabled = prefs.getBoolean("fake_nr_color_enabled", false);
         fakeNrColor = parseColorSafe(prefs.getString("fake_nr_color", "#FFFFFFFF"));
+        fakeNrSystemMode = prefs.getInt("fake_nr_system_mode", 0);
     }
 
     /** Map a SystemUI view class name to a tint category, or null to leave it alone. */
@@ -1796,7 +1870,7 @@ public class FingerprintFxEntry extends XposedModule {
                         if (orig != null) dr.setColorFilter(orig);
                     } else {
                         if (!originalBatteryCircleFilters.containsKey(dr)) {
-                            android.graphics.drawable.Drawable.ColorFilter cf = dr.getColorFilter();
+                            android.graphics.ColorFilter cf = dr.getColorFilter();
                             originalBatteryCircleFilters.put(dr,
                                     cf instanceof android.graphics.PorterDuffColorFilter
                                             ? (android.graphics.PorterDuffColorFilter) cf : null);
