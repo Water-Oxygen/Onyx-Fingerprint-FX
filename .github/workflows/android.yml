@@ -1,4 +1,4 @@
-name: Build Water 2.4.19-Release APK
+name: Build Water 2.4.20-Release APK
 
 on:
   push:
@@ -110,9 +110,10 @@ jobs:
           grep -q 'preserving lockscreen widget state' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'HyperOsClockStyler.apply(root, prefs, true)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'HyperOsClockStyler.apply(root, prefs, false); // replaced' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          ! grep -q 'categoryCard(grid, tileSize, "音量面板"' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'versionName .2.4.19-Release.' app/build.gradle
-          grep -q 'versionCode 90' app/build.gradle
+          ! grep -q 'categoryCard(grid, tileSize, "音量条' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'volumeGlassSettings' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'versionName .2.4.20-Release.' app/build.gradle
+          grep -q 'versionCode 91' app/build.gradle
           # Normal mode must share the verified keyguard-layer window, not the
           # SystemUI shade tree, and be driven by the 2.1 KeyguardManager rule.
           grep -q 'updateStandaloneWindow' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -349,21 +350,22 @@ jobs:
           grep -q '按电量动态改变进度条颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '实时信息卡' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q '电量条按电量动态改变颜色' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          # 2.4.18: real volume transparency + fly-in/Dock conflict fixes.
-          grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'volume_glass_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'applyVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'restoreVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'isOutermostVolumePanel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'isVolumePanelBackgroundHost' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'volumePanelAppliedSignature' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'bg.setAlpha' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'spansScreen' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          # 2.4.20: the volume-transparency feature was tested and never worked;
+          # it is now removed completely, including its settings page and hooks.
+          ! grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'volume_glass_alpha' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'volume_glass_enabled' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'applyVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'restoreVolumeGlass' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'isOutermostVolumePanel' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'isVolumePanelBackgroundHost' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'volumePanelAppliedSignature' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q 'originalVolumePanelBackgrounds' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'new android.graphics.drawable.LayerDrawable' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           ! grep -q 'volume_glass_outline' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '底板残留不透明度' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '不加任何边框' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'volume_glass' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          ! grep -q '底板残留不透明度' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q '不加任何边框' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'findLauncherHotseat' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'isViewDescendantOf' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
           grep -q 'poisoned baseline' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
@@ -381,10 +383,24 @@ jobs:
           grep -q 'nextalarm' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'countdown' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           grep -q 'netspeed' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q '音量条透明化' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
-          grep -q 'originalVolumePanelBackgrounds.isEmpty()' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
-          grep -q 'for (View panel : panels) restoreVolumeGlass(panel)' app/src/main/java/com/example/fingerprintfx/FingerprintFxEntry.java
+          ! grep -q '音量条 · 透明化' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          ! grep -q 'safe_defaults_v35' app/src/main/java/com/example/fingerprintfx/WaterPreferences.java
+          # 2.4.20: the D-pad must own its touch listener; pressable() used to overwrite it.
+          ! grep -q 'pressable(key);' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'ONE touch listener owns both the press feedback' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'springPress(v, 0.96f, M3Motion.PRESS_DOWN)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'if (dirty' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Runnable commit = () -> saveWidgetLayout(array)' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          # 2.4.20: six new lockscreen-editor utility tools.
+          grep -q '精确输入坐标尺寸' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '调整控件层级' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '复制布局 JSON' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '从剪贴板导入布局' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '恢复示例布局' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q '清空所有控件' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'showWidgetGeometryDialog' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'moveWidgetLayer' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'pasteWidgetLayout' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
           # 2.4.19: exactly one renderer, no duplicated / cloned widgets.
           grep -q 'primaryWindowActive' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'suppressShadeLayer' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
@@ -393,9 +409,9 @@ jobs:
           grep -q 'the keyguard window is a singleton' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q 'shade layer suppressed: primary window active' app/src/main/java/com/example/fingerprintfx/LockscreenWidgetComposer.java
           grep -q '每个小部件都被克隆一份' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
-          grep -q 'Build 90' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
+          grep -q 'Build 91' app/src/main/java/com/example/fingerprintfx/SettingsActivity.java
 
-      - name: Build Water 2.4.19-Release APK
+      - name: Build Water 2.4.20-Release APK
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Build debug APK
@@ -414,8 +430,8 @@ jobs:
           grep -q 'io/github/libxposed/api/XposedModule' <(unzip -p "$APK" classes.dex 2>/dev/null || true) || true
           DEX_COUNT="$(unzip -Z1 "$APK" | grep -Ec '^classes([0-9]+)?[.]dex$')"
           test "$DEX_COUNT" -ge 1
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.19-Release'"
-          echo "Water 2.4.19-Release APK structure passed; dex files found: $DEX_COUNT"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -F "versionName='2.4.20-Release'"
+          echo "Water 2.4.20-Release APK structure passed; dex files found: $DEX_COUNT"
 
       - name: Verify stable update signature
         run: |
@@ -428,7 +444,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Water-2.4.19-Release-API102
+          name: Water-2.4.20-Release-API102
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -436,14 +452,30 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.4.19
-          name: Water 2.4.19-Release
+          tag_name: v2.4.20
+          name: Water 2.4.20-Release
           prerelease: false
           make_latest: true
           body: |
-            ## Water 2.4.19-Release · Build 90
+            ## Water 2.4.20-Release · Build 91
 
             ### 更新日志
+            - **删除音量条透明化功能与其设置板块**（2.4.20）：实测根本不能用，
+              首页卡片、设置页、SystemUI 侧全部识别与绘制逻辑、默认配置项、
+              相关 CI 断言和文档一并移除，不留死代码；系统音量面板完全交回系统管理。
+            - **修好锁屏编辑器的方向键**：`bindNudge()` 末尾的 `pressable(key)`
+              会安装第二个 OnTouchListener 并覆盖掉移动监听，导致按键只有按压动画、
+              坐标一次都没改过。现在方向键独占一个监听器，按压反馈与移动都在其中；
+              单击立即生效，长按 90ms 连续移动，且只在松手时提交一次保存，
+              避免长按期间高频写入 SharedPreferences。
+            - **六个排版小工具**（锁屏编辑器）：精确输入 X / Y / W / H 百分比
+              （`showWidgetGeometryDialog()`，带 0~100 校验）、上移 / 下移一层调整
+              叠放顺序（`moveWidgetLayer()`）、布局 JSON 复制到剪贴板、从剪贴板导入
+              布局、一键清空布局（带确认）、恢复示例布局（时钟 / 日期 / 电量条）。
+              全部只在应用内改 JSON 与偏好，不触碰任何 SystemUI hook。
+            - **控制中心 / 通知中心下单独显示小部件**：已完成可行性评估，本版不实现。
+              它依赖各家 ROM 的 NotificationShadeWindowView 展开状态 hook，
+              并会与 2.4.19 的单渲染器仲裁冲突，风险高，保留评估结论待后续单独开版。
             - **修好「小部件莫名多叠一层 / 每个小部件都被克隆一份」**（2.4.19）：
               锁屏小部件同时存在两套渲染层——独立悬浮窗口（主渲染器）和注入锁屏
               视图树里的备用层。心跳原本会把备用层也淡入，两套层各渲染同一份控件
@@ -457,22 +489,11 @@ jobs:
               丢失，下次锁屏又挂一个新窗口，形成两套完整控件叠加。2.4.19 起独立窗口
               全程为单例：`ensureDiagnosticWindow()` 只创建一次，签名变化复用同一个
               View 重绘内容；解锁只隐藏不销毁，重新锁屏直接复用。
-            - **保留 2.4.18 全部修复**：音量条真·透明、解锁飞入动画不再弄坏 Dock
-              图标、图案 / PIN 页隐藏小部件不再时灵时不灵。
-            - **音量条透明化（修复 2.4.17 的严重回归）**：2.4.17 的「伪液态玻璃」把系统
-              音量面板的深色底板替换成带一圈粗白边的分层 Drawable，底板并没有真正消失，
-              还让面板卡住不自动收起、点面板外不关闭、触摸被吞掉，屏幕无法操作。
-              2.4.18 全部推倒重做：`applyVolumeGlass()` 保留系统**原来的**背景 Drawable
-              对象，只把它的 alpha 调到 0（或 `volume_glass_alpha` 指定的残留不透明度），
-              深色底板彻底消失，音量图标 / 滑块 / 文字直接浮在壁纸上。**不加任何边框、
-              描边、高光、前景或新图层**，不替换 Drawable 类型，不改 Dialog/Window flags、
-              LayoutParams、触摸监听与超时调度，自动收起与外部点击关闭完全按系统原逻辑。
-            - **`isVolumePanelBackgroundHost()`**：只处理真正承载底板的那一层容器，明确
-              排除铺满全屏的 VolumeDialog 根 View（它负责外部点击关闭与超时收起），并要求
-              该 View 已有背景且已完成布局；`volumePanelAppliedSignature` 做幂等缓存，
-              避免每次扫描都重复改 alpha。`restoreVolumeGlass()` 恢复原 alpha 与原对象，
-              关闭开关立即还原系统原样。设置页精简为「启用音量条透明化」+
-              「底板残留不透明度」，删掉上一版四个描边滑块。
+            - **保留 2.4.18 全部修复**：解锁飞入动画不再弄坏 Dock 图标、
+              图案 / PIN 页隐藏小部件不再时灵时不灵。
+            - **2.4.20 起，实测不可用的音量条改造与其设置板块已整体移除**：
+              首页卡片、设置页、SystemUI 侧的全部识别与绘制逻辑、默认配置项、
+              相关 CI 断言和文档一并删除，不留死代码；系统音量面板完全交回系统管理。
             - **修复解锁飞入动画弄坏 Dock 图标**：`animateDesktopIcons()` 此前把
               Hotseat/Dock 图标也当成普通桌面图标，设 `alpha=0` / `scale~0.6` /
               `translation=0`。动画被 `icon.animate().cancel()` 或 Launcher 重绑中断后，
@@ -569,10 +590,11 @@ jobs:
               可视化预览同步绘制同样的双层描边，编辑所见即锁屏所得。
             - **保留 2.4.14 的全部改进**：「无黑色底板」开关、只过滤中性深色、
               淡入淡出、方向键、内边距修复等。
-            - 包名、版本名、tag 统一为 2.4.19-Release / Build 90。
+            - 包名、版本名、tag 统一为 2.4.20-Release / Build 91。
 
             ### 说明
-            音量条透明化在首页「音量条 · 透明化」板块；
+            方向键、精确输入坐标尺寸、控件层级、布局 JSON 复制 / 导入、
+            清空与恢复示例布局都在「锁屏编辑器」里；
             三个新数据小部件在「锁屏编辑器 → ＋ 添加控件」；
             电量条动态变色与三档颜色 / 阈值在「点选电量条 → 编辑」里，
             实时信息卡在「✦ 选择外观预设」第 9 套，四个排版工具在控件列表上方；

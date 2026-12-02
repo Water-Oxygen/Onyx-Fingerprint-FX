@@ -74,22 +74,26 @@ public class SettingsActivity extends Activity {
 
     /** 应用内更新日志：启动弹窗与「关于 - 查看更新日志」共用同一份文案，避免两处不一致。 */
     private static final String CHANGELOG_TEXT =
-            "Water 2.4.19 更新内容：\n\n"
+            "Water 2.4.20 更新内容：\n\n"
+            + "• 把实测根本不能用的音量条透明化功能，连同首页卡片和整个设置板块彻底删掉：SystemUI 侧的识别与绘制代码、默认配置项、相关文档和校验一并移除，不留死代码。系统音量面板从此完全交回系统自己管理。\n"
+            + "• 修好锁屏编辑器里的方向键：之前按键看着有按压动画，其实根本没用——方向键的触摸监听被通用按压效果覆盖了，坐标一次都没改过。现在方向键独占一个监听器，按压反馈和移动都在里面；单击立即生效，长按连续移动，长按只在松手时保存一次，不会疯狂写配置。\n"
+            + "• 精确输入坐标尺寸：点选控件后直接填 X / Y / W / H 百分比，带 0~100 范围校验，不用一格一格按方向键。\n"
+            + "• 调整控件层级：选中控件可上移 / 下移一层，解决两个控件重叠时谁盖住谁。\n"
+            + "• 布局 JSON 复制与剪贴板导入：一键把整套布局复制成文本方便备份或分享，也能从剪贴板粘贴回来覆盖当前布局。\n"
+            + "• 一键清空布局（带确认）与恢复示例布局（时钟 / 日期 / 电量条三个控件）。\n"
+            + "• 控制中心 / 通知中心下单独显示小部件：已完成可行性评估，本版暂不实现——它依赖各家 ROM 的内部结构，且会与刚修好的单渲染器仲裁冲突，风险高；需要时再单独开一版。\n\n"
+            + "—— 以下为 2.4.19 及更早版本的修复，全部保留 ——\n\n"
             + "• 修好「小部件莫名多叠一层 / 每个小部件都被克隆一份」：根因是锁屏小部件其实能同时存在两套渲染层——独立悬浮窗口（主渲染器）和注入锁屏视图树里的图层（备用层）。心跳每次锁屏都会把备用层也淡入，两套层各自渲染了同一份控件列表，看起来就是每个小部件都多了一个一模一样的。\n"
             + "• 现在改成「单渲染器」：只要独立窗口成功挂在锁屏层（TYPE_KEYGUARD_DIALOG）并且还挂在窗口上，注入层就强制保持空且不可见，绝不参与淡入；备用层只在独立窗口完全挂不上（某些 ROM 只接受会被锁屏盖住的 TYPE_APPLICATION_OVERLAY）时才作为兜底显示。\n"
             + "• 修好更隐蔽的「孤儿窗口」重复源：以前每次改小部件 / 拖滑块、以及每次解锁，都会先销毁再重建独立窗口；一旦 removeViewImmediate 失败，旧窗口留在屏幕上但引用已丢，下次锁屏又挂一个新窗口，两套完整控件同时显示。现在独立窗口全程只创建一次、复用同一个 View，改布局只是重绘内容；解锁只隐藏不销毁，重新锁屏直接复用。\n"
             + "• 三处兜底：注入层的重建函数、锁屏视图的 render 回调、统一淡入函数都会先判断主窗口是否已接管，避免任何一条路径把备用层重新填回控件。\n"
-            + "• 上一版 2.4.18 的全部修复保留：音量条真·透明（不加雷霆边框、不改系统自动收起与外部点击关闭）、解锁飞入动画不再弄坏 Dock 图标、图案 / PIN 页隐藏小部件不再时灵时不灵；更早的 2.4.17 数据小部件、2.4.16 电量动态变色与排版工具等也一律保留。\n"
-            + "• 修好音量条（上一版做错了）：2.4.17 把系统音量面板的深色底板换成了一圈粗白边的「玻璃壳」，底板根本没消失，还导致面板卡住不自动收起、点旁边关不掉、屏幕被挡住没法触摸。这一版全部推倒重做。\n"
-            + "• 真·透明：现在只把系统音量面板自己那块底板 Drawable 的透明度调到 0，深色底直接消失，音量图标、滑块、文字浮在壁纸上；不加边框、不加描边、不加高光、不加任何新图层或玻璃壳。\n"
-            + "• 系统行为完全不动：不替换底板对象类型、不改窗口 flags、不改触摸区域、不碰超时收起和外部点击关闭逻辑，自动收起与点面板外关闭都按系统原来的行为；铺满全屏的音量对话框根 View 会被明确排除。\n"
-            + "• 设置页精简为「启用音量条透明化」+「底板残留不透明度」（0% = 完全透明，逐档可见，100% = 原样）；上一版四个描边滑块已删除，关闭开关立即恢复系统原样。\n"
+            + "• 上一版 2.4.18 的全部修复保留：解锁飞入动画不再弄坏 Dock 图标、图案 / PIN 页隐藏小部件不再时灵时不灵；更早的 2.4.17 数据小部件、2.4.16 电量动态变色与排版工具等也一律保留。实测不可用的音量条改造已整体移除。\n"
             + "• 修好解锁飞入动画弄坏 Dock 图标：之前解锁 / 手势回桌面时的图标飞入动画把 Dock（Hotseat）图标也当成普通桌面图标，强行设为全透明、缩小并把位移归零，动画一旦被打断就会让 Dock 图标不显示、莫名缩小，飞的位置还是 Dock 收缩前的老位置，看着很割裂。现在 Dock 图标完全不参与飞入动画，只由 Dock 布局自己管。\n"
             + "• 三重兜底：Dock 位置守卫每帧顺带修回被卡住的透明 / 缩小状态；保存 Dock 图标原始状态时不再把动画中间态当成基准；飞入动画结束后对仍停在起始状态的桌面图标强制复位。已经卡住的图标升级后也会自动恢复。\n"
             + "• 修好「图案 / PIN 解锁页隐藏小部件」时灵时不灵：小部件其实有两套渲染层（内嵌在锁屏视图里的图层 + 独立悬浮窗口），之前只隐藏了独立窗口，而 bouncer 触发的恢复扫描又会把内嵌图层重新淡入，所以能不能隐藏取决于当时哪一层在显示。现在两套层一起隐藏 / 一起恢复，恢复扫描在解锁页期间不再反向淡入，并加了 1.5 秒粘性隐藏防止滑动过渡中信号抖动；bouncer 回调也会立即生效，不用等心跳。同时放宽了对各家 ROM bouncer 回调方法的匹配（不再只认单 boolean 参数）。\n"
             + "• 上一版 2.4.17 的其他改进全部保留：下次闹钟 / 纪念日倒计时 / 实时网速三个实时数据小部件；2.4.16 的电量条按电量动态改变颜色（分段 / HSV 平滑渐变、三档色与阈值可调）、实时充电信息卡、四个排版工具；以及白色高光可以调值、新增「无黑色底板」选项、重点修好「左右内边距只要调低就跟没调一样」、淡入淡出、方向键 0.5% 微调等。\n"
-            + "• 版本号 2.4.19-Release（Build 90）。\n\n"
-            + "说明：音量条透明化在首页「音量条 · 透明化」板块。有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
+            + "• 版本号 2.4.20-Release（Build 91）。\n\n"
+            + "说明：有问题请到首页 →「运行日志」→「分享日志」把完整记录发我。";
 
     @Override protected void onResume() {
         super.onResume();
@@ -557,7 +561,6 @@ public class SettingsActivity extends Activity {
             categoryCard(grid, tileSize, "快捷磁贴与通知", "基础尺寸微调与通知卡片", "tune", 4);
             categoryCard(grid, tileSize, "手势侧边栏", "边缘返回手势呼出最近应用侧栏", "apps", 5);
             categoryCard(grid, tileSize, "状态栏时钟", "时钟背景与颜色", "status", 7);
-            categoryCard(grid, tileSize, "音量条 · 透明化", "系统音量面板底板真透明", "tune", 11);
             categoryCard(grid, tileSize, "Water Super Island", "媒体动态胶囊与播放控制", "music", 9);
             categoryCard(grid, tileSize, "运行日志", "查看、复制、分享模块判定记录", "info", 10);
             content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
@@ -610,9 +613,6 @@ public class SettingsActivity extends Activity {
                 break;
             case 10:
                 logCenter();
-                break;
-            case 11:
-                volumeGlassSettings();
                 break;
             case 5:
                 title("手势侧边栏");
@@ -945,15 +945,17 @@ public class SettingsActivity extends Activity {
         midRow.addView(right, new LinearLayout.LayoutParams(dp(76), dp(52)));
         downRow.addView(down, new LinearLayout.LayoutParams(dp(76), dp(52)));
 
+        // 2.4.20: moving only refreshes the canvas. Saving is deferred until the
+        // finger is lifted, so a long press at 90ms does not hammer SharedPreferences.
         Runnable changed = () -> {
-            saveWidgetLayout(array);
             preview.invalidate();
             refreshNudgeReadout(array, target[0], readout);
         };
-        bindNudge(up, array, target, 0, -1, step, changed);
-        bindNudge(down, array, target, 0, 1, step, changed);
-        bindNudge(left, array, target, -1, 0, step, changed);
-        bindNudge(right, array, target, 1, 0, step, changed);
+        Runnable commit = () -> saveWidgetLayout(array);
+        bindNudge(up, array, target, 0, -1, step, changed, commit);
+        bindNudge(down, array, target, 0, 1, step, changed, commit);
+        bindNudge(left, array, target, -1, 0, step, changed, commit);
+        bindNudge(right, array, target, 1, 0, step, changed, commit);
 
         LinearLayout.LayoutParams padLp = new LinearLayout.LayoutParams(-1, -2);
         padLp.bottomMargin = dp(12);
@@ -968,11 +970,20 @@ public class SettingsActivity extends Activity {
         return key;
     }
 
+    /**
+     * 2.4.20: ONE touch listener owns both the press feedback and the movement.
+     * The old code called pressable(key) at the end, which set a second
+     * OnTouchListener and silently discarded this one - the D-pad looked alive
+     * (it even played a spring animation) but never moved a widget.
+     */
     private void bindNudge(TextView key, JSONArray array, int[] target,
-                           int dx, int dy, double[] step, Runnable changed) {
+                           int dx, int dy, double[] step, Runnable changed,
+                           Runnable commit) {
+        key.setClickable(true);
         final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable[] repeat = new Runnable[1];
         final boolean[] held = {false};
+        final boolean[] dirty = {false};
         final Runnable move = () -> {
             JSONObject o = array.optJSONObject(target[0]);
             if (o == null) return;
@@ -985,6 +996,7 @@ public class SettingsActivity extends Activity {
                 ny = Math.round(ny * 2.0) / 2.0;
                 o.put("x", Math.max(0.0, Math.min(100.0 - w, nx)));
                 o.put("y", Math.max(0.0, Math.min(100.0 - h, ny)));
+                dirty[0] = true;
                 changed.run();
             } catch (Throwable ignored) { }
         };
@@ -996,22 +1008,32 @@ public class SettingsActivity extends Activity {
         key.setOnTouchListener((v, ev) -> {
             switch (ev.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
+                    if (array.length() == 0) {
+                        Toast.makeText(this, "请先添加一个控件", Toast.LENGTH_SHORT).show();
+                        return true;
+                    }
                     held[0] = true;
-                    v.setAlpha(0.6f);
+                    dirty[0] = false;
+                    springPress(v, 0.96f, M3Motion.PRESS_DOWN);
                     move.run();
                     handler.postDelayed(repeat[0], 320L);
                     return true;
                 case android.view.MotionEvent.ACTION_UP:
                 case android.view.MotionEvent.ACTION_CANCEL:
                     held[0] = false;
-                    v.setAlpha(1f);
+                    springPress(v, 1f, M3Motion.BOUNCY);
                     handler.removeCallbacks(repeat[0]);
+                    // Long press only writes once, on release; a single tap still
+                    // saves immediately so locking the screen shows the new spot.
+                    if (dirty[0]) {
+                        dirty[0] = false;
+                        commit.run();
+                    }
                     v.performClick();
                     return true;
                 default: return false;
             }
         });
-        pressable(key);
     }
 
     private void refreshNudgeReadout(JSONArray array, int index, TextView readout) {
@@ -1119,6 +1141,22 @@ public class SettingsActivity extends Activity {
                 saveWidgetLayout(array);showPage(1);
             }catch(Throwable e){Toast.makeText(this,"对齐失败",Toast.LENGTH_SHORT).show();}
         });
+        actionCard("⊞ 精确输入坐标尺寸", "直接输入 X / Y / W / H 百分比，带 0~100 校验，不用一格一格按方向键", () -> {
+            int sel = preview.nudgeSelection();
+            if (sel < 0 || sel >= array.length()) { Toast.makeText(this, "请先在预览中点选一个控件", Toast.LENGTH_SHORT).show(); return; }
+            showWidgetGeometryDialog(array, sel, preview);
+        });
+        actionCard("⇅ 调整控件层级", "把选中的控件上移 / 下移一层，解决两个控件重叠时谁盖住谁", () -> {
+            int sel = preview.nudgeSelection();
+            if (sel < 0 || sel >= array.length()) { Toast.makeText(this, "请先在预览中点选一个控件", Toast.LENGTH_SHORT).show(); return; }
+            String[] options = {"上移一层（更靠上）", "下移一层（更靠下）"};
+            new M3DialogBuilder().setTitle("调整控件层级").setItems(options, (d, w) ->
+                    moveWidgetLayer(array, sel, w == 0 ? 1 : -1)).show();
+        });
+        actionCard("⧉ 复制布局 JSON", "把当前所有控件复制成文本，方便备份或发给别人", () -> copyWidgetLayout(array));
+        actionCard("⇩ 从剪贴板导入布局", "粘贴之前复制的布局 JSON，覆盖当前布局", this::pasteWidgetLayout);
+        actionCard("✦ 恢复示例布局", "一键放回时钟 / 日期 / 电量条三个控件，快速重新开始", this::restoreSampleWidgetLayout);
+        actionCard("✕ 清空所有控件", "删除当前布局里的全部控件（先复制布局 JSON 即可随时恢复）", this::clearWidgetLayout);
         for(int i=0;i<array.length();i++){
             JSONObject item=array.optJSONObject(i); if(item==null)continue; final int index=i; final JSONObject selected=item;
             String type=item.optString("type","text");
@@ -1126,6 +1164,142 @@ public class SettingsActivity extends Activity {
         }
         card("控件说明", "预设优先使用 Android 系统自带字体族与字重组合，搭配不同排版；不直接搬运其他 ROM 的专有资源。胶囊是视觉控件，不会执行锁屏快捷操作。");
         lockscreenSelfCheck();
+    }
+
+    /** 2.4.20: type exact percentages instead of tapping a D-pad dozens of times. */
+    private void showWidgetGeometryDialog(JSONArray array, int sel, WidgetPreviewView preview) {
+        JSONObject o = array.optJSONObject(sel);
+        if (o == null) { Toast.makeText(this, "请先在预览中点选一个控件", Toast.LENGTH_SHORT).show(); return; }
+        String[] labels = {"X 横向位置 %", "Y 纵向位置 %", "W 宽度 %", "H 高度 %"};
+        String[] keys = {"x", "y", "w", "h"};
+        double[] defaults = {8, 8, 84, 16};
+        final EditText[] fields = new EditText[4];
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(20), dp(12), dp(20), dp(4));
+        for (int i = 0; i < 4; i++) {
+            TextView label = new TextView(this);
+            label.setText(labels[i]); label.setTextColor(MUTED); label.setTextSize(12);
+            form.addView(label);
+            EditText field = new EditText(this);
+            field.setSingleLine(true);
+            field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                    | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field.setText(fmtPct(o.optDouble(keys[i], defaults[i])));
+            field.setTextColor(ON_SURFACE);
+            form.addView(field);
+            fields[i] = field;
+        }
+        new M3DialogBuilder().setTitle("精确输入坐标与尺寸").setView(form)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("应用", (d, w) -> {
+                    try {
+                        double[] v = new double[4];
+                        for (int i = 0; i < 4; i++) {
+                            v[i] = Double.parseDouble(fields[i].getText().toString().trim());
+                            if (v[i] < 0 || v[i] > 100) throw new NumberFormatException("range");
+                        }
+                        if (v[2] <= 0 || v[3] <= 0) throw new NumberFormatException("size");
+                        o.put("x", Math.max(0.0, Math.min(100.0 - v[2], v[0])));
+                        o.put("y", Math.max(0.0, Math.min(100.0 - v[3], v[1])));
+                        o.put("w", v[2]);
+                        o.put("h", v[3]);
+                        saveWidgetLayout(array);
+                        preview.invalidate();
+                        Toast.makeText(this, "已应用", Toast.LENGTH_SHORT).show();
+                    } catch (Throwable error) {
+                        Toast.makeText(this, "请输入 0~100 的数字，宽高要大于 0", Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    /** 2.4.20: JSONArray order is the draw order; swap neighbours in place. */
+    private void moveWidgetLayer(JSONArray array, int sel, int dir) {
+        int other = sel + dir;
+        if (sel < 0 || other < 0 || other >= array.length()) {
+            Toast.makeText(this, dir > 0 ? "已经是最顶层" : "已经是最底层", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Object a = array.get(sel), b = array.get(other);
+            array.put(sel, b);
+            array.put(other, a);
+            saveWidgetLayout(array);
+            showPage(1);
+        } catch (Throwable error) {
+            Toast.makeText(this, "调整层级失败", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** 2.4.20: share / back up a layout as plain text, no file picker needed. */
+    private void copyWidgetLayout(JSONArray array) {
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("剪贴板不可用");
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "Water 锁屏小部件布局", array.toString()));
+            Toast.makeText(this, "布局 JSON 已复制（" + array.length() + " 个控件）", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "复制失败：" + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void pasteWidgetLayout() {
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard == null || clipboard.getPrimaryClip() == null
+                    || clipboard.getPrimaryClip().getItemCount() == 0)
+                throw new IllegalStateException("剪贴板里没有内容");
+            CharSequence text = clipboard.getPrimaryClip().getItemAt(0).getText();
+            if (text == null) throw new IllegalStateException("剪贴板里没有文本");
+            JSONArray parsed = new JSONArray(text.toString().trim());
+            for (int i = 0; i < parsed.length(); i++) {
+                if (parsed.optJSONObject(i) == null)
+                    throw new IllegalArgumentException("第 " + (i + 1) + " 项不是控件对象");
+            }
+            saveWidgetLayout(parsed);
+            showPage(1);
+            Toast.makeText(this, "已导入 " + parsed.length() + " 个控件", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "导入失败：请确认剪贴板里是布局 JSON", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void clearWidgetLayout() {
+        new M3DialogBuilder().setTitle("清空所有控件？")
+                .setMessage("这会删除当前锁屏布局里的全部控件。建议先用「复制布局 JSON」备份。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("清空", (d, w) -> {
+                    saveWidgetLayout(new JSONArray());
+                    showPage(1);
+                    Toast.makeText(this, "已清空", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void restoreSampleWidgetLayout() {
+        try {
+            String[] types = {"clock", "date", "battery"};
+            double[] ys = {10, 36, 60};
+            double[] hs = {22, 14, 14};
+            int[] sizes = {48, 18, 18};
+            JSONArray sample = new JSONArray();
+            for (int i = 0; i < types.length; i++) {
+                JSONObject o = new JSONObject();
+                o.put("type", types[i]); o.put("text", "");
+                o.put("x", 8); o.put("y", ys[i]); o.put("w", 84); o.put("h", hs[i]);
+                o.put("size", sizes[i]); o.put("color", "#FFFFFFFF");
+                o.put("background", "#00000000"); o.put("alpha", 100);
+                o.put("radius", 18); o.put("style", 0);
+                sample.put(o);
+            }
+            saveWidgetLayout(sample);
+            showPage(1);
+            Toast.makeText(this, "已恢复示例布局（3 个控件）", Toast.LENGTH_SHORT).show();
+        } catch (Throwable error) {
+            Toast.makeText(this, "恢复示例失败", Toast.LENGTH_SHORT).show();
+        }
     }
 
     /**
@@ -1680,15 +1854,6 @@ public class SettingsActivity extends Activity {
         seek("通知卡片圆角", "notification_radius", 0, 48, 24, " dp");
 
         card("控制中心说明", "面板主题和磁贴主题功能及对应 Hook 已移除，控制中心面板与磁贴颜色、背景和形状完全交由系统管理。快捷磁贴仅保留可选的大小与透明度微调。");
-    }
-
-    private void volumeGlassSettings() {
-        title("音量条 · 透明化");
-        card("这是什么", "按音量键弹出的那个系统音量面板：开启后把系统自带的深色底板真正变透明，音量图标、滑块和文字直接浮在壁纸上。不加任何边框、描边、高光或玻璃壳，也不新增任何图层。只改底板这一个 Drawable 的透明度，不动窗口、不动触摸区域、不动超时收起，点面板外关闭和自动收起完全按系统原来的行为。识别不到面板底板的设备会自动跳过，不会报错。");
-        toggle("启用音量条透明化", "把系统音量面板的底板设为完全透明；关闭立即恢复系统原样", "volume_glass_enabled", false);
-        seek("底板残留不透明度", "volume_glass_alpha", 0, 100, 0, "%");
-        card("透明度说明", "0% = 完全透明（推荐），深色底板彻底消失。数值越大越接近系统原来的底板，100% 就是原样；每一档都可见，不会出现低值无效。改动会即时重绘当前音量面板，不用重启 SystemUI。");
-        card("关于上一版", "2.4.17 的「伪液态玻璃」给面板套了一圈粗白边，还让面板卡住不收起、挡住触摸，这一版已彻底移除：不画边、不替换底板对象、不改任何系统行为。");
     }
 
     private void statusClockSettings() {

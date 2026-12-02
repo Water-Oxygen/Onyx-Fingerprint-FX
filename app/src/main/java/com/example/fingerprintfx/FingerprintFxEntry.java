@@ -127,15 +127,6 @@ public class FingerprintFxEntry extends XposedModule {
                             // Flipping diagnostic mode must mount/remove the keyguard-layer
                             // window immediately, without waiting for a lock/unlock cycle.
                             LockscreenWidgetComposer.onSystemUiReady(appContext, remotePrefs);
-                            // Turning the volume glass off must restore the original
-                            // panel background right away, even when every other
-                            // customisation is disabled (the early-return guard above).
-                            if ("volume_glass_enabled".equals(key)
-                                    && !remotePrefs.getBoolean("volume_glass_enabled", false)) {
-                                ArrayList<View> panels = new ArrayList<>(
-                                        originalVolumePanelBackgrounds.keySet());
-                                for (View panel : panels) restoreVolumeGlass(panel);
-                            }
                             ArrayList<View> roots;
                             synchronized (observedSystemUiRoots) {
                                 roots = new ArrayList<>(observedSystemUiRoots.keySet());
@@ -1454,8 +1445,9 @@ public class FingerprintFxEntry extends XposedModule {
                         }
                         return result;
                     });
-            // VolumeDialog is shown in its own Window, not necessarily under a
-            // SystemUI ViewGroup.addView subtree. Observe WindowManagerGlobal too.
+            // Some SystemUI surfaces (dialogs, overlays) are added straight to
+            // WindowManagerGlobal and never pass through a ViewGroup.addView
+            // subtree, so observe that path too for the remaining hooks.
             Class<?> wmg = loader.loadClass("android.view.WindowManagerGlobal");
             int windowHooks = 0;
             for (Method method : wmg.getDeclaredMethods()) {
@@ -1480,15 +1472,6 @@ public class FingerprintFxEntry extends XposedModule {
             Log.w(TAG, "SystemUI view styling hook unavailable", error);
         }
     }
-
-    /**
-     * 2.4.18: make the system volume panel genuinely transparent by lowering
-     * the alpha of the ORIGINAL background drawable. Never replace the drawable
-     * object, never add an outline/foreground/overlay view, never touch
-     * Dialog/Window flags, touchable regions, handler messages, timeout
-     * scheduling or dismissal logic. SystemUI owns all of those behaviours.
-     * A full-screen dialog root is explicitly excluded.
-     */
 
     /**
      * Observe the SystemUI media pipeline after it updates its active session.
@@ -1833,12 +1816,10 @@ public class FingerprintFxEntry extends XposedModule {
                 || prefs.getBoolean("qs_enabled", false)
                 || prefs.getBoolean("lockscreen_widgets_enabled", false)
                 || prefs.getBoolean("lockscreen_hide_native_clock", false)
-                || prefs.getBoolean("volume_glass_enabled", false)
                 || LockscreenWidgetComposer.hasAnyLayer();
         if (!anyCustomizationEnabled && styledSystemUiViews.isEmpty()
                 && originalStatusClockTextSizes.isEmpty()
-                && originalNotificationOutlineProviders.isEmpty()
-                && originalVolumePanelBackgrounds.isEmpty()) return;
+                && originalNotificationOutlineProviders.isEmpty()) return;
 
         // Iterative and bounded traversal avoids recursion depth issues and caps
         // the cost of a large container being inserted into SystemUI.
@@ -1886,12 +1867,6 @@ public class FingerprintFxEntry extends XposedModule {
             boolean lockscreenClock = hasViewType(view, "KeyguardClockSwitch")
                     || hasViewType(view, "KeyguardStatusView");
             boolean lockscreenShortcut = hasViewType(view, "KeyguardBottomAreaView");
-            // 2.4.17: style ONLY the outermost volume panel container. Child rows
-            // are left untouched, otherwise the white highlight would stack on every row.
-            if (isOutermostVolumePanel(view)) {
-                applyVolumeGlass(view, prefs);
-                return;
-            }
             boolean statusClock = view instanceof TextView && isStatusClockView(view);
             if (statusClock) {
                 if (hasStatusClockCustomization(prefs)) {
@@ -2101,102 +2076,6 @@ public class FingerprintFxEntry extends XposedModule {
             }
         } catch (Throwable error) {
             Log.w(TAG, "Lockscreen clock styling skipped", error);
-        }
-    }
-
-    private static boolean isVolumePanelView(View view) {
-        if (view == null) return false;
-        if (hasViewType(view, "VolumeDialog")) return true;
-        try {
-            int id = view.getId();
-            if (id == View.NO_ID) return false;
-            String name = view.getResources().getResourceEntryName(id).toLowerCase(java.util.Locale.ROOT);
-            return name.contains("volume_dialog") || name.contains("volume_panel")
-                    || name.equals("volume_dialog_container") || name.equals("volume_rows");
-        } catch (Throwable ignored) { return false; }
-    }
-
-    /** Only the outermost volume panel gets the transparency; nested volume_* rows do not. */
-    private static boolean isOutermostVolumePanel(View view) {
-        if (!isVolumePanelView(view)) return false;
-        android.view.ViewParent parent = view.getParent();
-        return !(parent instanceof View && isVolumePanelView((View) parent));
-    }
-
-    /**
-     * 2.4.18: only the real background host may be touched. A full-screen
-     * VolumeDialog root owns outside-touch dismissal and the timeout handler,
-     * so any view spanning (nearly) the whole display is excluded. This is
-     * what keeps "tap outside to close" and "auto dismiss" intact.
-     */
-    private static boolean isVolumePanelBackgroundHost(View view) {
-        if (!isOutermostVolumePanel(view)) return false;
-        if (view.getBackground() == null) return false;
-        int w = view.getWidth(), h = view.getHeight();
-        if (w <= 0 || h <= 0) return false;
-        android.util.DisplayMetrics dm = view.getResources().getDisplayMetrics();
-        boolean spansScreen = w >= dm.widthPixels * 0.92f && h >= dm.heightPixels * 0.92f;
-        return !spansScreen;
-    }
-
-    private static final java.util.WeakHashMap<View, android.graphics.drawable.Drawable>
-            originalVolumePanelBackgrounds = new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<View, Integer>
-            originalVolumePanelAlphas = new java.util.WeakHashMap<>();
-    private static final java.util.WeakHashMap<View, String>
-            volumePanelAppliedSignature = new java.util.WeakHashMap<>();
-
-    /**
-     * 2.4.18 "real transparency": keep the system's own background Drawable
-     * object and only lower its alpha to 0. No layered drawable, no stroke, no
-     * glow, no foreground, no extra View, no flag/LayoutParams/listener change.
-     * Replacing the Drawable type in 2.4.17 made ROM-specific VolumeDialog
-     * views fail while drawing and froze the panel: it would not auto-dismiss,
-     * would not close on outside taps, and swallowed touches. None of that can
-     * happen here because the object and every behaviour around it stay intact.
-     */
-    private static void applyVolumeGlass(View panel,
-            android.content.SharedPreferences prefs) {
-        if (panel == null || prefs == null) return;
-        if (!prefs.getBoolean("volume_glass_enabled", false)) {
-            restoreVolumeGlass(panel);
-            return;
-        }
-        if (!isVolumePanelBackgroundHost(panel)) return;
-        try {
-            int keepPct = Math.max(0, Math.min(100,
-                    prefs.getInt("volume_glass_alpha", 0)));
-            String sig = keepPct + "|" + panel.getWidth() + "x" + panel.getHeight();
-            if (sig.equals(volumePanelAppliedSignature.get(panel))) return;
-            android.graphics.drawable.Drawable bg = panel.getBackground();
-            if (bg == null) return;
-            if (!originalVolumePanelBackgrounds.containsKey(panel)) {
-                originalVolumePanelBackgrounds.put(panel, bg);
-                originalVolumePanelAlphas.put(panel, bg.getAlpha());
-            }
-            bg.mutate();
-            bg.setAlpha(Math.round(255f * keepPct / 100f));
-            panel.invalidate();
-            volumePanelAppliedSignature.put(panel, sig);
-        } catch (Throwable error) {
-            Log.w(TAG, "Volume panel transparency skipped", error);
-        }
-    }
-
-    private static void restoreVolumeGlass(View panel) {
-        if (panel == null) return;
-        try {
-            volumePanelAppliedSignature.remove(panel);
-            android.graphics.drawable.Drawable original =
-                    originalVolumePanelBackgrounds.remove(panel);
-            Integer alpha = originalVolumePanelAlphas.remove(panel);
-            if (original == null || alpha == null) return;
-            original.mutate();
-            original.setAlpha(alpha);
-            panel.setBackground(original);
-            panel.invalidate();
-        } catch (Throwable error) {
-            Log.w(TAG, "Volume panel restore skipped", error);
         }
     }
 
